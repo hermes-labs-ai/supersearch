@@ -95,6 +95,12 @@ def _result_dict(result: Any, rank: int) -> dict[str, Any]:
     }
 
 
+def _receipt_status(result_count: int, has_problem: bool) -> str:
+    if result_count:
+        return "partial" if has_problem else "ok"
+    return "unavailable" if has_problem else "no_results"
+
+
 def search(
     query: str,
     *,
@@ -138,19 +144,10 @@ def search(
 
     problem_states = {"degraded", "failed", "timed_out", "unsupported"}
     has_problem = any(item["status"] in problem_states for item in source_statuses)
-    if results and has_problem:
-        status = "partial"
-    elif results:
-        status = "ok"
-    elif has_problem:
-        status = "unavailable"
-    else:
-        status = "no_results"
-
     return {
         "schema_version": SCHEMA_VERSION,
         "query": query.strip(),
-        "status": status,
+        "status": _receipt_status(len(results), has_problem),
         "retrieved_at": retrieved_at,
         "execution": {
             "mode": "parallel" if parallel else "serial",
