@@ -74,6 +74,7 @@ def main():
             " [--source=<name>] [--summarize] [--local] [--no-cache]"
             " [--expand] [--cache-clear] [--self-improve]"
             "\n       supersearch research '<topic>' [--depth=N] [--max-pages=N] [--out=<dir>] [--no-gates]"
+            "\n       supersearch receipt-coverage <receipt.json|->"
             "\n       supersearch --version"
         )
         sys.exit(0 if len(sys.argv) >= 2 else 1)
@@ -81,6 +82,11 @@ def main():
     if sys.argv[1] in {"--version", "-V"}:
         print(__version__)
         sys.exit(0)
+
+    if sys.argv[1] == "receipt-coverage" and len(sys.argv) > 2:
+        from .receipt_coverage import main as coverage_main
+
+        sys.exit(coverage_main(sys.argv[2:]))
 
     if sys.argv[1] == "search":
         from .search_cli import main as search_main

@@ -200,6 +200,18 @@ if receipt["status"] in {"ok", "partial"}:
 The JSON contract is documented in
 [`docs/search-receipt-v1.schema.json`](docs/search-receipt-v1.schema.json).
 
+From the main branch, export the coverage of a saved receipt offline:
+
+```sh
+supersearch receipt-coverage receipt.json > coverage.json
+```
+
+The `supersearch.coverage.v1` output contains the overall status and deduplicated
+result count, plus each source's name, status, and count before cross-source
+deduplication. A completed source with zero results stays distinguishable from a
+failed source. The export omits search text, results, diagnostics, and timestamps.
+It reports what the saved receipt recorded. Use `-` to read the receipt from stdin.
+
 The [Jupyter evidence example](examples/supersearch_evidence.ipynb) compares
 provenance and coverage across partial and unavailable searches with synthetic
 connectors. Install into an active Python environment. The notebook then runs offline.

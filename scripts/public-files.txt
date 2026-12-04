@@ -86,6 +86,7 @@ src/supersearch/expand.py
 src/supersearch/fact_audit.py
 src/supersearch/intelligence.py
 src/supersearch/product.py
+src/supersearch/receipt_coverage.py
 src/supersearch/rerank.py
 src/supersearch/research.py
 src/supersearch/research_cli.py

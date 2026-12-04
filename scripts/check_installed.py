@@ -201,12 +201,30 @@ def verify(wheel: Path, sdist: Path):
             # this version smoke does not run inside the socket audit guard.
             if os.name != "nt":
                 assert run([console, "--version"], working, env).stdout.strip()
+            receipt = json.loads(json.dumps(observed["receipts"]["partial"]))
+            for source, name in zip(receipt["sources"], ("hn", "github"), strict=True):
+                source["name"] = name
+            receipt["results"][0]["sources"] = ["hn"]
+            saved_receipt = root / "saved.json"
+            saved_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            coverage = run([python, "-I", "-m", "supersearch", "receipt-coverage",
+                            str(saved_receipt)], working, env)
+            assert coverage.stderr == ""
+            assert json.loads(coverage.stdout) == {
+                "schema_version": "supersearch.coverage.v1",
+                "status": "partial",
+                "result_count": 1,
+                "sources": [
+                    {"name": "hn", "status": "completed", "result_count": 1},
+                    {"name": "github", "status": "failed", "result_count": 0},
+                ],
+            }
             package = Path(observed["import_origin"]).parent
             product = package / "product.py"
             original = product.read_bytes()
-            assert original.count(b'status = "partial"') == 1, "update behavioral control mutation"
+            assert original.count(b'return "partial" if has_problem else "ok"') == 1, "update behavioral control mutation"
             try:
-                product.write_bytes(original.replace(b'status = "partial"', b'status = "ok"'))
+                product.write_bytes(original.replace(b'return "partial" if has_problem else "ok"', b'return "ok"'))
                 broken = subprocess.run(command, cwd=working, env=env, capture_output=True,
                                         text=True, timeout=30)
                 assert broken.returncode != 0 and "expected partial receipt" in broken.stderr
@@ -230,6 +248,7 @@ def verify(wheel: Path, sdist: Path):
                                "schema-valid partial/unavailable Python receipts",
                                "console/module CLI JSON and exits 0/3", "stderr isolation",
                                "sdist explicit resources", "Python/search network guard",
+                               "installed receipt coverage",
                                "direct console version smoke (unguarded)"]})
     return report
 

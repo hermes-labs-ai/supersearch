@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from io import StringIO
 
 import pytest
 
@@ -208,3 +209,93 @@ def test_root_search_flushes_then_uses_hard_process_exit(monkeypatch):
     with pytest.raises(HardExit) as raised:
         root_cli.main()
     assert raised.value.code == 7
+
+
+def test_receipt_coverage_projects_only_allowed_fields(monkeypatch, capsys, tmp_path):
+    receipt = {
+        "schema_version": product.SCHEMA_VERSION,
+        "status": "partial",
+        "query": "private search query",
+        "retrieved_at": "2026-12-04T12:00:00Z",
+        "result_count": 1,
+        "results": [{
+            "title": "private title",
+            "url": "https://example.invalid/private",
+            "snippet": "private snippet",
+            "sources": ["hn", "github"],
+        }],
+        "sources": [
+            {"name": "hn", "status": "completed", "result_count": 1},
+            {"name": "github", "status": "degraded", "result_count": 1,
+             "diagnostics": ["private diagnostic"]},
+        ],
+    }
+    expected = {
+        "schema_version": "supersearch.coverage.v1",
+        "status": "partial",
+        "result_count": 1,
+        "sources": [
+            {"name": "hn", "status": "completed", "result_count": 1},
+            {"name": "github", "status": "degraded", "result_count": 1},
+        ],
+    }
+    path = tmp_path / "saved receipt.json"
+    path.write_text(json.dumps(receipt), encoding="utf-8")
+
+    for argument in (str(path), "-"):
+        monkeypatch.setattr(sys, "argv", ["supersearch", "receipt-coverage", argument])
+        monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(receipt)))
+        with pytest.raises(SystemExit) as raised:
+            root_cli.main()
+        assert raised.value.code == 0
+        output = capsys.readouterr()
+        assert json.loads(output.out) == expected
+        assert output.err == ""
+
+
+@pytest.mark.parametrize(
+    ("status", "source_status", "count"),
+    [("ok", "completed", 1), ("no_results", "completed", 0),
+     ("unavailable", "timed_out", 0), ("unavailable", "failed", 0)],
+)
+def test_receipt_coverage_preserves_status(status, source_status, count):
+    from supersearch.receipt_coverage import project_coverage
+
+    assert project_coverage({
+        "schema_version": product.SCHEMA_VERSION,
+        "status": status,
+        "result_count": count,
+        "results": [{}] * count,
+        "sources": [{"name": "hn", "status": source_status, "result_count": count}],
+    })["status"] == status
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"schema_version": "private schema"},
+        {"result_count": True},
+        {"results": [{}]},
+        {"status": "ok"},
+        {"sources": [{"name": "private source", "status": "completed", "result_count": 0}]},
+        {"sources": [{"name": "hn", "status": "private state", "result_count": 0}]},
+        {"sources": [{"name": "hn", "status": "completed", "result_count": False}]},
+        {"sources": [{"name": "hn", "status": "completed", "result_count": 0}] * 2},
+    ],
+)
+def test_receipt_coverage_rejects_invalid_input_without_echo(override, monkeypatch, capsys):
+    from supersearch.receipt_coverage import main
+
+    receipt = {
+        "schema_version": product.SCHEMA_VERSION,
+        "status": "no_results",
+        "result_count": 0,
+        "results": [],
+        "sources": [{"name": "hn", "status": "completed", "result_count": 0}],
+        **override,
+    }
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(receipt)))
+    assert main(["-"]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Unable to project coverage from the supplied search receipt.\n"
