@@ -30,6 +30,9 @@ examples/agent_search.py
 examples/known-item-provenance/README.md
 examples/known-item-provenance/baseline.py
 examples/known-item-provenance/test_baseline.py
+examples/pydantic-ai/README.md
+examples/pydantic-ai/research_tool.py
+examples/pydantic-ai/test_research_tool.py
 examples/supersearch_evidence.ipynb
 examples/verify.md
 gemini-extension.json
