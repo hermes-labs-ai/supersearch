@@ -31,19 +31,20 @@ supersearch search "Python 3.12 distutils removal migration setuptools" --pretty
 The PyPI distribution is `hermes-supersearch`; the Python import and CLI command
 are both `supersearch`.
 
-### Install the agent skill in Claude Code, Codex, or Gemini CLI
+### Install the agent skill
 
 The repository root is one portable [Agent Plugin](https://agent-plugins.org/):
 a `plugin.json` manifest and the single skill
-[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Each host
-installs that same root through its own native command; none gets a separate
-copy of the skill.
+[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Plugin and
+extension hosts install the repository root. Skill installers use the same
+skill directly.
 
 | Host | Install | Read back |
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
+| Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
 
 Claude Code reads `.claude-plugin/marketplace.json` and
@@ -51,6 +52,11 @@ Claude Code reads `.claude-plugin/marketplace.json` and
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
 discovers the skill under `skills/`. Pin `--ref v0.11.1` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
+
+In [Nous Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
+inspect the community skill and the scan result before confirming installation.
+Start a new session and use `/supersearch` with a public query. The selected
+search services receive the query.
 
 Installing the skill does not install the Python package. The skill runs
 `uvx --from hermes-supersearch==0.11.1 supersearch search ...` (or a throwaway
