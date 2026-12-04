@@ -193,6 +193,19 @@ if receipt["status"] in {"ok", "partial"}:
 
 The JSON contract is documented in
 [`docs/search-receipt-v1.schema.json`](docs/search-receipt-v1.schema.json).
+
+The [Jupyter evidence example](examples/supersearch_evidence.ipynb) compares
+provenance and coverage across partial and unavailable searches with synthetic
+connectors. Install into an active Python environment. The notebook then runs offline.
+
+```sh
+python -m pip install 'hermes-supersearch==0.11.1' 'nbclient==0.10.2' 'ipykernel==6.29.5'
+jupyter execute --kernel_name python3 --timeout 25 \
+  --output '{notebook_name}-executed' examples/supersearch_evidence.ipynb
+```
+
+Open `examples/supersearch_evidence-executed.ipynb` to see both tables.
+
 Existing low-level callers can still use `supersearch.sources.search_all` and
 `SearchResult` directly.
 
