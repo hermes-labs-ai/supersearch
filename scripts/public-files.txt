@@ -3,6 +3,7 @@
 .claude-plugin/marketplace.json
 .claude-plugin/plugin.json
 .gitattributes
+.github/FUNDING.yml
 .github/workflows/ci.yml
 .github/workflows/pages.yml
 .github/workflows/publish.yml
