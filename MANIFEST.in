@@ -15,6 +15,7 @@ include docs/search-receipt-v1.schema.json
 include docs/verify-receipt-v1.md
 prune examples
 include examples/agent_search.py
+include examples/supersearch_evidence.ipynb
 include examples/verify.md
 prune tests
 include tests/__init__.py

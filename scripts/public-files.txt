@@ -27,6 +27,7 @@ docs/ROADMAP.md
 docs/search-receipt-v1.schema.json
 docs/verify-receipt-v1.md
 examples/agent_search.py
+examples/supersearch_evidence.ipynb
 examples/verify.md
 gemini-extension.json
 llms.txt
