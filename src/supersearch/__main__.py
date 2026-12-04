@@ -83,7 +83,7 @@ def main():
         print(__version__)
         sys.exit(0)
 
-    if sys.argv[1] == "receipt-coverage" and len(sys.argv) > 2:
+    if sys.argv[1] == "receipt-coverage":
         from .receipt_coverage import main as coverage_main
 
         sys.exit(coverage_main(sys.argv[2:]))

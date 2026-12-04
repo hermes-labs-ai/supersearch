@@ -253,6 +253,18 @@ def test_receipt_coverage_projects_only_allowed_fields(monkeypatch, capsys, tmp_
         assert output.err == ""
 
 
+def test_receipt_coverage_missing_file_exits_with_usage(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["supersearch", "receipt-coverage"])
+
+    with pytest.raises(SystemExit) as raised:
+        root_cli.main()
+
+    assert raised.value.code == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "usage: supersearch receipt-coverage" in output.err
+
+
 @pytest.mark.parametrize(
     ("status", "source_status", "count"),
     [("ok", "completed", 1), ("no_results", "completed", 0),
