@@ -312,3 +312,5 @@ semantics, and optional workflows. Live model tests remain opt-in.
 - [Roadmap](docs/ROADMAP.md)
 - [Product evaluation](product_evaluation/README.md)
 - [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [Apache-2.0 license](LICENSE)
+
+You can support SuperSearch maintenance through [Hermes Labs on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai).
