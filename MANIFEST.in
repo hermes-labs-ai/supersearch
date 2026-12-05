@@ -50,6 +50,7 @@ include tests/test_verify_retrieval.py
 include tests/test_verify_scaffold.py
 include tests/test_public_export.py
 prune product_evaluation
+include product_evaluation/2026-12-05/REPORT.md
 include product_evaluation/FIVE-MINUTE-SHOWCASE.md
 include product_evaluation/PREREGISTRATION.json
 include product_evaluation/PREREGISTRATION.md

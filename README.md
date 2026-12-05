@@ -184,6 +184,9 @@ PY
 
 The [five-minute showcase](product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
 same path and calls out what every field does and does not mean.
+The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
+how a failed provider and a completed provider with zero results appear in the
+same receipt, with commands to rerun the fixed comparison.
 
 ## Python API
 
