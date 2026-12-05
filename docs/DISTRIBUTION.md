@@ -70,6 +70,25 @@ The `Publish to PyPI` workflow builds and checks distributions for `v*` tags.
 The tag version must match `pyproject.toml`. Publishing uses the repository's
 configured PyPI environment and trusted-publishing credentials.
 
+## 0.12.0 - 2026-12-05
+
+- Export coverage from a saved search receipt with
+  `supersearch receipt-coverage receipt.json`. The command runs offline and
+  reports the overall status, deduplicated count, and each source's status
+  and count. The export omits the query, result contents, diagnostics, and
+  timestamps.
+- Include the offline Jupyter evidence notebook in the source distribution.
+  The Pydantic AI and known-item provenance examples are available in the
+  repository.
+
+The `supersearch.search.v1` input contract and Python 3.10 minimum remain
+unchanged. To use the new command, install the release:
+
+```sh
+python -m pip install --upgrade 'hermes-supersearch==0.12.0'
+supersearch receipt-coverage receipt.json
+```
+
 ## 0.11.1 - 2026-10-20
 
 ### Fixed
