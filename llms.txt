@@ -9,6 +9,11 @@ It writes one `supersearch.search.v1` JSON document to stdout. Inspect the top
 level `status`, then every source status, before consuming `results`. Treat URLs
 and snippets as search evidence, not answers or certified facts.
 
+To check which providers failed or completed with zero results in a saved
+receipt, run `supersearch receipt-coverage receipt.json` with version 0.12.0 or
+later. This local command writes `supersearch.coverage.v1` JSON with each
+source's status and result count. It does not rerun the search.
+
 The default search path requires no paid search key and invokes no LLM. Optional
 local reranking, Verify, research, and experimental utilities have separate
 requirements and claims.
