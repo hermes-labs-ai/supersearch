@@ -1,6 +1,9 @@
 # Product V1 evaluation
 
-This directory contains the historical 0.11.0 evaluation: fixed queries and
+The [December 5, 2026 run](2026-12-05/REPORT.md) repeats the fixed queries on
+0.12.0 and compares source availability with the historical run.
+
+This directory also contains the historical 0.11.0 evaluation: fixed queries and
 criteria, machine measurements, human usefulness labels, host integration
 reports, and deterministic controls. It does not establish general search
 quality, factual truth, or vendor superiority.

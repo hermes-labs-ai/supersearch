@@ -27,6 +27,7 @@ Primary docs:
 - docs/LIMITATIONS.md
 - docs/PRIVACY-COST.md
 - docs/verify-receipt-v1.md
+- product_evaluation/2026-12-05/REPORT.md
 
 Do not use the legacy positional command as the Product V1 integration path.
 Do not describe a Verify verdict as truth or certification.
