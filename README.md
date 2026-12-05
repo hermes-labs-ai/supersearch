@@ -50,7 +50,7 @@ skill directly.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.11.1` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.12.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
 In [Nous Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
@@ -59,9 +59,9 @@ Start a new session and use `/supersearch` with a public query. The selected
 search services receive the query.
 
 Installing the skill does not install the Python package. The skill runs
-`uvx --from hermes-supersearch==0.11.1 supersearch search ...` (or a throwaway
+`uvx --from hermes-supersearch==0.12.0 supersearch search ...` (or a throwaway
 venv at the same pin) with an explicit source mix, per-source cap, and
-deadline; validates the receipt against the v0.11.1
+deadline; validates the receipt against the v0.12.0
 `supersearch.search.v1` schema; and reports per-source status. It returns
 evidence, never a synthesized answer.
 
@@ -91,7 +91,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.11.1
+0.12.0
 ```
 
 To search and receive structured results, run:
@@ -200,7 +200,7 @@ if receipt["status"] in {"ok", "partial"}:
 The JSON contract is documented in
 [`docs/search-receipt-v1.schema.json`](docs/search-receipt-v1.schema.json).
 
-From the main branch, export the coverage of a saved receipt offline:
+With SuperSearch 0.12.0 or later, export the coverage of a saved receipt offline:
 
 ```sh
 supersearch receipt-coverage receipt.json > coverage.json
