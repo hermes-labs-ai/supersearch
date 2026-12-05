@@ -23,6 +23,20 @@ Agents should branch on `status` and each item in `sources` before using
 `results`. A `partial` receipt is not an error to hide: pass its missing-source
 state into downstream reasoning.
 
+### Check provider coverage in a saved receipt
+
+With SuperSearch 0.12.0 or later, run the following offline:
+
+```sh
+supersearch receipt-coverage receipt.json
+```
+
+Parse the `supersearch.coverage.v1` JSON on stdout. Check `sources[].status`
+before comparing `sources[].result_count`. A completed provider can return zero
+results, and a failed or timed-out one also has a count of zero. Per-source
+counts are recorded before cross-source deduplication. The command omits query
+text and retrieved results from its output and makes no network calls.
+
 ## Minimal host prompt
 
 ```text
