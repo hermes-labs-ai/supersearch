@@ -43,6 +43,7 @@ skill directly.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
+| GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
@@ -52,6 +53,10 @@ Claude Code reads `.claude-plugin/marketplace.json` and
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
 discovers the skill under `skills/`. Pin `--ref v0.12.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
+
+GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
+marketplace command is the supported route as Copilot phases out direct plugin
+installs. Look for the enabled `supersearch` skill after installation.
 
 In [Nous Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
 inspect the community skill and the scan result before confirming installation.
