@@ -1,7 +1,8 @@
 """Multi-engine search for SuperSearch via ddgs metasearch."""
 
 from dataclasses import dataclass, asdict, field
-from typing import Optional
+from typing import Optional, TypeGuard
+from urllib.parse import urlsplit
 import requests
 from ddgs import DDGS
 
@@ -34,6 +35,16 @@ class SearchResult:
     )
 
 
+def _is_web_url(url: object) -> TypeGuard[str]:
+    if not isinstance(url, str) or any(character.isspace() for character in url):
+        return False
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+    except ValueError:
+        return False
+
+
 class DuckDuckGoSearch:
     """Search via ddgs metasearch (Brave, DDG, Bing, Yahoo, Mojeek, Yandex)."""
 
@@ -61,25 +72,37 @@ class DuckDuckGoSearch:
         cache_key = f"ddgs:{self.backend}:limit={max_results}"
         if self.use_cache:
             cached = _cache.get(cache_key, query, ttl_seconds=self.cache_ttl)
-            if cached:
-                return [SearchResult(**item) for item in cached[:max_results]]
+            if isinstance(cached, list) and cached and all(
+                isinstance(item, dict) and _is_web_url(item.get("url"))
+                for item in cached
+            ):
+                try:
+                    return [SearchResult(**item) for item in cached[:max_results]]
+                except TypeError:
+                    pass
 
         try:
             results = list(
                 self.ddgs.text(query, max_results=max_results, backend=self.backend)
             )
             search_results = []
-
+            skipped = 0
             for result in results:
+                url = result.get("href")
+                if not _is_web_url(url):
+                    skipped += 1
+                    continue
                 search_results.append(
                     SearchResult(
                         title=result.get("title", ""),
-                        url=result.get("href", ""),
+                        url=url,
                         snippet=result.get("body", ""),
                     )
                 )
 
-            if self.use_cache and search_results:
+            if skipped:
+                report(f"DDGS skipped {skipped} result(s) without an absolute HTTP(S) URL")
+            if self.use_cache and search_results and not skipped:
                 _cache.put(
                     cache_key,
                     query,
