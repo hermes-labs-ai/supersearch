@@ -56,6 +56,36 @@ def test_search_writes_and_reads_cache(tmp_cache_dir, monkeypatch):
     assert first[0].title == "t"
 
 
+def test_search_cache_keeps_scouting_and_deep_result_limits_separate(
+    tmp_cache_dir, monkeypatch
+):
+    from supersearch import cache
+
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DIR", tmp_cache_dir)
+    query = "agent skill registries"
+    assert cache.put(
+        "ddgs:auto", query, [{"title": "old", "url": "https://old.example", "snippet": ""}]
+    )
+    requested_limits = []
+
+    def fake_text(query, max_results, backend):
+        requested_limits.append(max_results)
+        return [
+            _mk_ddg_result(f"Result {index}", f"https://example.org/{index}", "evidence")
+            for index in range(max_results)
+        ]
+
+    searcher = DuckDuckGoSearch()
+    searcher.ddgs.text = fake_text
+
+    assert len(searcher.search(query, max_results=1)) == 1
+    deep = searcher.search(query, max_results=5)
+    assert len(deep) == 5
+    assert searcher.search(query, max_results=5) == deep
+    assert searcher.search(query, max_results=1) == deep[:1]
+    assert requested_limits == [1, 5]
+
+
 def test_search_no_cache_flag_bypasses_cache(tmp_cache_dir, monkeypatch):
     from supersearch import cache as _cache
 

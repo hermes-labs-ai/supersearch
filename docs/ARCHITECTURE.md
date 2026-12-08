@@ -79,7 +79,9 @@ workflow with fail-closed evaluator semantics.
 
 ## Cache
 
-The DDGS wrapper uses a local JSON query cache with a 24-hour TTL by default.
+The DDGS wrapper uses a local JSON cache with a 24-hour TTL by default.
+Entries are scoped to the backend, query, and requested result limit so a
+repeat at a higher limit can retrieve additional results.
 Direct source adapters in the fan-out are not cached by the orchestrator. The
 Product V1 receipt exposes that policy, but it does not yet expose per-result
 cache-hit state. A future cache API must preserve source and retrieval-time
