@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout
 import json
 from queue import Empty, Queue
 import sys
-from threading import Thread
+from threading import Event, Thread
 import time
 from typing import Any
 
@@ -88,14 +88,16 @@ def batch_search(
     until = started + deadline_seconds
     # Give the nested source receipt a small window to return its partial results.
     reserve = min(0.05, deadline_seconds / 5)
+    entered = [Event() for _ in rows]
     finished: Queue[tuple[int, str, dict[str, Any] | None]] = Queue()
 
     def run_one(index: int) -> None:
         remaining = until - time.monotonic() - reserve
         if remaining <= 0:
-            finished.put((index, "timed_out", None))
+            finished.put((index, "not_started", None))
             return
         try:
+            entered[index].set()
             receipt = search(
                 normalized[index],
                 sources=requested,
@@ -113,7 +115,6 @@ def batch_search(
     pending = 0
     while next_index < len(rows) or pending:
         while next_index < len(rows) and pending < workers and time.monotonic() < until - reserve:
-            rows[next_index]["status"] = "timed_out"
             Thread(target=run_one, args=(next_index,), daemon=True).start()
             next_index += 1
             pending += 1
@@ -126,6 +127,10 @@ def batch_search(
             break
         rows[index].update(status=status, receipt=receipt)
         pending -= 1
+
+    for row, event in zip(rows, entered):
+        if row["status"] == "not_started" and event.is_set():
+            row["status"] = "timed_out"
 
     results = _merge_results(rows)
     problem = any(row["status"] not in {"ok", "no_results"} for row in rows)
@@ -140,7 +145,9 @@ def batch_search(
     }
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None, *, exit_process: Callable[[int], None] | None = None
+) -> int:
     parser = argparse.ArgumentParser(
         prog="supersearch batch",
         description="Search several queries under one deadline and print their evidence.",
@@ -167,4 +174,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         stdout.write(json.dumps(receipt, indent=2 if args.pretty else None, allow_nan=False) + "\n")
         stdout.flush()
-    return 3 if receipt["status"] == "unavailable" else 0
+        status = 3 if receipt["status"] == "unavailable" else 0
+        if exit_process is not None:
+            sys.stderr.flush()
+            exit_process(status)
+        return status

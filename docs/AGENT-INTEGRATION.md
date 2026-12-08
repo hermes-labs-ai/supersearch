@@ -37,6 +37,35 @@ results, and a failed or timed-out one also has a count of zero. Per-source
 counts are recorded before cross-source deduplication. The command omits query
 text and retrieved results from its output and makes no network calls.
 
+## Search several angles
+
+`supersearch batch 'first angle' 'second angle' --deadline 12` runs up to
+32 distinct queries with at most four query workers. All queries share the
+deadline and use the chosen source mix and per-source cap. The Python equivalent
+is `batch_search(["first angle", "second angle"], deadline_seconds=12)`.
+The caller controls the public queries and decides what to do with the
+evidence. Retrieval and merging use no model.
+
+The [batch schema](batch-receipt-v1.schema.json) references the existing
+[search schema](search-receipt-v1.schema.json). Register both schemas when
+validating offline. Every query appears in input order. Queries that complete
+include their normal search receipt, even if some providers failed. Batch
+statuses `failed`, `timed_out`, and `not_started` identify queries without a
+receipt. The CLI exit codes match single-query search.
+
+The top-level list merges exact URLs using reciprocal rank fusion across
+queries, with ties following first appearance in input order. Every observation
+records its query ID, rank, and source list. Repeated sightings indicate
+retrieval overlap. Open the underlying pages to evaluate independence and
+authority.
+
+Plain-text arXiv searches retain quoted phrases and join content terms across
+fields. Supply arXiv field prefixes such as `ti:` for Boolean queries.
+arXiv requests are serialized and spaced within the process. If the remaining
+deadline cannot accommodate the next request, the source reports a coverage
+gap. Coordinate arXiv access across processes and machines when running
+multiple batches. See the [arXiv API terms](https://info.arxiv.org/help/api/tou.html#rate-limits).
+
 ## Minimal host prompt
 
 ```text

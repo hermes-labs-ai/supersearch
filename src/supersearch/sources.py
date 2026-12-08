@@ -346,12 +346,16 @@ _ARXIV_INTERVAL = 3.0
 
 def _arxiv_query(query: str) -> str:
     """Translate plain text into fielded AND terms; retain explicit field syntax."""
-    if re.search(r"(?i)(?:^|[\s(])(?:all|ti|au|abs|co|jr|cat|rn|id):", query):
+    unquoted, quote_count = re.subn(r'"[^"]*"', "", query)
+    if query.count('"') != 2 * quote_count:
+        raise ValueError("unclosed quoted phrase")
+    if re.search(r"(?i)(?:^|[\s(])(?:all|ti|au|abs|co|jr|cat|rn|id|submittedDate|lastUpdatedDate):", unquoted):
         return query
-    words = re.findall(r"[^\W_]+(?:[-'][^\W_]+)*", query, flags=re.UNICODE)
-    keywords = [word for word in words if word.lower() not in _STOP_WORDS]
-    terms = (keywords or words)[:5]
-    return " AND ".join(f"all:{word}" for word in terms)
+    if re.search(r"\b(?:AND|OR|ANDNOT|NOT)\b|(?:^|\s)-\S", unquoted):
+        raise ValueError("Boolean and exclusion queries need explicit arXiv fields")
+    terms = re.findall(r'"[^"]+"|[^\W_]+(?:[-.\'][^\W_]+)*', query)
+    keywords = [term for term in terms if term.casefold() not in _STOP_WORDS]
+    return " AND ".join(f"all:{term}" for term in (keywords or terms))
 
 
 class ArxivSearch:
@@ -370,7 +374,11 @@ class ArxivSearch:
     ) -> list[SearchResult]:
         """Search arXiv papers, optionally waiting until a monotonic deadline."""
         global _ARXIV_LAST_REQUEST
-        search_query = _arxiv_query(query)
+        try:
+            search_query = _arxiv_query(query)
+        except ValueError as exc:
+            report(f"arXiv search skipped: {exc}")
+            return []
         if not search_query:
             report("arXiv search skipped: query has no searchable terms")
             return []

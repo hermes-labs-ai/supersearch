@@ -166,9 +166,18 @@ def test_arxiv_search_returns_empty_on_error():
     ("the quantum computing and error correction", "all:quantum AND all:computing AND all:error AND all:correction"),
     ("ti:transformer AND (au:vaswani OR au:hinton)", "ti:transformer AND (au:vaswani OR au:hinton)"),
     ("what is the", "all:what AND all:is AND all:the"),
+    ('"dark matter" direct detection cryogenic germanium detectors', 'all:"dark matter" AND all:direct AND all:detection AND all:cryogenic AND all:germanium AND all:detectors'),
+    ("submittedDate:[202601010000 TO 202602010000]", "submittedDate:[202601010000 TO 202602010000]"),
 ])
 def test_arxiv_query_translation(query, expected):
     assert sources._arxiv_query(query) == expected
+
+
+def test_arxiv_rejects_ambiguous_boolean_query_without_querying(capsys):
+    with patch("supersearch.sources.requests.get") as get:
+        assert sources.ArxivSearch().search("cats OR dogs") == []
+        get.assert_not_called()
+    assert "explicit arXiv fields" in capsys.readouterr().err
 
 
 def test_arxiv_pacing_skips_without_waiting_and_recovers(monkeypatch, capsys):

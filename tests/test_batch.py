@@ -108,8 +108,22 @@ def test_root_batch_dispatch_uses_retrieval_exit(monkeypatch):
         raise SystemExit(status)
 
     monkeypatch.setattr(sys, "argv", ["supersearch", "batch", "q"])
-    monkeypatch.setattr(batch, "main", lambda argv: 3 if argv == ["q"] else 2)
+    monkeypatch.setattr(batch, "main", lambda argv, exit_process: exit_process(3 if argv == ["q"] else 2))
     monkeypatch.setattr(root_cli.os, "_exit", stop)
     with pytest.raises(SystemExit) as exit:
         root_cli.main()
     assert exit.value.code == 3
+
+
+def test_query_thread_delayed_past_deadline_remains_not_started(monkeypatch):
+    class DelayedThread:
+        def __init__(self, target, args, daemon):
+            assert daemon
+
+        def start(self):
+            pass  # The scheduler never runs our worker within the batch deadline.
+
+    monkeypatch.setattr(batch, "Thread", DelayedThread)
+    receipt = batch_search(["q"], sources=["ddg"], deadline_seconds=0.05)
+    assert receipt["queries"][0]["status"] == "not_started"
+    assert receipt["status"] == "unavailable"
