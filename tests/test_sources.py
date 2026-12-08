@@ -1,6 +1,9 @@
 """Tests for each search source + parallel search_all orchestrator."""
 
 import time
+import threading
+
+import pytest
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -107,6 +110,12 @@ def test_github_search_handles_empty_items():
 
 # --- ArxivSearch ---------------------------------------------------------
 
+
+@pytest.fixture(autouse=True)
+def reset_arxiv_pacing(monkeypatch):
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", None)
+
+
 ARXIV_ATOM = b"""<?xml version='1.0' encoding='UTF-8'?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <entry>
@@ -132,6 +141,52 @@ def test_arxiv_search_returns_empty_on_error():
     ax = sources.ArxivSearch()
     with patch("supersearch.sources.requests.get", side_effect=RuntimeError("x")):
         assert ax.search("x") == []
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("the quantum computing and error correction", "all:quantum AND all:computing AND all:error AND all:correction"),
+    ("ti:transformer AND (au:vaswani OR au:hinton)", "ti:transformer AND (au:vaswani OR au:hinton)"),
+    ("what is the", "all:what AND all:is AND all:the"),
+])
+def test_arxiv_query_translation(query, expected):
+    assert sources._arxiv_query(query) == expected
+
+
+def test_arxiv_pacing_skips_without_waiting_and_recovers(monkeypatch, capsys):
+    clock = [100.0]
+    monkeypatch.setattr(sources.time, "monotonic", lambda: clock[0])
+    response = MagicMock(content=ARXIV_ATOM)
+    with patch("supersearch.sources.requests.get", return_value=response) as get:
+        assert sources.ArxivSearch().search("quantum computing")
+        assert get.call_args.kwargs["params"]["search_query"] == "all:quantum AND all:computing"
+        assert sources.ArxivSearch().search("biology") == []
+        assert get.call_count == 1
+        assert "3-second rate limit" in capsys.readouterr().err
+        clock[0] += 3.0
+        assert sources.ArxivSearch().search("biology")
+        assert get.call_count == 2
+
+
+def test_arxiv_concurrent_request_is_skipped(capsys):
+    entered = threading.Event()
+    release = threading.Event()
+    response = MagicMock(content=ARXIV_ATOM)
+    def get(*args, **kwargs):
+        entered.set()
+        assert release.wait(2)
+        return response
+    with patch("supersearch.sources.requests.get", side_effect=get) as request:
+        thread = threading.Thread(target=sources.ArxivSearch().search, args=("physics",))
+        thread.start()
+        try:
+            assert entered.wait(2)
+            assert sources.ArxivSearch().search("biology") == []
+            assert request.call_count == 1
+            assert "another request is in progress" in capsys.readouterr().err
+        finally:
+            release.set()
+            thread.join(2)
+        assert not thread.is_alive()
 
 
 # --- SemanticScholarSearch ----------------------------------------------

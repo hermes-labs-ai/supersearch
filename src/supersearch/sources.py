@@ -6,7 +6,7 @@ Each source implements the same interface as DuckDuckGoSearch:
 
 Sources:
     - HackerNewsSearch: Algolia HN API (no auth, real-time)
-    - GitHubSearch: GitHub Search API (token optional, 5000/hr auth vs 60/hr unauth)
+    - GitHubSearch: GitHub Search API (token optional; search-specific rate limits)
     - ArxivSearch: arXiv API (no auth, academic papers)
     - SemanticScholarSearch: Semantic Scholar API (no auth, academic)
     - TwitterSearch: Twitter/X via ddgs site-scoped search (no auth, real-time)
@@ -15,6 +15,7 @@ Sources:
 
 import os
 import queue as _queue
+import re
 import threading
 import time
 import requests
@@ -257,7 +258,8 @@ class HackerNewsSearch:
 class GitHubSearch:
     """
     Search GitHub repos, code, and issues via GitHub Search API.
-    Uses GITHUB_TOKEN env var if available (5000 req/hr vs 60 unauth).
+    Uses GITHUB_TOKEN if available. Repository search is limited to 10 requests
+    per minute unauthenticated or 30 authenticated; code search differs.
     """
 
     BASE_URL = "https://api.github.com/search"
@@ -322,10 +324,26 @@ class GitHubSearch:
 # ---------------------------------------------------------------------------
 
 
+# Process-local only: separate processes/hosts must coordinate their own access.
+_ARXIV_LOCK = threading.Lock()
+_ARXIV_LAST_REQUEST = None
+_ARXIV_INTERVAL = 3.0
+
+
+def _arxiv_query(query: str) -> str:
+    """Translate plain text into fielded AND terms; retain explicit field syntax."""
+    if re.search(r"(?i)(?:^|[\s(])(?:all|ti|au|abs|co|jr|cat|rn|id):", query):
+        return query
+    words = re.findall(r"[^\W_]+(?:[-'][^\W_]+)*", query, flags=re.UNICODE)
+    keywords = [word for word in words if word.lower() not in _STOP_WORDS]
+    terms = (keywords or words)[:5]
+    return " AND ".join(f"all:{word}" for word in terms)
+
+
 class ArxivSearch:
     """
     Search arXiv for academic papers.
-    No auth required. Free, unlimited.
+    No auth required. Access is rate limited; pacing here is process-local.
 
     Use for: finding research papers, preprints, academic work.
     """
@@ -335,9 +353,23 @@ class ArxivSearch:
 
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         """Search arXiv papers."""
+        global _ARXIV_LAST_REQUEST
+        search_query = _arxiv_query(query)
+        if not search_query:
+            report("arXiv search skipped: query has no searchable terms")
+            return []
+        # Never queue: an abandoned caller must not trigger a later request.
+        if not _ARXIV_LOCK.acquire(blocking=False):
+            report("arXiv search skipped: another request is in progress in this process")
+            return []
         try:
+            now = time.monotonic()
+            if _ARXIV_LAST_REQUEST is not None and now - _ARXIV_LAST_REQUEST < _ARXIV_INTERVAL:
+                report("arXiv search skipped: process-local 3-second rate limit")
+                return []
+            _ARXIV_LAST_REQUEST = now
             params = {
-                "search_query": f"all:{query}",
+                "search_query": search_query,
                 "start": 0,
                 "max_results": max_results,
                 "sortBy": "relevance",
@@ -369,6 +401,8 @@ class ArxivSearch:
         except Exception as e:
             report(f"arXiv search error: {e}")
             return []
+        finally:
+            _ARXIV_LOCK.release()
 
 
 # ---------------------------------------------------------------------------
