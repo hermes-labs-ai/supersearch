@@ -60,8 +60,8 @@ Pi installs the tagged repository as a Pi package and loads the same skill
 from `skills/supersearch/`. Start Pi and run `/skill:supersearch` with a public
 query. The selected search services receive the query.
 In Pi 1.8.0, a `supersearch` skill that another installer copied into
-`~/.agents/skills/` or the project's `.agents/skills/` takes precedence over the
-package. Remove that copy, or keep it at the same release, so Pi runs the pin
+`~/.agents/skills/` or a trusted project's `.agents/skills/` takes precedence over
+the package. Remove that copy, or keep it at the same release, so Pi runs the pin
 you expect.
 
 The APM command installs the tagged skill into the current project for Codex.
