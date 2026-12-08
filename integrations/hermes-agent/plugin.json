@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "supersearch-public",
+  "version": "0.13.0",
+  "description": "Search public web, Hacker News, and arXiv under one deadline and report results and source coverage.",
+  "author": { "name": "Hermes Labs", "email": "info@hermes-labs.ai" },
+  "homepage": "https://hermes-labs.ai/supersearch",
+  "repository": "https://github.com/hermes-labs-ai/supersearch",
+  "license": "Apache-2.0",
+  "keywords": ["search", "research", "provenance"]
+}
