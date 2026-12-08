@@ -6,7 +6,7 @@ Use Python 3.11 or newer in an isolated environment. The example was tested with
 
 ```sh
 cd examples/pydantic-ai
-python -m pip install 'hermes-supersearch==0.11.1' 'pydantic-ai-slim==2.78.0'
+python -m pip install 'hermes-supersearch==0.12.0' 'pydantic-ai-slim==2.78.0'
 python -B -m unittest -v test_research_tool
 ```
 

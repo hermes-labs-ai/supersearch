@@ -239,7 +239,7 @@ provenance and coverage across partial and unavailable searches with synthetic
 connectors. Install into an active Python environment. The notebook then runs offline.
 
 ```sh
-python -m pip install 'hermes-supersearch==0.11.1' 'nbclient==0.10.2' 'ipykernel==6.29.5'
+python -m pip install 'hermes-supersearch==0.12.0' 'nbclient==0.10.2' 'ipykernel==6.29.5'
 jupyter execute --kernel_name python3 --timeout 25 \
   --output '{notebook_name}-executed' examples/supersearch_evidence.ipynb
 ```
