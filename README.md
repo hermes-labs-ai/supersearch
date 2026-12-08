@@ -43,7 +43,7 @@ skill directly.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
-| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.12.0' --target codex` | `apm deps list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.12.1' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
@@ -52,12 +52,11 @@ skill directly.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.12.0` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.12.1` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
-The APM command installs the pinned skill into the current project for the
-Codex target. `apm deps list` reports project dependencies; it does not confirm
-that a running agent has loaded the skill.
+The APM command installs the tagged skill into the current project for Codex.
+`apm deps list` shows the skill in the project dependencies.
 
 GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
 marketplace command is the supported route as Copilot phases out direct plugin
@@ -69,9 +68,9 @@ Start a new session and use `/supersearch` with a public query. The selected
 search services receive the query.
 
 Installing the skill does not install the Python package. The skill runs
-`uvx --from hermes-supersearch==0.12.0 supersearch search ...` (or a throwaway
+`uvx --from hermes-supersearch==0.12.1 supersearch search ...` (or a throwaway
 venv at the same pin) with an explicit source mix, per-source cap, and
-deadline; validates the receipt against the v0.12.0
+deadline; validates the receipt against the v0.12.1
 `supersearch.search.v1` schema; and reports per-source status. It returns
 evidence, never a synthesized answer.
 
@@ -101,7 +100,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.12.0
+0.12.1
 ```
 
 To search and receive structured results, run:

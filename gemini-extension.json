@@ -1,5 +1,5 @@
 {
   "name": "supersearch",
-  "version": "0.12.0",
-  "description": "Bounded public search evidence with source-explicit supersearch.search.v1 receipts (pinned hermes-supersearch 0.12.0); evidence, not answers"
+  "version": "0.12.1",
+  "description": "Bounded public search evidence with source-explicit supersearch.search.v1 receipts (pinned hermes-supersearch 0.12.1); evidence, not answers"
 }
