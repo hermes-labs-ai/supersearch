@@ -17,9 +17,9 @@
 The default `search` path needs **no paid search key and no LLM**. It returns
 search evidence, not an answer.
 
-**[See the 60-second evidence-packet replay](https://hermes-labs-ai.github.io/supersearch/)**
-to understand where the open retrieval kernel fits in the larger SuperSearch
-product.
+**[Try a live search in your browser](https://hermes-labs.ai/supersearch).**
+Run one query or widen it with explicit query variants, then inspect the
+results and source coverage.
 
 ```bash
 python3 -m venv .venv
@@ -82,9 +82,9 @@ retain passage-level provenance, expose coverage gaps, and optionally produce a
 cited synthesis. That compiler, its evaluation corpus, hosted operations, and
 enterprise controls are not part of this repository or the PyPI package.
 
-The public replay is deliberately static: it demonstrates the packet contract
-and failure visibility without pretending that a hosted API is available. If
-you are evaluating this workflow for an agent or research team, contact
+The [evidence-packet replay](https://hermes-labs-ai.github.io/supersearch/)
+shows a recorded example of the managed workflow and its coverage gaps.
+Research teams evaluating that workflow can contact
 [`info@hermes-labs.ai`](mailto:info@hermes-labs.ai).
 
 Confirm the installed version without starting a search:
