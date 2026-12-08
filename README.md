@@ -167,7 +167,24 @@ supersearch search \
   --pretty > receipt.json
 ```
 
-Inspect availability before consuming results:
+The command saves a receipt even when retrieval is unavailable (exit `3`);
+invalid requests exit `2`. Inspect the saved receipt and source states before
+assuming an empty result means no matches. Full exit semantics are in the
+[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
+
+With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
+
+```bash
+supersearch receipt-coverage receipt.json > coverage.json
+```
+
+`coverage.json` records the overall status and deduplicated result count, plus
+each source's status and count before cross-source deduplication. It omits the
+query, results, diagnostics, and timestamps; it does not rerun the search.
+A completed source with zero matches is distinct from a failed source. Use
+`-` instead of a filename to read the receipt from stdin.
+
+Inspect availability and a few results from the original receipt:
 
 ```bash
 python - <<'PY'
@@ -208,17 +225,14 @@ if receipt["status"] in {"ok", "partial"}:
 The JSON contract is documented in
 [`docs/search-receipt-v1.schema.json`](docs/search-receipt-v1.schema.json).
 
-With SuperSearch 0.12.0 or later, export the coverage of a saved receipt offline:
+### Integration examples
 
-```sh
-supersearch receipt-coverage receipt.json > coverage.json
-```
-
-The `supersearch.coverage.v1` output contains the overall status and deduplicated
-result count, plus each source's name, status, and count before cross-source
-deduplication. A completed source with zero results stays distinguishable from a
-failed source. The export omits search text, results, diagnostics, and timestamps.
-It reports what the saved receipt recorded. Use `-` to read the receipt from stdin.
+- [Pydantic AI function tool](examples/pydantic-ai/README.md): an approved
+  public query, source status, and offline synthetic tests.
+- [Known-item provenance](examples/known-item-provenance/README.md): an offline
+  fixture showing URL deduplication and contributing sources.
+- [Framework-neutral agent integration](docs/AGENT-INTEGRATION.md): CLI exit
+  codes and Python receipt handling.
 
 The [Jupyter evidence example](examples/supersearch_evidence.ipynb) compares
 provenance and coverage across partial and unavailable searches with synthetic

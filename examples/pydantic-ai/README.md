@@ -2,9 +2,10 @@
 
 Import `search_public_research` as a function tool. The host supplies an explicitly approved public query and chooses one or both of `arxiv` and `semantic_scholar`. The model sees a tool with no input fields, so it cannot substitute its own query or sources. The request rejects blank or overlong queries and empty, duplicate, or unsupported sources. SuperSearch receives at most three requested results per source and a five-second fan-out deadline.
 
-Use Python 3.11 or newer in an isolated environment. The example was tested with the published releases below.
+Use Python 3.11 or newer in an isolated environment. The example was tested with the published releases below. From the repository root, change into this example first:
 
 ```sh
+cd examples/pydantic-ai
 python -m pip install 'hermes-supersearch==0.11.1' 'pydantic-ai-slim==2.78.0'
 python -B -m unittest -v test_research_tool
 ```
