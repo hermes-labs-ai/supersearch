@@ -11,6 +11,7 @@ include docs/MARKET-NOTES.md
 include docs/PRIVACY-COST.md
 include docs/PUBLIC-POSITIONING.md
 include docs/ROADMAP.md
+include docs/batch-receipt-v1.schema.json
 include docs/search-receipt-v1.schema.json
 include docs/verify-receipt-v1.md
 prune examples
@@ -22,6 +23,7 @@ include tests/__init__.py
 include tests/conftest.py
 include tests/test_agent_plugin.py
 include tests/test_antidetect.py
+include tests/test_batch.py
 include tests/test_cache.py
 include tests/test_crunchbase_lite.py
 include tests/test_expand.py

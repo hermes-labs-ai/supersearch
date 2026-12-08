@@ -68,6 +68,7 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1] in {"-h", "--help"}:
         print(
             "Usage: supersearch search '<query>' [--pretty] [--sources=ddg,hn,github,arxiv]"
+            "\n       supersearch batch '<query>' ['<query>' ...] [--deadline SECONDS]"
             "\n       supersearch verify '<claim>' [--json] [--max-sources=N] [--deep] [--no-gates]"
             "\n       supersearch '<query>' [legacy options]"
             "\n       legacy: [--deep] [--raw] [--out=<dir>]"
@@ -88,21 +89,15 @@ def main():
 
         sys.exit(coverage_main(sys.argv[2:]))
 
-    if sys.argv[1] == "search":
-        from .search_cli import main as search_main
+    if sys.argv[1] in {"search", "batch"}:
+        if sys.argv[1] == "batch":
+            from .batch import main as retrieval_main
+        else:
+            from .search_cli import main as retrieval_main
 
-        exit_code = search_main(sys.argv[2:])
-        # A timed-out adapter may leave third-party cleanup hooks behind even
-        # though our own worker is daemonized. The CLI contract is stronger than
-        # that library lifecycle: once the complete JSON receipt and diagnostics
-        # are flushed, close the command process so cleanup cannot extend the
-        # advertised caller deadline. In-process Python callers simply return
-        # from product.search and keep their host process alive.
-        try:
-            sys.stdout.flush()
-            sys.stderr.flush()
-        finally:
-            os._exit(exit_code)
+        # Exit before restoring stdout so an abandoned adapter cannot mix
+        # late diagnostics into a receipt already written to the pipe.
+        sys.exit(retrieval_main(sys.argv[2:], exit_process=os._exit))
 
     # Subcommand dispatch: `supersearch verify <claim>` delegates to
     # supersearch.verify.cli.main. We rewrite sys.argv so argparse inside

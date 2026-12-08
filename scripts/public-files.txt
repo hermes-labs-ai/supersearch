@@ -25,6 +25,7 @@ docs/MARKET-NOTES.md
 docs/PRIVACY-COST.md
 docs/PUBLIC-POSITIONING.md
 docs/ROADMAP.md
+docs/batch-receipt-v1.schema.json
 docs/search-receipt-v1.schema.json
 docs/verify-receipt-v1.md
 examples/agent_search.py
@@ -82,6 +83,7 @@ skills/supersearch/SKILL.md
 src/supersearch/__init__.py
 src/supersearch/__main__.py
 src/supersearch/antidetect.py
+src/supersearch/batch.py
 src/supersearch/cache.py
 src/supersearch/diagnostics.py
 src/supersearch/expand.py
@@ -131,6 +133,7 @@ tests/__init__.py
 tests/conftest.py
 tests/test_agent_plugin.py
 tests/test_antidetect.py
+tests/test_batch.py
 tests/test_cache.py
 tests/test_crunchbase_lite.py
 tests/test_expand.py

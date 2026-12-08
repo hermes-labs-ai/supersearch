@@ -98,7 +98,7 @@ def test_skill_pins_the_released_package_and_uses_the_bounded_subcommand():
     assert not re.search(r"(?:uvx --from|pip install) hermes-supersearch(?!==)", text)
     assert f"/v{version}/docs/search-receipt-v1.schema.json" in text
     for command in re.findall(r"supersearch==[^\s]+ supersearch (\S+)", text):
-        assert command == "search"
+        assert command in {"search", "batch"}
     for flag in ("--sources", "--max-per-source", "--deadline"):
         assert flag in text
 

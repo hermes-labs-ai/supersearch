@@ -43,7 +43,7 @@ skill directly.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
-| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.12.1' --target codex` | `apm deps list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.12.1` | `pi list` |
@@ -53,7 +53,7 @@ skill directly.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.12.1` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.13.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
 Pi installs the tagged repository as a Pi package and loads the same skill
@@ -76,12 +76,10 @@ inspect the community skill and the scan result before confirming installation.
 Start a new session and use `/supersearch` with a public query. The selected
 search services receive the query.
 
-Installing the skill does not install the Python package. The skill runs
-`uvx --from hermes-supersearch==0.12.1 supersearch search ...` (or a throwaway
-venv at the same pin) with an explicit source mix, per-source cap, and
-deadline; validates the receipt against the v0.12.1
-`supersearch.search.v1` schema; and reports per-source status. It returns
-evidence, never a synthesized answer.
+The skill uses the installed `supersearch` command. Its fallback is
+`uvx --from hermes-supersearch==0.13.0 supersearch search 'query'`.
+Agents can inspect provider status before deciding which pages to open or
+which search angles to try next.
 
 ## Product boundary
 
@@ -109,7 +107,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.12.1
+0.13.0
 ```
 
 To search and receive structured results, run:
@@ -217,6 +215,25 @@ same path and calls out what every field does and does not mean.
 The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
 how a failed provider and a completed provider with zero results appear in the
 same receipt, with commands to rerun the fixed comparison.
+
+## Search a question from several angles
+
+Give the CLI the searches you want to run and a shared time budget.
+
+```bash
+supersearch batch \
+  "Python 3.14 free-threading official support PEP 779" \
+  "Python free-threaded build compatibility extension packages" \
+  --sources ddg,hn,github --deadline 12 --pretty
+```
+
+The `supersearch.batch.v1` receipt retains each query's results and provider
+status. Its merged list groups identical URLs and records which queries and
+providers returned each. SuperSearch invokes no model here. The caller supplies
+the angles and uses the evidence to decide what to read next.
+
+See the [batch contract](docs/AGENT-INTEGRATION.md#search-several-angles) for
+timeouts, ranking, and the Python API.
 
 ## Python API
 

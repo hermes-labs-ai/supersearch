@@ -240,18 +240,25 @@ def test_list_sources_is_machine_readable(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {"sources": ["ddg", "github"]}
 
 
-def test_root_search_flushes_then_uses_hard_process_exit(monkeypatch):
+def test_root_search_flushes_then_uses_hard_process_exit(monkeypatch, capsys):
     class HardExit(Exception):
         def __init__(self, code):
             self.code = code
 
     monkeypatch.setattr(sys, "argv", ["supersearch", "search", "q"])
-    monkeypatch.setattr(search_cli, "main", lambda argv: 7)
-    monkeypatch.setattr(root_cli.os, "_exit", lambda code: (_ for _ in ()).throw(HardExit(code)))
+    monkeypatch.setattr(
+        search_cli, "search", lambda *args, **kwargs: {"status": "unavailable"}
+    )
+    def exit_process(code):
+        assert sys.stdout is sys.stderr
+        assert json.loads(capsys.readouterr().out)["status"] == "unavailable"
+        raise HardExit(code)
+
+    monkeypatch.setattr(root_cli.os, "_exit", exit_process)
 
     with pytest.raises(HardExit) as raised:
         root_cli.main()
-    assert raised.value.code == 7
+    assert raised.value.code == 3
 
 
 def test_receipt_coverage_projects_only_allowed_fields(monkeypatch, capsys, tmp_path):

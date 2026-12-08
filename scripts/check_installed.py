@@ -60,7 +60,11 @@ def source_resources(sdist: Path) -> dict[str, bytes]:
         assert json.loads(schema)["properties"]["schema_version"]["const"] == "supersearch.search.v1"
         for name in ("plugin.json", "gemini-extension.json", "skills/supersearch/SKILL.md"):
             read(name)
-        return {"schema.json": schema, "probe.py": read("scripts/check_installed.py")}
+        return {
+            "schema.json": schema,
+            "batch-schema.json": read("docs/batch-receipt-v1.schema.json"),
+            "probe.py": read("scripts/check_installed.py"),
+        }
 
 
 def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
@@ -94,7 +98,7 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
     assert "site-packages" in origin.parts, "checkout import leaked"
     assert not os.environ.get("PYTHONPATH")
     assert sys.flags.isolated and not sys.flags.optimize
-    for name in ("DuckDuckGoSearch", "SearchResult", "fanout_search", "HackerNewsSearch",
+    for name in ("DuckDuckGoSearch", "SearchResult", "fanout_search", "batch_search", "HackerNewsSearch",
                  "GitHubSearch", "ArxivSearch", "SemanticScholarSearch", "SearXNGSearch",
                  "search_all"):
         assert name in supersearch.__all__ and callable(getattr(supersearch, name)), name
@@ -102,7 +106,7 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
 
     class Good:
         def search(self, query, max_results):
-            assert query == "offline query" and max_results == 2
+            assert query in {"offline query", "offline alternative"} and max_results == 2
             print("controlled adapter stdout", file=sys.stdout)
             return [SearchResult("Offline page", "https://example.invalid/one", "Fixture")]
 
@@ -115,9 +119,13 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
     adapters = {"good": Good, "failed": Failed}
     product._source_map = sources._source_map = lambda: adapters
     if launcher:
-        selected = "good,failed" if scenario == "partial" else "failed"
-        sys.argv = [launcher, "search", "offline query", "--sources", selected,
-                    "--max-per-source", "2", "--deadline", "2"]
+        if scenario == "batch":
+            sys.argv = [launcher, "batch", "offline query", "offline alternative",
+                        "--sources", "good,failed", "--max-per-source", "2", "--deadline", "2"]
+        else:
+            selected = "good,failed" if scenario == "partial" else "failed"
+            sys.argv = [launcher, "search", "offline query", "--sources", selected,
+                        "--max-per-source", "2", "--deadline", "2"]
         if launcher == "module":
             runpy.run_module("supersearch", run_name="__main__")
         else:
@@ -159,8 +167,16 @@ def check_receipt(receipt, scenario, validator):
 
 def verify(wheel: Path, sdist: Path):
     from jsonschema import Draft202012Validator, FormatChecker
+    from referencing import Registry, Resource
 
     resources = source_resources(sdist)
+    search_schema = json.loads(resources["schema.json"])
+    batch_registry = Registry().with_resource(
+        search_schema["$id"], Resource.from_contents(search_schema)
+    )
+    batch_validator = Draft202012Validator(
+        json.loads(resources["batch-schema.json"]), registry=batch_registry
+    )
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         assert "supersearch/product.py" in names
@@ -197,6 +213,14 @@ def verify(wheel: Path, sdist: Path):
                     assert "controlled source unavailable" in result.stderr
                     if scenario == "partial":
                         assert "controlled adapter stdout" in result.stderr
+                batch_run = run([*command, "--launcher", launcher, "--scenario", "batch"], working, env)
+                batch_receipt = json.loads(batch_run.stdout)
+                batch_validator.validate(batch_receipt)
+                assert batch_receipt["status"] == "partial"
+                assert [query["status"] for query in batch_receipt["queries"]] == ["partial", "partial"]
+                assert batch_receipt["result_count"] == 1
+                assert [hit["query_id"] for hit in batch_receipt["results"][0]["observations"]] == [1, 2]
+                assert "controlled adapter stdout" in batch_run.stderr
             # Execute the OS console script directly with network-free args;
             # this version smoke does not run inside the socket audit guard.
             if os.name != "nt":
@@ -248,7 +272,7 @@ def verify(wheel: Path, sdist: Path):
                                "schema-valid partial/unavailable Python receipts",
                                "console/module CLI JSON and exits 0/3", "stderr isolation",
                                "sdist explicit resources", "Python/search network guard",
-                               "installed receipt coverage",
+                               "installed receipt coverage and multi-query receipts",
                                "direct console version smoke (unguarded)"]})
     return report
 
