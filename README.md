@@ -43,6 +43,7 @@ skill directly.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.12.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
@@ -53,6 +54,10 @@ Claude Code reads `.claude-plugin/marketplace.json` and
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
 discovers the skill under `skills/`. Pin `--ref v0.12.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
+
+The APM command installs the pinned skill into the current project for the
+Codex target. `apm deps list` reports project dependencies; it does not confirm
+that a running agent has loaded the skill.
 
 GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
 marketplace command is the supported route as Copilot phases out direct plugin
