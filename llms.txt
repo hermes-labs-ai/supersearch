@@ -1,7 +1,8 @@
 # SuperSearch
 
 SuperSearch is a local, deadline-bounded search fan-out for agents and engineers.
-The Product V1 command is:
+Install `hermes-supersearch` with Python 3.10 or newer; the CLI and Python
+import are named `supersearch`. The Product V1 command is:
 
     supersearch search "<query>" --sources ddg,hn,github,arxiv --deadline 12
 
@@ -22,6 +23,8 @@ Primary docs:
 
 - README.md
 - docs/AGENT-INTEGRATION.md
+- examples/pydantic-ai/README.md
+- examples/known-item-provenance/README.md
 - docs/ARCHITECTURE.md
 - docs/search-receipt-v1.schema.json
 - docs/LIMITATIONS.md

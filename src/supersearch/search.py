@@ -56,7 +56,9 @@ class DuckDuckGoSearch:
         Returns:
             List of SearchResult objects
         """
-        cache_key = f"ddgs:{self.backend}"
+        # A short scouting pass must not serve as a deeper lookup's cache.
+        # Older entries lack the requested cap, so they are left to expire.
+        cache_key = f"ddgs:{self.backend}:limit={max_results}"
         if self.use_cache:
             cached = _cache.get(cache_key, query, ttl_seconds=self.cache_ttl)
             if cached:

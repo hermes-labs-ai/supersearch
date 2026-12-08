@@ -17,9 +17,9 @@
 The default `search` path needs **no paid search key and no LLM**. It returns
 search evidence, not an answer.
 
-**[See the 60-second evidence-packet replay](https://hermes-labs-ai.github.io/supersearch/)**
-to understand where the open retrieval kernel fits in the larger SuperSearch
-product.
+**[Try a live search in your browser](https://hermes-labs.ai/supersearch).**
+Run one query or widen it with explicit query variants, then inspect the
+results and source coverage.
 
 ```bash
 python3 -m venv .venv
@@ -82,9 +82,9 @@ retain passage-level provenance, expose coverage gaps, and optionally produce a
 cited synthesis. That compiler, its evaluation corpus, hosted operations, and
 enterprise controls are not part of this repository or the PyPI package.
 
-The public replay is deliberately static: it demonstrates the packet contract
-and failure visibility without pretending that a hosted API is available. If
-you are evaluating this workflow for an agent or research team, contact
+The [evidence-packet replay](https://hermes-labs-ai.github.io/supersearch/)
+shows a recorded example of the managed workflow and its coverage gaps.
+Research teams evaluating that workflow can contact
 [`info@hermes-labs.ai`](mailto:info@hermes-labs.ai).
 
 Confirm the installed version without starting a search:
@@ -167,7 +167,24 @@ supersearch search \
   --pretty > receipt.json
 ```
 
-Inspect availability before consuming results:
+The command saves a receipt even when retrieval is unavailable (exit `3`);
+invalid requests exit `2`. Inspect the saved receipt and source states before
+assuming an empty result means no matches. Full exit semantics are in the
+[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
+
+With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
+
+```bash
+supersearch receipt-coverage receipt.json > coverage.json
+```
+
+`coverage.json` records the overall status and deduplicated result count, plus
+each source's status and count before cross-source deduplication. It omits the
+query, results, diagnostics, and timestamps; it does not rerun the search.
+A completed source with zero matches is distinct from a failed source. Use
+`-` instead of a filename to read the receipt from stdin.
+
+Inspect availability and a few results from the original receipt:
 
 ```bash
 python - <<'PY'
@@ -208,24 +225,21 @@ if receipt["status"] in {"ok", "partial"}:
 The JSON contract is documented in
 [`docs/search-receipt-v1.schema.json`](docs/search-receipt-v1.schema.json).
 
-With SuperSearch 0.12.0 or later, export the coverage of a saved receipt offline:
+### Integration examples
 
-```sh
-supersearch receipt-coverage receipt.json > coverage.json
-```
-
-The `supersearch.coverage.v1` output contains the overall status and deduplicated
-result count, plus each source's name, status, and count before cross-source
-deduplication. A completed source with zero results stays distinguishable from a
-failed source. The export omits search text, results, diagnostics, and timestamps.
-It reports what the saved receipt recorded. Use `-` to read the receipt from stdin.
+- [Pydantic AI function tool](examples/pydantic-ai/README.md): an approved
+  public query, source status, and offline synthetic tests.
+- [Known-item provenance](examples/known-item-provenance/README.md): an offline
+  fixture showing URL deduplication and contributing sources.
+- [Framework-neutral agent integration](docs/AGENT-INTEGRATION.md): CLI exit
+  codes and Python receipt handling.
 
 The [Jupyter evidence example](examples/supersearch_evidence.ipynb) compares
 provenance and coverage across partial and unavailable searches with synthetic
 connectors. Install into an active Python environment. The notebook then runs offline.
 
 ```sh
-python -m pip install 'hermes-supersearch==0.11.1' 'nbclient==0.10.2' 'ipykernel==6.29.5'
+python -m pip install 'hermes-supersearch==0.12.0' 'nbclient==0.10.2' 'ipykernel==6.29.5'
 jupyter execute --kernel_name python3 --timeout 25 \
   --output '{notebook_name}-executed' examples/supersearch_evidence.ipynb
 ```
