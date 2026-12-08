@@ -52,11 +52,11 @@ skill directly.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.12.0` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.12.1` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
-The APM command installs the pinned skill into the current project for the
-Codex target. `apm deps list` reports project dependencies; it does not confirm
+The APM command installs the v0.12.0 skill into the current project for the
+Codex target; that tested pin runs the 0.12.0 package. `apm deps list` reports project dependencies; it does not confirm
 that a running agent has loaded the skill.
 
 GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
@@ -69,9 +69,9 @@ Start a new session and use `/supersearch` with a public query. The selected
 search services receive the query.
 
 Installing the skill does not install the Python package. The skill runs
-`uvx --from hermes-supersearch==0.12.0 supersearch search ...` (or a throwaway
+`uvx --from hermes-supersearch==0.12.1 supersearch search ...` (or a throwaway
 venv at the same pin) with an explicit source mix, per-source cap, and
-deadline; validates the receipt against the v0.12.0
+deadline; validates the receipt against the v0.12.1
 `supersearch.search.v1` schema; and reports per-source status. It returns
 evidence, never a synthesized answer.
 
@@ -101,7 +101,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.12.0
+0.12.1
 ```
 
 To search and receive structured results, run:
