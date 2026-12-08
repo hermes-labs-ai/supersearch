@@ -2,8 +2,8 @@
 
 The root is one Agent Plugin (`plugin.json` + `skills/supersearch/SKILL.md`).
 Claude Code, Codex CLI, Gemini CLI, and Pi manifests must all resolve that same
-root so there is exactly one SKILL.md, and every identity field and runner pin
-must track pyproject.toml instead of drifting.
+root skill. The Nous catalog packages its public-only skill in a separate
+subdirectory. Root manifest identities and runner pins track pyproject.toml.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "supersearch" / "SKILL.md"
+NOUS_PACKAGE = ROOT / "integrations" / "hermes-agent"
+NOUS_SKILL = NOUS_PACKAGE / "skills" / "supersearch-public" / "SKILL.md"
 PYPROJECT = ROOT / "pyproject.toml"
 
 
@@ -36,13 +38,13 @@ def _pyproject(name: str) -> str:
     return match.group(1)
 
 
-def test_exactly_one_skill_md_in_the_repository():
-    found = [
+def test_skill_files_belong_to_their_plugin_roots():
+    found = {
         path
         for path in ROOT.rglob("SKILL.md")
         if not any(part in {".git", ".venv", "venv", "node_modules"} for part in path.parts)
-    ]
-    assert found == [SKILL]
+    }
+    assert found == {SKILL, NOUS_SKILL}
 
 
 def test_skill_frontmatter_name_matches_directory():

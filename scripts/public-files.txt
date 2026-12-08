@@ -38,6 +38,10 @@ examples/pydantic-ai/test_research_tool.py
 examples/supersearch_evidence.ipynb
 examples/verify.md
 gemini-extension.json
+integrations/hermes-agent/LICENSE
+integrations/hermes-agent/README.md
+integrations/hermes-agent/plugin.json
+integrations/hermes-agent/skills/supersearch-public/SKILL.md
 llms.txt
 product_evaluation/2026-12-05/REPORT.md
 package.json
