@@ -1,7 +1,7 @@
 {
   "name": "@hermes-labs/supersearch-pi",
-  "version": "0.12.1",
-  "description": "Bounded public search evidence with source-explicit supersearch.search.v1 receipts (pinned hermes-supersearch 0.12.1); evidence, not answers",
+  "version": "0.13.0",
+  "description": "Public metasearch for source discovery. Search one query or several angles under a shared deadline with hermes-supersearch 0.13.0.",
   "author": { "name": "Hermes Labs", "email": "info@hermes-labs.ai" },
   "homepage": "https://github.com/hermes-labs-ai/supersearch#install-the-agent-skill",
   "repository": { "type": "git", "url": "git+https://github.com/hermes-labs-ai/supersearch.git" },

@@ -46,7 +46,7 @@ skill directly.
 | [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
-| [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.12.1` | `pi list` |
+| [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
 
