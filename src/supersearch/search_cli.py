@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from contextlib import redirect_stdout
 import json
 import sys
@@ -42,7 +43,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None, *, exit_process: Callable[[int], None] | None = None
+) -> int:
     args = build_parser().parse_args(argv)
     if args.list_sources:
         print(json.dumps({"sources": available_sources()}, sort_keys=True))
@@ -80,7 +83,11 @@ def main(argv: list[str] | None = None) -> int:
         # hard-exits, so timed-out daemon adapters cannot append late output.
         receipt_stream.write(payload + "\n")
         receipt_stream.flush()
-    return 3 if receipt["status"] == "unavailable" else 0
+        status = 3 if receipt["status"] == "unavailable" else 0
+        if exit_process is not None:
+            sys.stderr.flush()
+            exit_process(status)
+        return status
 
 
 if __name__ == "__main__":

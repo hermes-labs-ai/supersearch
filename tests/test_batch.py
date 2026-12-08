@@ -1,0 +1,129 @@
+"""Behavior of bounded multi-query search through both entry points."""
+
+import json
+from pathlib import Path
+import sys
+from threading import Event
+import time
+
+from jsonschema import Draft202012Validator
+import pytest
+from referencing import Registry, Resource
+
+from supersearch import __main__ as root_cli, batch, batch_search
+from supersearch.search import SearchResult
+
+
+def test_batch_preserves_each_receipt_and_fuses_by_exact_url(monkeypatch):
+    def search_source(query, *, sources, max_per_source, source_statuses, **kwargs):
+        urls = {
+            "tool syntax": ["syntax", "shared"],
+            "adoption examples": ["example", "shared"],
+        }
+        source_statuses.append(
+            {"name": "ddg", "status": "completed", "result_count": 2, "diagnostics": []}
+        )
+        return [
+            SearchResult(url, f"https://example.test/{url}", "hit", sources=["ddg"])
+            for url in urls[query]
+        ]
+
+    monkeypatch.setattr("supersearch.product.search_all", search_source)
+    receipt = batch_search([" tool syntax ", "adoption examples"], sources=["ddg"])
+    assert receipt["status"] == "ok"
+    assert [row["query"] for row in receipt["queries"]] == ["tool syntax", "adoption examples"]
+    assert all(row["receipt"]["execution"]["llm_required"] is False for row in receipt["queries"])
+    assert [r["title"] for r in receipt["results"]] == ["shared", "syntax", "example"]
+    assert receipt["results"][0]["observations"] == [
+        {"query_id": 1, "rank": 2, "sources": ["ddg"]},
+        {"query_id": 2, "rank": 2, "sources": ["ddg"]},
+    ]
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    source_schema = json.loads((docs / "search-receipt-v1.schema.json").read_text())
+    batch_schema = json.loads((docs / "batch-receipt-v1.schema.json").read_text())
+    registry = Registry().with_resource(
+        source_schema["$id"], Resource.from_contents(source_schema)
+    )
+    Draft202012Validator(batch_schema, registry=registry).validate(receipt)
+
+
+def test_shared_deadline_retains_completed_work_and_marks_unsent_queries(monkeypatch):
+    unblock = Event()
+    calls = []
+
+    def search_stub(query, *, deadline_seconds, **kwargs):
+        calls.append((query, deadline_seconds))
+        if query == "slow":
+            unblock.wait(3)
+        return {
+            "status": "ok",
+            "results": [{
+                "url": f"https://example.test/{query}", "title": "title", "snippet": "",
+                "rank": 1, "sources": ["ddg"],
+            }],
+        }
+
+    monkeypatch.setattr(batch, "search", search_stub)
+    started = time.monotonic()
+    try:
+        receipt = batch_search(
+            ["fast", "slow", "unsent"], sources=["ddg"], deadline_seconds=0.5, workers=1
+        )
+        assert time.monotonic() - started < 1.5
+        assert receipt["status"] == "partial"
+        assert [row["status"] for row in receipt["queries"]] == ["ok", "timed_out", "not_started"]
+        assert [query for query, _ in calls] == ["fast", "slow"]
+        assert 0 < calls[1][1] < calls[0][1] < 0.5
+        assert receipt["result_count"] == 1
+    finally:
+        unblock.set()
+
+
+def test_no_provider_calls_before_whole_batch_is_valid(monkeypatch):
+    entered = Event()
+    monkeypatch.setattr(batch, "search", lambda *args, **kwargs: entered.set())
+    with pytest.raises(ValueError, match="non-empty"):
+        batch_search(["valid", "   "], sources=["ddg"])
+    with pytest.raises(ValueError, match="distinct"):
+        batch_search(["valid", "valid  "], sources=["ddg"])
+    assert not entered.is_set()
+
+
+def test_batch_cli_keeps_receipt_stdout_clean_and_returns_failure(monkeypatch, capsys):
+    def broken_provider(*args, **kwargs):
+        print("provider output")
+        raise OSError("source failed")
+
+    monkeypatch.setattr(batch, "search", broken_provider)
+    assert batch.main(["query", "--sources", "ddg"]) == 3
+    output = capsys.readouterr()
+    assert json.loads(output.out)["queries"][0] == {
+        "id": 1, "query": "query", "status": "failed", "receipt": None,
+    }
+    assert "provider output" in output.err
+
+
+def test_root_batch_dispatch_uses_retrieval_exit(monkeypatch):
+    def stop(status):
+        raise SystemExit(status)
+
+    monkeypatch.setattr(sys, "argv", ["supersearch", "batch", "q"])
+    monkeypatch.setattr(batch, "main", lambda argv, exit_process: exit_process(3 if argv == ["q"] else 2))
+    monkeypatch.setattr(root_cli.os, "_exit", stop)
+    with pytest.raises(SystemExit) as exit:
+        root_cli.main()
+    assert exit.value.code == 3
+
+
+def test_query_thread_delayed_past_deadline_remains_not_started(monkeypatch):
+    class DelayedThread:
+        def __init__(self, target, args, daemon):
+            assert daemon
+
+        def start(self):
+            pass  # The scheduler never runs our worker within the batch deadline.
+
+    monkeypatch.setattr(batch, "Thread", DelayedThread)
+    receipt = batch_search(["q"], sources=["ddg"], deadline_seconds=0.05)
+    assert receipt["queries"][0]["status"] == "not_started"
+    assert receipt["status"] == "unavailable"

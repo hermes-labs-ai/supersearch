@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hermes-labs.ai/schemas/supersearch.batch.v1.json",
+  "title": "SuperSearch batch receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "deadline_seconds", "duration_ms", "queries", "result_count", "results"],
+  "properties": {
+    "schema_version": {"const": "supersearch.batch.v1"},
+    "status": {"enum": ["ok", "partial", "unavailable", "no_results"]},
+    "deadline_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 3600},
+    "duration_ms": {"type": "number", "minimum": 0},
+    "result_count": {"type": "integer", "minimum": 0},
+    "queries": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "query", "status", "receipt"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "query": {"type": "string", "minLength": 1},
+          "status": {"enum": ["ok", "partial", "unavailable", "no_results", "failed", "timed_out", "not_started"]},
+          "receipt": {
+            "anyOf": [
+              {"type": "null"},
+              {"$ref": "https://hermes-labs.ai/schemas/supersearch.search.v1.json"}
+            ]
+          }
+        },
+        "if": {"properties": {"status": {"enum": ["failed", "timed_out", "not_started"]}}},
+        "then": {"properties": {"receipt": {"type": "null"}}},
+        "else": {"properties": {"receipt": {"type": "object"}}}
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rank", "url", "title", "snippet", "score", "sources", "observations"],
+        "properties": {
+          "rank": {"type": "integer", "minimum": 1},
+          "url": {"type": "string", "minLength": 1},
+          "title": {"type": "string"},
+          "snippet": {"type": "string"},
+          "score": {"type": "number", "exclusiveMinimum": 0},
+          "sources": {"$ref": "#/$defs/sources"},
+          "observations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["query_id", "rank", "sources"],
+              "properties": {
+                "query_id": {"type": "integer", "minimum": 1},
+                "rank": {"type": "integer", "minimum": 1},
+                "sources": {"$ref": "#/$defs/sources"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sources": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    }
+  }
+}

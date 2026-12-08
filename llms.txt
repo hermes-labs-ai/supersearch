@@ -15,6 +15,13 @@ receipt, run `supersearch receipt-coverage receipt.json` with version 0.12.0 or
 later. This local command writes `supersearch.coverage.v1` JSON with each
 source's status and result count. It does not rerun the search.
 
+For several search angles in 0.13.0 and later:
+
+    supersearch batch "first angle" "second angle" --deadline 12
+
+The batch receipt retains each query's provider coverage and merges identical
+URLs while retaining query and source provenance.
+
 The default search path requires no paid search key and invokes no LLM. Optional
 local reranking, Verify, research, and experimental utilities have separate
 requirements and claims.
@@ -27,6 +34,7 @@ Primary docs:
 - examples/known-item-provenance/README.md
 - docs/ARCHITECTURE.md
 - docs/search-receipt-v1.schema.json
+- docs/batch-receipt-v1.schema.json
 - docs/LIMITATIONS.md
 - docs/PRIVACY-COST.md
 - docs/verify-receipt-v1.md

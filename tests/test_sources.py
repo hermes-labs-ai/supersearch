@@ -1,6 +1,9 @@
 """Tests for each search source + parallel search_all orchestrator."""
 
 import time
+import threading
+
+import pytest
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -105,7 +108,32 @@ def test_github_search_handles_empty_items():
         assert gh.search("x") == []
 
 
+@pytest.mark.parametrize("status, headers, throttled", [
+    (429, {"Retry-After": "60"}, True),
+    (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "12345"}, True),
+    (403, {}, False),
+])
+def test_github_throttle_diagnostics(status, headers, throttled, capsys):
+    response = MagicMock(status_code=status, headers=headers)
+    response.raise_for_status.side_effect = requests.HTTPError("forbidden")
+    with patch("supersearch.sources.requests.get", return_value=response):
+        assert sources.GitHubSearch().search("x") == []
+    message = capsys.readouterr().err
+    assert ("throttled" in message) is throttled
+    if throttled:
+        assert ("Retry-After=60" in message) == (status == 429)
+        assert ("X-RateLimit-Reset=12345" in message) == (status == 403)
+    else:
+        assert "GitHub search error" in message
+
+
 # --- ArxivSearch ---------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def reset_arxiv_pacing(monkeypatch):
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", None)
+
 
 ARXIV_ATOM = b"""<?xml version='1.0' encoding='UTF-8'?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -132,6 +160,102 @@ def test_arxiv_search_returns_empty_on_error():
     ax = sources.ArxivSearch()
     with patch("supersearch.sources.requests.get", side_effect=RuntimeError("x")):
         assert ax.search("x") == []
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("the quantum computing and error correction", "all:quantum AND all:computing AND all:error AND all:correction"),
+    ("ti:transformer AND (au:vaswani OR au:hinton)", "ti:transformer AND (au:vaswani OR au:hinton)"),
+    ("what is the", "all:what AND all:is AND all:the"),
+    ('"dark matter" direct detection cryogenic germanium detectors', 'all:"dark matter" AND all:direct AND all:detection AND all:cryogenic AND all:germanium AND all:detectors'),
+    ("submittedDate:[202601010000 TO 202602010000]", "submittedDate:[202601010000 TO 202602010000]"),
+])
+def test_arxiv_query_translation(query, expected):
+    assert sources._arxiv_query(query) == expected
+
+
+def test_arxiv_rejects_ambiguous_boolean_query_without_querying(capsys):
+    with patch("supersearch.sources.requests.get") as get:
+        assert sources.ArxivSearch().search("cats OR dogs") == []
+        get.assert_not_called()
+    assert "explicit arXiv fields" in capsys.readouterr().err
+
+
+def test_arxiv_pacing_skips_without_waiting_and_recovers(monkeypatch, capsys):
+    clock = [100.0]
+    monkeypatch.setattr(sources.time, "monotonic", lambda: clock[0])
+    response = MagicMock(content=ARXIV_ATOM)
+    with patch("supersearch.sources.requests.get", return_value=response) as get:
+        assert sources.ArxivSearch().search("quantum computing")
+        assert get.call_args.kwargs["params"]["search_query"] == "all:quantum AND all:computing"
+        assert sources.ArxivSearch().search("biology") == []
+        assert get.call_count == 1
+        assert "3-second rate limit" in capsys.readouterr().err
+        clock[0] += 3.0
+        assert sources.ArxivSearch().search("biology")
+        assert get.call_count == 2
+
+
+def test_arxiv_concurrent_request_is_skipped(capsys):
+    entered = threading.Event()
+    release = threading.Event()
+    response = MagicMock(content=ARXIV_ATOM)
+    def get(*args, **kwargs):
+        entered.set()
+        assert release.wait(2)
+        return response
+    with patch("supersearch.sources.requests.get", side_effect=get) as request:
+        thread = threading.Thread(target=sources.ArxivSearch().search, args=("physics",))
+        thread.start()
+        try:
+            assert entered.wait(2)
+            assert sources.ArxivSearch().search("biology") == []
+            assert request.call_count == 1
+            assert "another request is in progress" in capsys.readouterr().err
+        finally:
+            release.set()
+            thread.join(2)
+        assert not thread.is_alive()
+
+
+def test_arxiv_deadline_waits_then_limits_request_timeout(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(sources.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(sources.time, "sleep", lambda delay: now.__setitem__(0, now[0] + delay))
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", 99.0)
+    with patch("supersearch.sources.requests.get", return_value=MagicMock(content=ARXIV_ATOM)) as get:
+        assert sources.ArxivSearch().search("biology", deadline=104.0)
+        assert now[0] == 102.0
+        assert get.call_args.kwargs["timeout"] == 2.0
+
+
+def test_arxiv_deadline_shorter_than_cooldown_never_dispatches(monkeypatch, capsys):
+    monkeypatch.setattr(sources.time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", 99.0)
+    with patch("supersearch.sources.requests.get") as get:
+        assert sources.ArxivSearch().search("biology", deadline=101.0) == []
+        get.assert_not_called()
+    assert "rate limit exceeds search deadline" in capsys.readouterr().err
+
+
+def test_parallel_fanout_passes_deadline_to_arxiv(monkeypatch):
+    seen = []
+    def search(self, query, max_results=5, *, deadline=None):
+        seen.append(deadline)
+        return []
+    monkeypatch.setattr(sources.ArxivSearch, "search", search)
+    sources.search_all("biology", sources=["arxiv"], overall_timeout=1)
+    assert len(seen) == 1 and seen[0] is not None
+
+
+def test_arxiv_deadline_expires_waiting_for_lock(capsys):
+    assert sources._ARXIV_LOCK.acquire(blocking=False)
+    try:
+        with patch("supersearch.sources.requests.get") as get:
+            assert sources.ArxivSearch().search("biology", deadline=time.monotonic() + 0.02) == []
+            get.assert_not_called()
+        assert "deadline elapsed" in capsys.readouterr().err
+    finally:
+        sources._ARXIV_LOCK.release()
 
 
 # --- SemanticScholarSearch ----------------------------------------------

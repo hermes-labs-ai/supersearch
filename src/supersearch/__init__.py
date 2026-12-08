@@ -1,8 +1,9 @@
 """SuperSearch - deadline-bounded search fan-out for agents and engineers."""
 
-__version__ = "0.12.1"
+__version__ = "0.13.0"
 __author__ = "Hermes Labs"
 
+from .batch import batch_search
 from .search import DuckDuckGoSearch, SearchResult
 from .product import search as fanout_search
 from .sources import (
@@ -18,6 +19,7 @@ __all__ = [
     "DuckDuckGoSearch",
     "SearchResult",
     "fanout_search",
+    "batch_search",
     "HackerNewsSearch",
     "GitHubSearch",
     "ArxivSearch",

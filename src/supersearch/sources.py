@@ -6,7 +6,7 @@ Each source implements the same interface as DuckDuckGoSearch:
 
 Sources:
     - HackerNewsSearch: Algolia HN API (no auth, real-time)
-    - GitHubSearch: GitHub Search API (token optional, 5000/hr auth vs 60/hr unauth)
+    - GitHubSearch: GitHub Search API (token optional; search-specific rate limits)
     - ArxivSearch: arXiv API (no auth, academic papers)
     - SemanticScholarSearch: Semantic Scholar API (no auth, academic)
     - TwitterSearch: Twitter/X via ddgs site-scoped search (no auth, real-time)
@@ -15,6 +15,7 @@ Sources:
 
 import os
 import queue as _queue
+import re
 import threading
 import time
 import requests
@@ -257,7 +258,8 @@ class HackerNewsSearch:
 class GitHubSearch:
     """
     Search GitHub repos, code, and issues via GitHub Search API.
-    Uses GITHUB_TOKEN env var if available (5000 req/hr vs 60 unauth).
+    Uses GITHUB_TOKEN if available. Repository search is limited to 10 requests
+    per minute unauthenticated or 30 authenticated; code search differs.
     """
 
     BASE_URL = "https://api.github.com/search"
@@ -289,6 +291,20 @@ class GitHubSearch:
                 headers=merged_headers,
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
+            if resp.status_code == 429 or (
+                resp.status_code == 403 and (
+                    resp.headers.get("X-RateLimit-Remaining") == "0"
+                    or bool(resp.headers.get("Retry-After"))
+                )
+            ):
+                details = []
+                for header in ("Retry-After", "X-RateLimit-Reset"):
+                    value = resp.headers.get(header, "")
+                    if value.isascii() and value.isdigit():
+                        details.append(f"{header}={value}")
+                suffix = f" ({', '.join(details)})" if details else ""
+                report(f"GitHub search throttled: HTTP {resp.status_code}{suffix}")
+                return []
             resp.raise_for_status()
             data = resp.json()
             results = []
@@ -322,10 +338,30 @@ class GitHubSearch:
 # ---------------------------------------------------------------------------
 
 
+# Process-local only: separate processes/hosts must coordinate their own access.
+_ARXIV_LOCK = threading.Lock()
+_ARXIV_LAST_REQUEST = None
+_ARXIV_INTERVAL = 3.0
+
+
+def _arxiv_query(query: str) -> str:
+    """Translate plain text into fielded AND terms; retain explicit field syntax."""
+    unquoted, quote_count = re.subn(r'"[^"]*"', "", query)
+    if query.count('"') != 2 * quote_count:
+        raise ValueError("unclosed quoted phrase")
+    if re.search(r"(?i)(?:^|[\s(])(?:all|ti|au|abs|co|jr|cat|rn|id|submittedDate|lastUpdatedDate):", unquoted):
+        return query
+    if re.search(r"\b(?:AND|OR|ANDNOT|NOT)\b|(?:^|\s)-\S", unquoted):
+        raise ValueError("Boolean and exclusion queries need explicit arXiv fields")
+    terms = re.findall(r'"[^"]+"|[^\W_]+(?:[-.\'][^\W_]+)*', query)
+    keywords = [term for term in terms if term.casefold() not in _STOP_WORDS]
+    return " AND ".join(f"all:{term}" for term in (keywords or terms))
+
+
 class ArxivSearch:
     """
     Search arXiv for academic papers.
-    No auth required. Free, unlimited.
+    No auth required. Access is rate limited; pacing here is process-local.
 
     Use for: finding research papers, preprints, academic work.
     """
@@ -333,11 +369,46 @@ class ArxivSearch:
     BASE_URL = "https://export.arxiv.org/api/query"
     NS = "{http://www.w3.org/2005/Atom}"
 
-    def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
-        """Search arXiv papers."""
+    def search(
+        self, query: str, max_results: int = 5, *, deadline: float | None = None
+    ) -> list[SearchResult]:
+        """Search arXiv papers, optionally waiting until a monotonic deadline."""
+        global _ARXIV_LAST_REQUEST
         try:
+            search_query = _arxiv_query(query)
+        except ValueError as exc:
+            report(f"arXiv search skipped: {exc}")
+            return []
+        if not search_query:
+            report("arXiv search skipped: query has no searchable terms")
+            return []
+        if deadline is None:
+            acquired = _ARXIV_LOCK.acquire(blocking=False)
+        else:
+            remaining = deadline - time.monotonic()
+            acquired = remaining > 0 and _ARXIV_LOCK.acquire(timeout=remaining)
+        if not acquired:
+            report("arXiv search skipped: another request is in progress or deadline elapsed")
+            return []
+        try:
+            now = time.monotonic()
+            delay = max(0.0, _ARXIV_INTERVAL - (now - _ARXIV_LAST_REQUEST)) if _ARXIV_LAST_REQUEST is not None else 0.0
+            if delay:
+                if deadline is None:
+                    report("arXiv search skipped: process-local 3-second rate limit")
+                    return []
+                if now + delay >= deadline:
+                    report("arXiv search skipped: rate limit exceeds search deadline")
+                    return []
+                time.sleep(delay)
+            now = time.monotonic()
+            remaining = deadline - now if deadline is not None else DEFAULT_ENGINE_TIMEOUT
+            if remaining <= 0:
+                report("arXiv search skipped: search deadline elapsed")
+                return []
+            _ARXIV_LAST_REQUEST = now
             params = {
-                "search_query": f"all:{query}",
+                "search_query": search_query,
                 "start": 0,
                 "max_results": max_results,
                 "sortBy": "relevance",
@@ -347,7 +418,7 @@ class ArxivSearch:
                 self.BASE_URL,
                 params=params,
                 headers=antidetect.random_headers(),
-                timeout=DEFAULT_ENGINE_TIMEOUT,
+                timeout=min(DEFAULT_ENGINE_TIMEOUT, remaining),
             )
             resp.raise_for_status()
 
@@ -369,6 +440,8 @@ class ArxivSearch:
         except Exception as e:
             report(f"arXiv search error: {e}")
             return []
+        finally:
+            _ARXIV_LOCK.release()
 
 
 # ---------------------------------------------------------------------------
@@ -939,6 +1012,7 @@ def _run_one_source(
     query: str,
     max_per_source: int,
     jitter_max: float = 0.0,
+    deadline: float | None = None,
 ) -> tuple[list, list[str]]:
     """Instantiate a source and run search. Swallow exceptions — they must not
     kill sibling sources in the parallel pool.
@@ -952,7 +1026,10 @@ def _run_one_source(
             if jitter_max > 0:
                 antidetect.jitter(0.0, jitter_max)
             searcher = cls()
-            results = searcher.search(query, max_results=max_per_source) or []
+            if isinstance(searcher, ArxivSearch) and deadline is not None:
+                results = searcher.search(query, max_results=max_per_source, deadline=deadline) or []
+            else:
+                results = searcher.search(query, max_results=max_per_source) or []
         except Exception as e:
             report(f"Error from {source_name}: {e}")
             results = []
@@ -1090,10 +1167,12 @@ def search_all(
     by_source: dict = {}
     result_q: "_queue.Queue[tuple[str, list, list[str]]]" = _queue.Queue()
 
+    deadline = time.monotonic() + overall_timeout
+
     def _worker(name: str, cls) -> None:
         try:
             res, messages = _run_one_source(
-                name, cls, query, max_per_source, jitter_max
+                name, cls, query, max_per_source, jitter_max, deadline
             )
         except Exception as e:  # defensive: _run_one_source already swallows
             message = f"Error from {name}: {e}"
@@ -1107,7 +1186,6 @@ def search_all(
             target=_worker, args=(name, cls), name=f"supersearch-{name}", daemon=True
         ).start()
 
-    deadline = time.monotonic() + overall_timeout
     for _ in range(len(jobs)):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
