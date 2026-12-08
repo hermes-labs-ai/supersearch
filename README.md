@@ -46,6 +46,7 @@ skill directly.
 | [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
+| [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
 
@@ -54,6 +55,14 @@ Claude Code reads `.claude-plugin/marketplace.json` and
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
 discovers the skill under `skills/`. Pin `--ref v0.13.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
+
+Pi installs the tagged repository as a Pi package and loads the same skill
+from `skills/supersearch/`. Start Pi and run `/skill:supersearch` with a public
+query. The selected search services receive the query.
+In Pi 1.8.0, a `supersearch` skill that another installer copied into
+`~/.agents/skills/` or a trusted project's `.agents/skills/` takes precedence over
+the package. Remove that copy, or keep it at the same release, so Pi runs the pin
+you expect.
 
 The APM command installs the tagged skill into the current project for Codex.
 `apm deps list` shows the skill in the project dependencies.

@@ -88,7 +88,7 @@ include scripts/export_public_candidate.py scripts/public-files.txt
 include scripts/check_installed.py
 global-exclude __pycache__ *.py[cod]
 
-include plugin.json gemini-extension.json
+include plugin.json gemini-extension.json package.json
 include .agents/plugins/marketplace.json
 include .claude-plugin/marketplace.json .claude-plugin/plugin.json
 include skills/supersearch/SKILL.md

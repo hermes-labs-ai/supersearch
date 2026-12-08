@@ -40,6 +40,7 @@ examples/verify.md
 gemini-extension.json
 llms.txt
 product_evaluation/2026-12-05/REPORT.md
+package.json
 plugin.json
 product_evaluation/FIVE-MINUTE-SHOWCASE.md
 product_evaluation/PREREGISTRATION.json
