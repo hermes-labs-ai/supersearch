@@ -70,6 +70,18 @@ The `Publish to PyPI` workflow builds and checks distributions for `v*` tags.
 The tag version must match `pyproject.toml`. Publishing uses the repository's
 configured PyPI environment and trusted-publishing credentials.
 
+## Pi package
+
+`package.json` describes the Pi package `@hermes-labs/supersearch-pi`. It ships
+only `skills/supersearch/SKILL.md`; npm adds `README.md`, `LICENSE` and
+`package.json`. It declares no scripts, executables or dependencies. Its
+`pi-package` keyword makes a published release eligible for the
+[Pi package gallery](https://pi.dev/packages). The version and description track
+`pyproject.toml` and `plugin.json`. The plugin tests enforce this and, when npm is
+installed, check the `npm pack --dry-run` file list. Publishing to npm is a
+separate release step. Until a release is on npm, use the tagged Git install in
+the [README](../README.md#install-the-agent-skill).
+
 ## 0.12.0 - 2026-12-05
 
 - Export coverage from a saved search receipt with

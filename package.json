@@ -1,0 +1,14 @@
+{
+  "name": "@hermes-labs/supersearch-pi",
+  "version": "0.12.1",
+  "description": "Bounded public search evidence with source-explicit supersearch.search.v1 receipts (pinned hermes-supersearch 0.12.1); evidence, not answers",
+  "author": { "name": "Hermes Labs", "email": "info@hermes-labs.ai" },
+  "homepage": "https://github.com/hermes-labs-ai/supersearch#install-the-agent-skill",
+  "repository": { "type": "git", "url": "git+https://github.com/hermes-labs-ai/supersearch.git" },
+  "bugs": { "url": "https://github.com/hermes-labs-ai/supersearch/issues" },
+  "license": "Apache-2.0",
+  "keywords": ["pi-package", "agent-skills", "search", "evidence", "provenance"],
+  "files": ["skills/supersearch/SKILL.md"],
+  "publishConfig": { "access": "public" },
+  "pi": { "skills": ["./skills/supersearch"] }
+}
