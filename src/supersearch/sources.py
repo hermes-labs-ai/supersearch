@@ -291,6 +291,20 @@ class GitHubSearch:
                 headers=merged_headers,
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
+            if resp.status_code == 429 or (
+                resp.status_code == 403 and (
+                    resp.headers.get("X-RateLimit-Remaining") == "0"
+                    or bool(resp.headers.get("Retry-After"))
+                )
+            ):
+                details = []
+                for header in ("Retry-After", "X-RateLimit-Reset"):
+                    value = resp.headers.get(header, "")
+                    if value.isascii() and value.isdigit():
+                        details.append(f"{header}={value}")
+                suffix = f" ({', '.join(details)})" if details else ""
+                report(f"GitHub search throttled: HTTP {resp.status_code}{suffix}")
+                return []
             resp.raise_for_status()
             data = resp.json()
             results = []
@@ -351,21 +365,38 @@ class ArxivSearch:
     BASE_URL = "https://export.arxiv.org/api/query"
     NS = "{http://www.w3.org/2005/Atom}"
 
-    def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
-        """Search arXiv papers."""
+    def search(
+        self, query: str, max_results: int = 5, *, deadline: float | None = None
+    ) -> list[SearchResult]:
+        """Search arXiv papers, optionally waiting until a monotonic deadline."""
         global _ARXIV_LAST_REQUEST
         search_query = _arxiv_query(query)
         if not search_query:
             report("arXiv search skipped: query has no searchable terms")
             return []
-        # Never queue: an abandoned caller must not trigger a later request.
-        if not _ARXIV_LOCK.acquire(blocking=False):
-            report("arXiv search skipped: another request is in progress in this process")
+        if deadline is None:
+            acquired = _ARXIV_LOCK.acquire(blocking=False)
+        else:
+            remaining = deadline - time.monotonic()
+            acquired = remaining > 0 and _ARXIV_LOCK.acquire(timeout=remaining)
+        if not acquired:
+            report("arXiv search skipped: another request is in progress or deadline elapsed")
             return []
         try:
             now = time.monotonic()
-            if _ARXIV_LAST_REQUEST is not None and now - _ARXIV_LAST_REQUEST < _ARXIV_INTERVAL:
-                report("arXiv search skipped: process-local 3-second rate limit")
+            delay = max(0.0, _ARXIV_INTERVAL - (now - _ARXIV_LAST_REQUEST)) if _ARXIV_LAST_REQUEST is not None else 0.0
+            if delay:
+                if deadline is None:
+                    report("arXiv search skipped: process-local 3-second rate limit")
+                    return []
+                if now + delay >= deadline:
+                    report("arXiv search skipped: rate limit exceeds search deadline")
+                    return []
+                time.sleep(delay)
+            now = time.monotonic()
+            remaining = deadline - now if deadline is not None else DEFAULT_ENGINE_TIMEOUT
+            if remaining <= 0:
+                report("arXiv search skipped: search deadline elapsed")
                 return []
             _ARXIV_LAST_REQUEST = now
             params = {
@@ -379,7 +410,7 @@ class ArxivSearch:
                 self.BASE_URL,
                 params=params,
                 headers=antidetect.random_headers(),
-                timeout=DEFAULT_ENGINE_TIMEOUT,
+                timeout=min(DEFAULT_ENGINE_TIMEOUT, remaining),
             )
             resp.raise_for_status()
 
@@ -973,6 +1004,7 @@ def _run_one_source(
     query: str,
     max_per_source: int,
     jitter_max: float = 0.0,
+    deadline: float | None = None,
 ) -> tuple[list, list[str]]:
     """Instantiate a source and run search. Swallow exceptions — they must not
     kill sibling sources in the parallel pool.
@@ -986,7 +1018,10 @@ def _run_one_source(
             if jitter_max > 0:
                 antidetect.jitter(0.0, jitter_max)
             searcher = cls()
-            results = searcher.search(query, max_results=max_per_source) or []
+            if isinstance(searcher, ArxivSearch) and deadline is not None:
+                results = searcher.search(query, max_results=max_per_source, deadline=deadline) or []
+            else:
+                results = searcher.search(query, max_results=max_per_source) or []
         except Exception as e:
             report(f"Error from {source_name}: {e}")
             results = []
@@ -1124,10 +1159,12 @@ def search_all(
     by_source: dict = {}
     result_q: "_queue.Queue[tuple[str, list, list[str]]]" = _queue.Queue()
 
+    deadline = time.monotonic() + overall_timeout
+
     def _worker(name: str, cls) -> None:
         try:
             res, messages = _run_one_source(
-                name, cls, query, max_per_source, jitter_max
+                name, cls, query, max_per_source, jitter_max, deadline
             )
         except Exception as e:  # defensive: _run_one_source already swallows
             message = f"Error from {name}: {e}"
@@ -1141,7 +1178,6 @@ def search_all(
             target=_worker, args=(name, cls), name=f"supersearch-{name}", daemon=True
         ).start()
 
-    deadline = time.monotonic() + overall_timeout
     for _ in range(len(jobs)):
         remaining = deadline - time.monotonic()
         if remaining <= 0:

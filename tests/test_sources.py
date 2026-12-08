@@ -108,6 +108,25 @@ def test_github_search_handles_empty_items():
         assert gh.search("x") == []
 
 
+@pytest.mark.parametrize("status, headers, throttled", [
+    (429, {"Retry-After": "60"}, True),
+    (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "12345"}, True),
+    (403, {}, False),
+])
+def test_github_throttle_diagnostics(status, headers, throttled, capsys):
+    response = MagicMock(status_code=status, headers=headers)
+    response.raise_for_status.side_effect = requests.HTTPError("forbidden")
+    with patch("supersearch.sources.requests.get", return_value=response):
+        assert sources.GitHubSearch().search("x") == []
+    message = capsys.readouterr().err
+    assert ("throttled" in message) is throttled
+    if throttled:
+        assert ("Retry-After=60" in message) == (status == 429)
+        assert ("X-RateLimit-Reset=12345" in message) == (status == 403)
+    else:
+        assert "GitHub search error" in message
+
+
 # --- ArxivSearch ---------------------------------------------------------
 
 
@@ -187,6 +206,47 @@ def test_arxiv_concurrent_request_is_skipped(capsys):
             release.set()
             thread.join(2)
         assert not thread.is_alive()
+
+
+def test_arxiv_deadline_waits_then_limits_request_timeout(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(sources.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(sources.time, "sleep", lambda delay: now.__setitem__(0, now[0] + delay))
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", 99.0)
+    with patch("supersearch.sources.requests.get", return_value=MagicMock(content=ARXIV_ATOM)) as get:
+        assert sources.ArxivSearch().search("biology", deadline=104.0)
+        assert now[0] == 102.0
+        assert get.call_args.kwargs["timeout"] == 2.0
+
+
+def test_arxiv_deadline_shorter_than_cooldown_never_dispatches(monkeypatch, capsys):
+    monkeypatch.setattr(sources.time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", 99.0)
+    with patch("supersearch.sources.requests.get") as get:
+        assert sources.ArxivSearch().search("biology", deadline=101.0) == []
+        get.assert_not_called()
+    assert "rate limit exceeds search deadline" in capsys.readouterr().err
+
+
+def test_parallel_fanout_passes_deadline_to_arxiv(monkeypatch):
+    seen = []
+    def search(self, query, max_results=5, *, deadline=None):
+        seen.append(deadline)
+        return []
+    monkeypatch.setattr(sources.ArxivSearch, "search", search)
+    sources.search_all("biology", sources=["arxiv"], overall_timeout=1)
+    assert len(seen) == 1 and seen[0] is not None
+
+
+def test_arxiv_deadline_expires_waiting_for_lock(capsys):
+    assert sources._ARXIV_LOCK.acquire(blocking=False)
+    try:
+        with patch("supersearch.sources.requests.get") as get:
+            assert sources.ArxivSearch().search("biology", deadline=time.monotonic() + 0.02) == []
+            get.assert_not_called()
+        assert "deadline elapsed" in capsys.readouterr().err
+    finally:
+        sources._ARXIV_LOCK.release()
 
 
 # --- SemanticScholarSearch ----------------------------------------------
