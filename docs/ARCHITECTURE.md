@@ -68,6 +68,11 @@ returned no matches without diagnostics is `completed` with `result_count: 0`.
 A caught network/parser diagnostic and no results is `failed`. Results plus a
 diagnostic are `degraded`. Missing the total deadline is `timed_out`.
 
+DDGS can return relative redirects without a destination that callers can open
+directly. SuperSearch skips DDGS results that lack an absolute HTTP(S) URL and
+records how many it skipped in the source diagnostics. It does not cache a
+response with skipped URLs as a successful lookup.
+
 ## Models
 
 The default path calls `search_all(..., rerank=False)` and invokes no model.

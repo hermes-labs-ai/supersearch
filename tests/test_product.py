@@ -8,7 +8,7 @@ from io import StringIO
 
 import pytest
 
-from supersearch import product, search_cli
+from supersearch import cache, product, search_cli
 from supersearch import __main__ as root_cli
 from supersearch.search import SearchResult
 
@@ -76,6 +76,49 @@ def test_product_receipt_is_versioned_partial_and_model_free(monkeypatch):
     assert receipt["sources"][1]["status"] == "failed"
     assert receipt["results"][0]["sources"] == ["ddg"]
     assert receipt["results"][0]["url"] == "https://example.test/useful"
+
+
+def test_product_ddgs_discards_relative_redirects_and_reports_degraded_coverage(
+    monkeypatch, tmp_cache_dir
+):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DIR", tmp_cache_dir)
+    query = "test software listings"
+    assert cache.put(
+        "ddgs:auto:limit=3",
+        query,
+        [{"title": "Relative", "url": "/go/v1/opaque", "snippet": ""}],
+    )
+    provider_results = iter(
+        [
+            [
+                {"title": "Primary", "href": "https://example.test/project"},
+                {"title": "Redirect", "href": "/go/v1/opaque"},
+                {"title": "Other", "href": "mailto:someone@example.test"},
+            ],
+            [{"title": "Redirect", "href": "/go/v1/another"}],
+        ]
+    )
+    monkeypatch.setattr(
+        "supersearch.search.DDGS",
+        lambda **options: SimpleNamespace(text=lambda *args, **kwargs: next(provider_results)),
+    )
+
+    receipt = product.search(query, sources=["ddg"])
+    assert receipt["status"] == "partial"
+    assert receipt["sources"][0]["status"] == "degraded"
+    assert receipt["sources"][0]["result_count"] == 1
+    assert [result["url"] for result in receipt["results"]] == ["https://example.test/project"]
+    assert receipt["sources"][0]["diagnostics"] == [
+        "DDGS skipped 2 result(s) without an absolute HTTP(S) URL"
+    ]
+
+    # The partly usable response must not be cached as clean coverage.
+    receipt = product.search(query, sources=["ddg"])
+    assert receipt["status"] == "unavailable"
+    assert receipt["sources"][0]["status"] == "failed"
+    assert receipt["results"] == []
 
 
 def test_product_receipt_validates_against_published_schema(monkeypatch):
