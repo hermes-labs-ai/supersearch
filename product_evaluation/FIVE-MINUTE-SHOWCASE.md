@@ -9,10 +9,12 @@ availability, not an answer.”
 
 ## 0:40–1:20 — clean install truth
 
+Use Python 3.10 or newer.
+
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install ./hermes_supersearch-0.11.0-py3-none-any.whl
+python -m pip install hermes-supersearch
 supersearch search --version
 supersearch search --list-sources
 ```
@@ -33,6 +35,8 @@ supersearch search \
 
 Show the one JSON document. Read `status`, then the source states, then one
 result's `sources`, title, and URL. Do not turn the snippet into a factual claim.
+Use the [recorded SQLite search receipt](../README.md#inspect-a-search-receipt)
+to practice these steps without calling search providers.
 
 ## 2:20–3:15 — failure honesty
 

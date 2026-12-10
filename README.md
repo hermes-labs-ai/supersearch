@@ -21,15 +21,21 @@ search evidence, not an answer.
 Run one query or widen it with explicit query variants, then inspect the
 results and source coverage.
 
+Install with Python 3.10 or newer:
+
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install hermes-supersearch
-supersearch search "Python 3.12 distutils removal migration setuptools" --pretty
+supersearch --version
 ```
 
 The PyPI distribution is `hermes-supersearch`; the Python import and CLI command
 are both `supersearch`.
+
+[Run a live search](https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart).
+To try the receipt tools without contacting search providers,
+[inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
 
 ### Install the agent skill
 
@@ -48,6 +54,7 @@ skill directly.
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
+| [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
 
 Claude Code reads `.claude-plugin/marketplace.json` and
@@ -75,6 +82,17 @@ In [Nous Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/fea
 inspect the community skill and the scan result before confirming installation.
 Start a new session and use `/supersearch` with a public query. The selected
 search services receive the query.
+
+On the nanobot gateway host, the Marketplace needs Node.js and `npx` to install
+the skill instructions. Install the CLI separately and make `supersearch`
+available on the gateway's command PATH. To verify the pinned release, run
+these commands in the corresponding Python environment. Keep the workspace
+restricted and use your existing command allowlist.
+
+```bash
+python -m pip install 'hermes-supersearch==0.13.0'
+supersearch search --version
+```
 
 The skill uses the installed `supersearch` command. Its fallback is
 `uvx --from hermes-supersearch==0.13.0 supersearch search 'query'`.
@@ -183,6 +201,17 @@ invalid requests exit `2`. Inspect the saved receipt and source states before
 assuming an empty result means no matches. Full exit semantics are in the
 [agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
 
+### Inspect a search receipt
+
+Use your saved `receipt.json` or download this recorded receipt for the same
+SQLite query. Downloading it requires access to GitHub. The inspection commands
+run locally.
+
+```bash
+curl --fail --location --output receipt.json \
+  https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
+```
+
 With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
 
 ```bash
@@ -194,6 +223,11 @@ each source's status and count before cross-source deduplication. It omits the
 query, results, diagnostics, and timestamps; it does not rerun the search.
 A completed source with zero matches is distinct from a failed source. Use
 `-` instead of a filename to read the receipt from stdin.
+
+The recorded receipt was captured with SuperSearch 0.11.0. It has status
+`partial` and nine results. DDG, Hacker News, and GitHub completed with three
+results each. arXiv failed. The original receipt's `results[].sources` shows
+which providers returned each URL.
 
 Inspect availability and a few results from the original receipt:
 
