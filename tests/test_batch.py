@@ -89,6 +89,55 @@ def test_no_provider_calls_before_whole_batch_is_valid(monkeypatch):
     assert not entered.is_set()
 
 
+def test_worker_exception_is_isolated_and_batch_cli_reports_partial(monkeypatch, capsys):
+    private_message = "credentials=sk-test-synthetic-private-value"
+
+    class SyntheticProviderError(RuntimeError):
+        pass
+
+    def search_stub(query, **kwargs):
+        if query == "raises":
+            raise SyntheticProviderError(private_message)
+        return {
+            "status": "ok",
+            "results": [{
+                "url": f"https://example.test/{query}",
+                "title": f"{query} result",
+                "snippet": "",
+                "rank": 1,
+                "sources": ["ddg"],
+            }],
+        }
+
+    monkeypatch.setattr(batch, "search", search_stub)
+    assert batch.main(["first", "raises", "last", "--sources", "ddg"]) == 0
+
+    output = capsys.readouterr()
+    receipt = json.loads(output.out)
+    assert receipt["schema_version"] == "supersearch.batch.v1"
+    assert receipt["status"] == "partial"
+    assert [row["query"] for row in receipt["queries"]] == ["first", "raises", "last"]
+    assert [row["status"] for row in receipt["queries"]] == ["ok", "failed", "ok"]
+    assert receipt["queries"][0]["receipt"]["results"][0]["url"] == "https://example.test/first"
+    assert receipt["queries"][2]["receipt"]["results"][0]["url"] == "https://example.test/last"
+    assert receipt["queries"][1]["receipt"] is None
+    assert {result["url"] for result in receipt["results"]} == {
+        "https://example.test/first",
+        "https://example.test/last",
+    }
+    observations = [
+        (result["url"], observation["query_id"])
+        for result in receipt["results"]
+        for observation in result["observations"]
+    ]
+    assert sorted(observations) == [
+        ("https://example.test/first", 1),
+        ("https://example.test/last", 3),
+    ]
+    assert "SuperSearch batch query 2: SyntheticProviderError" in output.err
+    assert private_message not in output.err
+
+
 def test_batch_cli_keeps_receipt_stdout_clean_and_returns_failure(monkeypatch, capsys):
     def broken_provider(*args, **kwargs):
         print("provider output")
