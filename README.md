@@ -21,15 +21,21 @@ search evidence, not an answer.
 Run one query or widen it with explicit query variants, then inspect the
 results and source coverage.
 
+Install with Python 3.10 or newer:
+
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install hermes-supersearch
-supersearch search "Python 3.12 distutils removal migration setuptools" --pretty
+supersearch --version
 ```
 
 The PyPI distribution is `hermes-supersearch`; the Python import and CLI command
 are both `supersearch`.
+
+[Run a live search](https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart).
+To try the receipt tools without contacting search providers,
+[inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
 
 ### Install the agent skill
 
@@ -195,6 +201,17 @@ invalid requests exit `2`. Inspect the saved receipt and source states before
 assuming an empty result means no matches. Full exit semantics are in the
 [agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
 
+### Inspect a search receipt
+
+Use your saved `receipt.json` or download this recorded receipt for the same
+SQLite query. Downloading it requires access to GitHub. The inspection commands
+run locally.
+
+```bash
+curl --fail --location --output receipt.json \
+  https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
+```
+
 With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
 
 ```bash
@@ -206,6 +223,11 @@ each source's status and count before cross-source deduplication. It omits the
 query, results, diagnostics, and timestamps; it does not rerun the search.
 A completed source with zero matches is distinct from a failed source. Use
 `-` instead of a filename to read the receipt from stdin.
+
+The recorded receipt was captured with SuperSearch 0.11.0. It has status
+`partial` and nine results. DDG, Hacker News, and GitHub completed with three
+results each. arXiv failed. The original receipt's `results[].sources` shows
+which providers returned each URL.
 
 Inspect availability and a few results from the original receipt:
 
