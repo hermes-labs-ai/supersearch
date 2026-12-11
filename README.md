@@ -53,6 +53,7 @@ skill directly.
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install from the Hermes Labs catalog](#oh-my-pi) | `omp skill list --json` |
 | Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
@@ -98,6 +99,22 @@ The skill uses the installed `supersearch` command. Its fallback is
 `uvx --from hermes-supersearch==0.13.0 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
+
+#### Oh My Pi
+
+In your project, add the pinned Hermes Labs catalog and install its SuperSearch
+0.13.0 plugin.
+
+```bash
+omp plugin marketplace add \
+  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/d57368ff2d8f43097d181ddcfdd9785c3a5a43b6/.claude-plugin/marketplace.json'
+omp plugin install --scope project supersearch@hermes-labs
+omp skill list --json
+```
+
+Make the SuperSearch 0.13.0 CLI available on `PATH`. Start Oh My Pi in the same
+project and use `/skill:supersearch` with a public query. The selected search
+services receive the query. This route was tested with Oh My Pi 19.4.11.
 
 ## Product boundary
 
