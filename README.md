@@ -39,11 +39,10 @@ To try the receipt tools without contacting search providers,
 
 ### Install the agent skill
 
-The repository root is one portable [Agent Plugin](https://agent-plugins.org/):
+The repository root is a portable [Agent Plugin](https://agent-plugins.org/) with
 a `plugin.json` manifest and the single skill
-[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Plugin and
-extension hosts install the repository root. Skill installers use the same
-skill directly.
+[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Skill installers
+can use that skill directly.
 
 | Host | Install | Read back |
 | --- | --- | --- |
@@ -54,7 +53,8 @@ skill directly.
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
 | [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install from the Hermes Labs catalog](#oh-my-pi) | `omp skill list --json` |
-| Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
+| [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
+| Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
 
@@ -79,10 +79,16 @@ GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
 marketplace command is the supported route as Copilot phases out direct plugin
 installs. Look for the enabled `supersearch` skill after installation.
 
-In [Nous Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
-inspect the community skill and the scan result before confirming installation.
-Start a new session and use `/supersearch` with a public query. The selected
-search services receive the query.
+In Nous Hermes Agent 1.0.2, review the marketplace listing's disclosures and
+enable the plugin when prompted. Start a new CLI session and run
+`/supersearch-public:supersearch-public` with a public question. The plugin
+uses `uvx` to run SuperSearch 0.13.0 and sends query text to public search
+providers. Keep private data out of the query.
+
+For the [portable skill](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
+inspect the skill and the scan result before confirming installation. Start
+a new session and use `/supersearch` with a public query. The selected search
+services receive the query.
 
 On the nanobot gateway host, the Marketplace needs Node.js and `npx` to install
 the skill instructions. Install the CLI separately and make `supersearch`
