@@ -76,7 +76,11 @@ def _run_local_gate(target: Path) -> tuple[bool, list[str]]:
         body = target.read_text(encoding="utf-8")
     except OSError as exc:
         return False, [f"analysis.md unreadable: {exc}"]
-    positions = [body.find(section) for section in _REQUIRED_SECTIONS]
+    lines = [line.rstrip() for line in body.splitlines()]
+    positions = [
+        next((idx for idx, line in enumerate(lines) if line == section), -1)
+        for section in _REQUIRED_SECTIONS
+    ]
     errors = [
         f"missing section: {section}"
         for section, position in zip(_REQUIRED_SECTIONS, positions, strict=True)
