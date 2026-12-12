@@ -1,6 +1,6 @@
 ---
 name: supersearch
-description: Look up public information, find useful sources, or search several angles of a question. SuperSearch searches web, code, community, and research sources under one deadline and reports what each source returned.
+description: Search public sources with a coverage receipt. SuperSearch runs queries across web, code, community, and research providers under one deadline. Use it to look up public information, compare search angles, or check which providers returned results, completed with no matches, or failed.
 ---
 
 For an ordinary public lookup, call:
@@ -8,6 +8,18 @@ For an ordinary public lookup, call:
 ```sh
 supersearch search 'your query'
 ```
+
+When you need a compact coverage receipt, save the search receipt and project
+its provider statuses offline:
+
+```sh
+supersearch search 'your public query' > receipt.json
+supersearch receipt-coverage receipt.json > coverage.json
+```
+
+Read `coverage.json` for each provider's status and result count. A completed
+provider can return zero matches. Use `receipt.json` for source URLs and
+retrieval diagnostics. The coverage step makes no provider requests.
 
 When several formulations would help, supply each one explicitly:
 
@@ -21,6 +33,7 @@ through `uvx`:
 ```sh
 uvx --from hermes-supersearch==0.13.0 supersearch search 'your query'
 uvx --from hermes-supersearch==0.13.0 supersearch batch 'first angle' 'second angle'
+uvx --from hermes-supersearch==0.13.0 supersearch receipt-coverage receipt.json > coverage.json
 ```
 
 Choose `--sources`, `--max-per-source`, or `--deadline` when the question calls

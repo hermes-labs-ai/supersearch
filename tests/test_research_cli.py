@@ -110,3 +110,68 @@ def test_subcommand_dispatch_via_main(monkeypatch):
     assert exc.value.code == 0
     assert captured["argv"][0] == "supersearch research"
     assert "--help" in captured["argv"]
+
+
+def test_local_gate_accepts_valid_complete_report(tmp_path):
+    target = tmp_path / "analysis.md"
+    target.write_text(
+        "# Research: topic\n\n"
+        "## Summary\n\nOverview.\n\n"
+        "## Top Entities\n\n- A\n\n"
+        "## Freshness\n\nRecent.\n\n"
+        "## Contradictions\n\nNone.\n\n"
+        "## Variants used\n\n- topic\n\n"
+        "## Sources\n\n- https://example.com\n",
+        encoding="utf-8",
+    )
+    ok, errors = research_cli._run_local_gate(target)
+    assert ok is True
+    assert errors == []
+
+
+def test_local_gate_rejects_longer_substitute_heading(tmp_path):
+    target = tmp_path / "analysis.md"
+    target.write_text(
+        "## Summary\n\n"
+        "## Top Entities\n\n"
+        "## Freshness\n\n"
+        "## Contradictions\n\n"
+        "## Variants used\n\n"
+        "## Sources and notes\n",
+        encoding="utf-8",
+    )
+    ok, errors = research_cli._run_local_gate(target)
+    assert ok is False
+    assert errors == ["missing section: ## Sources"]
+
+
+def test_local_gate_ignores_inline_mention_before_real_heading(tmp_path):
+    target = tmp_path / "analysis.md"
+    target.write_text(
+        "## Summary\n\nSee ## Sources below.\n\n"
+        "## Top Entities\n\n"
+        "## Freshness\n\n"
+        "## Contradictions\n\n"
+        "## Variants used\n\n"
+        "## Sources\n",
+        encoding="utf-8",
+    )
+    ok, errors = research_cli._run_local_gate(target)
+    assert ok is True
+    assert errors == []
+
+
+def test_local_gate_rejects_out_of_order_headings(tmp_path):
+    target = tmp_path / "analysis.md"
+    target.write_text(
+        "## Summary\n\n"
+        "## Freshness\n\n"
+        "## Top Entities\n\n"
+        "## Contradictions\n\n"
+        "## Variants used\n\n"
+        "## Sources\n",
+        encoding="utf-8",
+    )
+    ok, errors = research_cli._run_local_gate(target)
+    assert ok is False
+    assert errors == ["required sections are out of order"]

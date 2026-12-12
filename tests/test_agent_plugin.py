@@ -92,15 +92,15 @@ def test_marketplaces_resolve_to_the_repository_root():
     assert (ROOT / entry["source"]["path"]).resolve() == ROOT
 
 
-def test_skill_pins_the_released_package_and_uses_the_bounded_subcommand():
+def test_skill_pins_the_release_for_bounded_search_and_offline_coverage():
     text = SKILL.read_text(encoding="utf-8")
     version = _pyproject("version")
     specs = re.findall(r"hermes-supersearch==([0-9][^\s`\"']*)", text)
     assert specs and set(specs) == {version}
     assert not re.search(r"(?:uvx --from|pip install) hermes-supersearch(?!==)", text)
     assert f"/v{version}/docs/search-receipt-v1.schema.json" in text
-    for command in re.findall(r"supersearch==[^\s]+ supersearch (\S+)", text):
-        assert command in {"search", "batch"}
+    commands = set(re.findall(r"supersearch==[^\s]+ supersearch (\S+)", text))
+    assert commands == {"search", "batch", "receipt-coverage"}
     for flag in ("--sources", "--max-per-source", "--deadline"):
         assert flag in text
 
