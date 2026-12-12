@@ -6,6 +6,7 @@
 .github/FUNDING.yml
 .github/workflows/ci.yml
 .github/workflows/pages.yml
+.github/workflows/publish-pi.yml
 .github/workflows/publish.yml
 .gitignore
 CITATION.cff

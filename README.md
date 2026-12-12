@@ -18,8 +18,12 @@ The default `search` path needs **no paid search key and no LLM**. It returns
 search evidence, not an answer.
 
 **[Try a live search in your browser](https://hermes-labs.ai/supersearch).**
-Run one query or widen it with explicit query variants, then inspect the
-results and source coverage.
+For example, [explore how developers trace AI applications](https://hermes-labs.ai/supersearch#plan=%5B%22OpenTelemetry%20GenAI%20semantic%20conventions%22%2C%5B%5B%22Instrumentation%22%2C%22opentelemetry%20genai%20instrumentation%22%2C%5B%22github%22%5D%5D%2C%5B%22Practitioner%20discussion%22%2C%22LLM%20tracing%22%2C%5B%22hn%22%5D%5D%5D%5D).
+Review the OpenTelemetry query and its GitHub and Hacker News variants,
+then choose **Run coverage**. Opening the link leaves the search idle.
+You can share your edited queries or pin results and [export a reading list
+for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
+Check each source before citing it.
 
 Install with Python 3.10 or newer:
 
@@ -39,11 +43,10 @@ To try the receipt tools without contacting search providers,
 
 ### Install the agent skill
 
-The repository root is one portable [Agent Plugin](https://agent-plugins.org/):
+The repository root is a portable [Agent Plugin](https://agent-plugins.org/) with
 a `plugin.json` manifest and the single skill
-[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Plugin and
-extension hosts install the repository root. Skill installers use the same
-skill directly.
+[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Skill installers
+can use that skill directly.
 
 | Host | Install | Read back |
 | --- | --- | --- |
@@ -52,8 +55,10 @@ skill directly.
 | [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
-| [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
-| Nous Hermes Agent | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
+| [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install from the Hermes Labs catalog](#oh-my-pi) | `omp skill list --json` |
+| [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
+| Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
 | Any skills-compatible agent | `npx skills add hermes-labs-ai/supersearch --skill supersearch` | `npx skills list` |
 
@@ -63,9 +68,15 @@ Claude Code reads `.claude-plugin/marketplace.json` and
 discovers the skill under `skills/`. Pin `--ref v0.13.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
-Pi installs the tagged repository as a Pi package and loads the same skill
-from `skills/supersearch/`. Start Pi and run `/skill:supersearch` with a public
-query. The selected search services receive the query.
+Pi installs the skill from [npm](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
+To pin the Git release instead, run
+`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0`.
+Both routes require a separate CLI. Put `supersearch` on Pi’s `PATH`
+with `python -m pip install 'hermes-supersearch==0.13.0'`, or provide `uvx` so
+the skill can run the pinned CLI on demand. Start Pi and run
+`/skill:supersearch` with a public query. The selected search services receive
+the query.
+
 In Pi 1.8.0, a `supersearch` skill that another installer copied into
 `~/.agents/skills/` or a trusted project's `.agents/skills/` takes precedence over
 the package. Remove that copy, or keep it at the same release, so Pi runs the pin
@@ -78,10 +89,16 @@ GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
 marketplace command is the supported route as Copilot phases out direct plugin
 installs. Look for the enabled `supersearch` skill after installation.
 
-In [Nous Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
-inspect the community skill and the scan result before confirming installation.
-Start a new session and use `/supersearch` with a public query. The selected
-search services receive the query.
+In Nous Hermes Agent 1.0.2, review the marketplace listing's disclosures and
+enable the plugin when prompted. Start a new CLI session and run
+`/supersearch-public:supersearch-public` with a public question. The plugin
+uses `uvx` to run SuperSearch 0.13.0 and sends query text to public search
+providers. Keep private data out of the query.
+
+For the [portable skill](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
+inspect the skill and the scan result before confirming installation. Start
+a new session and use `/supersearch` with a public query. The selected search
+services receive the query.
 
 On the nanobot gateway host, the Marketplace needs Node.js and `npx` to install
 the skill instructions. Install the CLI separately and make `supersearch`
@@ -98,6 +115,22 @@ The skill uses the installed `supersearch` command. Its fallback is
 `uvx --from hermes-supersearch==0.13.0 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
+
+#### Oh My Pi
+
+In your project, add the pinned Hermes Labs catalog and install its SuperSearch
+0.13.0 plugin.
+
+```bash
+omp plugin marketplace add \
+  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/d57368ff2d8f43097d181ddcfdd9785c3a5a43b6/.claude-plugin/marketplace.json'
+omp plugin install --scope project supersearch@hermes-labs
+omp skill list --json
+```
+
+Make the SuperSearch 0.13.0 CLI available on `PATH`. Start Oh My Pi in the same
+project and use `/skill:supersearch` with a public query. The selected search
+services receive the query. This route was tested with Oh My Pi 19.4.11.
 
 ## Product boundary
 
@@ -426,8 +459,11 @@ semantics, and optional workflows. Live model tests remain opt-in.
 - [Distribution plan](docs/DISTRIBUTION.md)
 - [Limitations](docs/LIMITATIONS.md)
 - [Privacy, network, and cost](docs/PRIVACY-COST.md)
+- [Privacy policy for the hosted SuperSearch demo](https://hermes-labs.ai/privacy)
 - [Roadmap](docs/ROADMAP.md)
 - [Product evaluation](product_evaluation/README.md)
 - [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [Apache-2.0 license](LICENSE)
+
+For project support, [open a GitHub issue](https://github.com/hermes-labs-ai/supersearch/issues).
 
 You can support SuperSearch maintenance through [Hermes Labs on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai).
