@@ -51,7 +51,7 @@ can use that skill directly.
 | [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
-| [Pi](https://pi.dev/) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
+| [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
 | [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install from the Hermes Labs catalog](#oh-my-pi) | `omp skill list --json` |
 | [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
 | Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
