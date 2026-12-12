@@ -1,5 +1,5 @@
 {
   "name": "supersearch",
   "version": "0.13.0",
-  "description": "Public metasearch for source discovery. Search one query or several angles under a shared deadline with hermes-supersearch 0.13.0."
+  "description": "Public web search and metasearch across code, community, and research sources. Compare results by provider with hermes-supersearch 0.13.0."
 }
