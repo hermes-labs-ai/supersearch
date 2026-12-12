@@ -89,5 +89,5 @@ jobs:
         env:
           DIGEST: ${{ needs.verify.outputs.digest }}
         run: |
-          echo "$DIGEST  pi.tgz" | sha256sum --check
+          echo "$DIGEST  pi.tgz" | sha256sum -c
           npm publish ./pi.tgz --ignore-scripts --access public --registry=https://registry.npmjs.org
