@@ -18,8 +18,12 @@ The default `search` path needs **no paid search key and no LLM**. It returns
 search evidence, not an answer.
 
 **[Try a live search in your browser](https://hermes-labs.ai/supersearch).**
-Run one query or widen it with explicit query variants, then inspect the
-results and source coverage.
+For example, [explore how developers trace AI applications](https://hermes-labs.ai/supersearch#plan=%5B%22OpenTelemetry%20GenAI%20semantic%20conventions%22%2C%5B%5B%22Instrumentation%22%2C%22opentelemetry%20genai%20instrumentation%22%2C%5B%22github%22%5D%5D%2C%5B%22Practitioner%20discussion%22%2C%22LLM%20tracing%22%2C%5B%22hn%22%5D%5D%5D%5D).
+Review the OpenTelemetry query and its GitHub and Hacker News variants,
+then choose **Run coverage**. Opening the link leaves the search idle.
+You can share your edited queries or pin results and [export a reading list
+for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
+Check each source before citing it.
 
 Install with Python 3.10 or newer:
 
