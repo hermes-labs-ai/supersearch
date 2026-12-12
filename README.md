@@ -51,7 +51,7 @@ can use that skill directly.
 | [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
-| [Pi](https://pi.dev/) | `pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0` | `pi list` |
+| [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
 | [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install from the Hermes Labs catalog](#oh-my-pi) | `omp skill list --json` |
 | [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
 | Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
@@ -64,9 +64,15 @@ Claude Code reads `.claude-plugin/marketplace.json` and
 discovers the skill under `skills/`. Pin `--ref v0.13.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
-Pi installs the tagged repository as a Pi package and loads the same skill
-from `skills/supersearch/`. Start Pi and run `/skill:supersearch` with a public
-query. The selected search services receive the query.
+Pi installs the skill from [npm](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
+To pin the Git release instead, run
+`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0`.
+Both routes require a separate CLI. Put `supersearch` on Pi’s `PATH`
+with `python -m pip install 'hermes-supersearch==0.13.0'`, or provide `uvx` so
+the skill can run the pinned CLI on demand. Start Pi and run
+`/skill:supersearch` with a public query. The selected search services receive
+the query.
+
 In Pi 1.8.0, a `supersearch` skill that another installer copied into
 `~/.agents/skills/` or a trusted project's `.agents/skills/` takes precedence over
 the package. Remove that copy, or keep it at the same release, so Pi runs the pin
