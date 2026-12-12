@@ -454,7 +454,7 @@ semantics, and optional workflows. Live model tests remain opt-in.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Distribution plan](docs/DISTRIBUTION.md)
 - [Limitations](docs/LIMITATIONS.md)
-- [Privacy, network, and cost](docs/PRIVACY-COST.md)
+- [Privacy policy, network, and cost](docs/PRIVACY-COST.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Product evaluation](product_evaluation/README.md)
 - [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [Apache-2.0 license](LICENSE)
