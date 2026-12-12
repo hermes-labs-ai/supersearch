@@ -455,8 +455,11 @@ semantics, and optional workflows. Live model tests remain opt-in.
 - [Distribution plan](docs/DISTRIBUTION.md)
 - [Limitations](docs/LIMITATIONS.md)
 - [Privacy, network, and cost](docs/PRIVACY-COST.md)
+- [Privacy policy for the hosted SuperSearch demo](https://hermes-labs.ai/privacy)
 - [Roadmap](docs/ROADMAP.md)
 - [Product evaluation](product_evaluation/README.md)
 - [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [Apache-2.0 license](LICENSE)
+
+For project support, [open a GitHub issue](https://github.com/hermes-labs-ai/supersearch/issues).
 
 You can support SuperSearch maintenance through [Hermes Labs on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai).
