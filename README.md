@@ -459,4 +459,6 @@ semantics, and optional workflows. Live model tests remain opt-in.
 - [Product evaluation](product_evaluation/README.md)
 - [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [Apache-2.0 license](LICENSE)
 
+For project support, [open a GitHub issue](https://github.com/hermes-labs-ai/supersearch/issues).
+
 You can support SuperSearch maintenance through [Hermes Labs on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai).
