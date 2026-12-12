@@ -89,6 +89,55 @@ def test_no_provider_calls_before_whole_batch_is_valid(monkeypatch):
     assert not entered.is_set()
 
 
+@pytest.mark.parametrize(
+    ("deadline", "message"),
+    [
+        (10**400, "no more than 3600"),
+        (-(10**400), "greater than 0"),
+        (2**1024, "no more than 3600"),
+        (2**1024 - 2**970, "no more than 3600"),  # smallest int float() rejects
+    ],
+    ids=["huge", "negative-huge", "2**1024", "first-overflow"],
+)
+def test_int_deadline_beyond_float_range_is_rejected_before_provider_calls(
+    monkeypatch, deadline, message
+):
+    entered = Event()
+    started = []
+
+    class RecordingThread(batch.Thread):
+        def start(self):
+            started.append(self)
+            super().start()
+
+    monkeypatch.setattr(batch, "search", lambda *args, **kwargs: entered.set())
+    monkeypatch.setattr(batch, "Thread", RecordingThread)
+    with pytest.raises(ValueError, match=message):
+        batch_search(["q"], sources=["ddg"], deadline_seconds=deadline)
+    # Workers run on threads: join them so a late provider call cannot be missed.
+    for thread in started:
+        thread.join(timeout=5)
+    assert not entered.is_set()
+    assert started == []
+
+
+def test_batch_accepts_documented_maximum_deadline(monkeypatch):
+    calls = []
+
+    def recording_search(query, *, deadline_seconds, **kwargs):
+        calls.append((query, deadline_seconds))
+        return {"status": "ok", "results": []}
+
+    monkeypatch.setattr(batch, "search", recording_search)
+    receipt = batch_search(["q"], sources=["ddg"], deadline_seconds=3600)
+    # The worker reported back before the deadline (status "ok" below), so the call is recorded.
+    assert len(calls) == 1
+    assert calls[0][0] == "q"
+    assert 0 < calls[0][1] <= 3600  # the worker passes on the remaining batch time
+    assert receipt["deadline_seconds"] == 3600
+    assert receipt["queries"][0]["status"] == "ok"
+
+
 def test_worker_exception_is_isolated_and_batch_cli_reports_partial(monkeypatch, capsys):
     private_message = "credentials=sk-test-synthetic-private-value"
 

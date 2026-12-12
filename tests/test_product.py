@@ -180,6 +180,40 @@ def test_product_rejects_ambiguous_inputs(monkeypatch, kwargs, message):
         product.search(**kwargs)
 
 
+@pytest.mark.parametrize(
+    ("deadline", "message"),
+    [
+        (10**400, "no more than 3600"),
+        (-(10**400), "greater than 0"),
+        (2**1024, "no more than 3600"),
+        (2**1024 - 2**970, "no more than 3600"),  # smallest int float() rejects
+    ],
+    ids=["huge", "negative-huge", "2**1024", "first-overflow"],
+)
+def test_product_rejects_int_deadline_beyond_float_range(monkeypatch, deadline, message):
+    calls = []
+    monkeypatch.setattr(
+        product, "search_all", lambda *args, **kwargs: calls.append((args, kwargs))
+    )
+    with pytest.raises(ValueError, match=message):
+        product.search("q", sources=["ddg"], deadline_seconds=deadline)
+    assert calls == []
+
+
+def test_product_accepts_documented_maximum_deadline(monkeypatch):
+    calls = []
+
+    def recording_search_all(query, **kwargs):
+        calls.append((query, kwargs))
+        return []
+
+    monkeypatch.setattr(product, "search_all", recording_search_all)
+    receipt = product.search("q", sources=["ddg"], deadline_seconds=3600)
+    assert len(calls) == 1
+    assert calls[0][1]["overall_timeout"] == 3600
+    assert receipt["execution"]["deadline_seconds"] == 3600
+
+
 def test_cli_stdout_is_exactly_one_json_document(monkeypatch, capsys):
     receipt = {
         "schema_version": "supersearch.search.v1",

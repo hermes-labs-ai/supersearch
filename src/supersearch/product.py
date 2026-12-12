@@ -54,9 +54,10 @@ def _validate(
     if (
         isinstance(deadline_seconds, bool)
         or not isinstance(deadline_seconds, (int, float))
-        or not math.isfinite(deadline_seconds)
+        # Range first: an int too large for a float would overflow in isfinite.
         or deadline_seconds <= 0
         or deadline_seconds > MAX_DEADLINE_SECONDS
+        or not math.isfinite(deadline_seconds)
     ):
         raise ValueError(
             "deadline_seconds must be a finite number greater than 0 "
