@@ -25,12 +25,18 @@ You can share your edited queries or pin results and [export a reading list
 for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
 Check each source before citing it.
 
-Install with Python 3.10 or newer:
+| Task | Start here |
+| --- | --- |
+| Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
+| Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
+| Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
+
+Install with Python 3.10 or newer and network access for live queries:
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install hermes-supersearch
+python -m pip install hermes-supersearch==0.13.1
 supersearch --version
 ```
 
@@ -40,6 +46,95 @@ are both `supersearch`.
 [Run a live search](https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart).
 To try the receipt tools without contacting search providers,
 [inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
+
+## Five-minute quickstart
+
+List the registered surfaces:
+
+```bash
+supersearch search --list-sources
+```
+
+Choose a source mix and total deadline:
+
+```bash
+supersearch search \
+  "SQLite vector search extension sqlite-vec USearch" \
+  --sources ddg,hn,github,arxiv \
+  --max-per-source 3 \
+  --deadline 12 \
+  --pretty > receipt.json
+```
+
+The command saves a receipt even when retrieval is unavailable (exit `3`);
+invalid requests exit `2`. Inspect the saved receipt and source states before
+assuming an empty result means no matches. Full exit semantics are in the
+[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
+
+### Inspect a search receipt
+
+Use your saved `receipt.json` directly. To try the recorded example instead, run the download in a fresh directory to avoid overwriting your live receipt. It uses the same
+SQLite query. Downloading it requires access to GitHub. The inspection commands
+run locally.
+
+```bash
+curl --fail --location --output receipt.json \
+  https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
+```
+
+With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
+
+```bash
+supersearch receipt-coverage receipt.json > coverage.json
+```
+
+`coverage.json` records the overall status and deduplicated result count, plus
+each source's status and count before cross-source deduplication. It omits the
+query, results, diagnostics, and timestamps; it does not rerun the search.
+A completed source with zero matches is distinct from a failed source. Use
+`-` instead of a filename to read the receipt from stdin.
+
+The recorded receipt was captured with SuperSearch 0.11.0. It has status
+`partial` and nine results. DDG, Hacker News, and GitHub completed with three
+results each. arXiv failed. The original receipt's `results[].sources` shows
+which providers returned each URL.
+
+Inspect availability and a few results from the original receipt:
+
+```bash
+python - <<'PY'
+import json
+
+receipt = json.load(open("receipt.json"))
+print(receipt["status"])
+for source in receipt["sources"]:
+    print(source["name"], source["status"], source["result_count"])
+for result in receipt["results"][:3]:
+    print(result["sources"], result["title"], result["url"])
+PY
+```
+
+The [five-minute showcase](product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
+same path and calls out what every field does and does not mean.
+The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
+how a failed provider and a completed provider with zero results appear in the
+same receipt, with commands to rerun the fixed comparison.
+
+## The recurring job
+
+Use SuperSearch when an agent or engineer needs to scout several kinds of
+public evidence under a bounded latency budget:
+
+- find migration guidance across web docs, GitHub, and practitioner discussion;
+- map an unfamiliar open-source landscape without searching each surface by hand;
+- collect standards, implementations, and community context before analysis;
+- feed source URLs and snippets into an agent through a framework-neutral JSON
+  or Python contract.
+
+If one web index is sufficient, call that index directly. If you need a hosted
+answer engine, managed crawling, an SLA, or a comprehensive research report,
+use a service built for that job. SuperSearch is the local fan-out layer between
+those two cases.
 
 ### Install the agent skill
 
@@ -193,95 +288,6 @@ The search command writes exactly one versioned JSON document to stdout:
 `partial` is a usable result with at least one degraded, failed, or timed-out
 source. `unavailable` means source failures prevented any result. A completed
 source with zero matches is reported separately from a failed source.
-
-## The recurring job
-
-Use SuperSearch when an agent or engineer needs to scout several kinds of
-public evidence under a bounded latency budget:
-
-- find migration guidance across web docs, GitHub, and practitioner discussion;
-- map an unfamiliar open-source landscape without searching each surface by hand;
-- collect standards, implementations, and community context before analysis;
-- feed source URLs and snippets into an agent through a framework-neutral JSON
-  or Python contract.
-
-If one web index is sufficient, call that index directly. If you need a hosted
-answer engine, managed crawling, an SLA, or a comprehensive research report,
-use a service built for that job. SuperSearch is the local fan-out layer between
-those two cases.
-
-## Five-minute quickstart
-
-List the registered surfaces:
-
-```bash
-supersearch search --list-sources
-```
-
-Choose a source mix and total deadline:
-
-```bash
-supersearch search \
-  "SQLite vector search extension sqlite-vec USearch" \
-  --sources ddg,hn,github,arxiv \
-  --max-per-source 3 \
-  --deadline 12 \
-  --pretty > receipt.json
-```
-
-The command saves a receipt even when retrieval is unavailable (exit `3`);
-invalid requests exit `2`. Inspect the saved receipt and source states before
-assuming an empty result means no matches. Full exit semantics are in the
-[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
-
-### Inspect a search receipt
-
-Use your saved `receipt.json` or download this recorded receipt for the same
-SQLite query. Downloading it requires access to GitHub. The inspection commands
-run locally.
-
-```bash
-curl --fail --location --output receipt.json \
-  https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
-```
-
-With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
-
-```bash
-supersearch receipt-coverage receipt.json > coverage.json
-```
-
-`coverage.json` records the overall status and deduplicated result count, plus
-each source's status and count before cross-source deduplication. It omits the
-query, results, diagnostics, and timestamps; it does not rerun the search.
-A completed source with zero matches is distinct from a failed source. Use
-`-` instead of a filename to read the receipt from stdin.
-
-The recorded receipt was captured with SuperSearch 0.11.0. It has status
-`partial` and nine results. DDG, Hacker News, and GitHub completed with three
-results each. arXiv failed. The original receipt's `results[].sources` shows
-which providers returned each URL.
-
-Inspect availability and a few results from the original receipt:
-
-```bash
-python - <<'PY'
-import json
-
-receipt = json.load(open("receipt.json"))
-print(receipt["status"])
-for source in receipt["sources"]:
-    print(source["name"], source["status"], source["result_count"])
-for result in receipt["results"][:3]:
-    print(result["sources"], result["title"], result["url"])
-PY
-```
-
-The [five-minute showcase](product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
-same path and calls out what every field does and does not mean.
-The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
-how a failed provider and a completed provider with zero results appear in the
-same receipt, with commands to rerun the fixed comparison.
 
 ## Search a question from several angles
 
