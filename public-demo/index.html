@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="An illustration of the SuperSearch source-explicit search receipt." />
-    <title>SuperSearch — Keep the receipt</title>
+    <title>SuperSearch CLI | Inspect a partial web search in JSON</title>
+    <meta name="description" content="See which sources answered a SQLite vector search. Inspect nine results and an arXiv failure, check the JSON with SuperSearch, or try the query in your browser." />
+    <link rel="canonical" href="https://hermes-labs-ai.github.io/supersearch/" />
     <style>
       :root {
         color-scheme: light;
@@ -22,48 +23,53 @@
       a { color: inherit; }
       .wrap { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
       header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 900; letter-spacing: .08em; }
-      header nav { display: flex; gap: 18px; color: var(--green); }
-      .hero { padding: 72px 0 48px; display: grid; grid-template-columns: 1.45fr .75fr; gap: 48px; align-items: end; }
-      .eyebrow, .label { color: var(--green); font-size: 11px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
-      h1 { margin: 18px 0; font-family: Georgia, serif; font-size: clamp(58px, 9vw, 116px); line-height: .85; letter-spacing: -.065em; }
+      header nav { display: flex; flex-wrap: wrap; gap: 18px; color: var(--green); }
+      .hero { padding: 48px 0 32px; display: grid; grid-template-columns: 1.45fr .75fr; gap: 48px; align-items: center; }
+      .eyebrow, .label { color: var(--green); font-size: 13px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+      h1 { margin: 18px 0; font-family: Georgia, serif; font-size: clamp(38px, 5.9vw, 80px); line-height: .98; letter-spacing: -.045em; }
       h1 em { color: var(--green); font-weight: 700; }
       .lede { max-width: 760px; font-family: Georgia, serif; font-size: clamp(20px, 2.2vw, 30px); line-height: 1.25; }
       .boundary { padding: 22px; border: 2px solid var(--ink); background: var(--card); box-shadow: 7px 7px 0 #d7cfbe; }
       .boundary strong { display: block; margin-bottom: 8px; font-family: Georgia, serif; font-size: 24px; }
-      .boundary p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+      .boundary p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
       .replay { padding: 34px 0 64px; }
       .replay-top { display: flex; justify-content: space-between; gap: 28px; align-items: end; margin-bottom: 18px; }
       h2 { margin: 8px 0 0; font-family: Georgia, serif; font-size: clamp(34px, 5vw, 62px); letter-spacing: -.045em; }
-      .fixture { max-width: 440px; color: var(--muted); font-size: 11px; line-height: 1.5; text-align: right; }
+      .fixture { max-width: 440px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: right; }
       .query { padding: 24px; border: 2px solid var(--ink); background: var(--ink); color: #fff; font-family: Georgia, serif; font-size: clamp(22px, 3vw, 36px); }
       .stages { display: grid; grid-template-columns: repeat(4, 1fr); margin: 18px 0; border: 1px solid var(--ink); }
       .stage { min-height: 150px; padding: 18px; border-right: 1px solid var(--ink); background: rgba(255,255,255,.3); }
       .stage:last-child { border-right: 0; }
-      .stage span { display: block; color: var(--muted); font-size: 9px; letter-spacing: .1em; }
+      .stage span { display: block; color: var(--muted); font-size: 12px; letter-spacing: .1em; }
       .stage strong { display: block; margin: 24px 0 7px; font-family: Georgia, serif; font-size: 28px; }
       .stage small { color: var(--muted); line-height: 1.4; }
       .stage.timeout strong { color: var(--red); }
-      .source-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 28px; }
-      .chip { padding: 9px 11px; border: 1px solid currentColor; border-radius: 99px; color: var(--green); font-size: 10px; font-weight: 900; }
-      .chip.timeout { color: var(--red); }
       .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-      .card { min-height: 260px; padding: 22px; display: flex; flex-direction: column; border: 2px solid var(--ink); background: var(--card); box-shadow: 5px 6px 0 #d7cfbe; }
-      .card blockquote { margin: 24px 0; flex: 1; font-family: Georgia, serif; font-size: 22px; line-height: 1.18; }
-      .card footer { padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; line-height: 1.45; }
+      .card { min-height: 200px; padding: 22px; display: flex; flex-direction: column; border: 2px solid var(--ink); background: var(--card); box-shadow: 5px 6px 0 #d7cfbe; }
+      .card p { margin: 24px 0; flex: 1; font-family: Georgia, serif; font-size: 22px; line-height: 1.18; }
+      .card footer { padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.45; }
       .truth { margin-top: 22px; padding: 20px 22px; display: grid; grid-template-columns: auto 1fr; gap: 20px; border-left: 5px solid var(--red); background: #fff8f4; }
       .truth strong { color: var(--red); }
       .truth p { margin: 0; font-family: Georgia, serif; font-size: 19px; }
       .split { padding: 64px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; border-top: 1px solid var(--line); }
       .lane { padding: 26px; border: 1px solid var(--ink); background: var(--card); }
-      .lane h3 { margin: 12px 0; font-family: Georgia, serif; font-size: 32px; }
-      .lane ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.8; }
-      .cta { margin: 0 0 70px; padding: 30px; display: flex; justify-content: space-between; align-items: center; gap: 28px; background: var(--green); color: white; }
+      .lane h2 { margin: 12px 0; font-family: Georgia, serif; font-size: 32px; }
+      .lane p { margin: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      .cta { margin: 0 auto 70px; padding: 30px; display: flex; justify-content: space-between; align-items: center; gap: 28px; background: var(--green); color: white; }
       .cta h2 { margin: 0; font-size: clamp(30px, 4vw, 50px); }
       .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-      .button { padding: 13px 16px; border: 1px solid white; text-decoration: none; font-size: 11px; font-weight: 900; }
+      .button { padding: 13px 16px; border: 1px solid white; text-decoration: none; font-size: 13px; font-weight: 900; }
       .button.primary { background: white; color: var(--green); }
-      .foot { padding: 0 0 32px; color: var(--muted); font-size: 9px; line-height: 1.6; }
-      @media (max-width: 780px) {
+      .foot { padding: 0 0 32px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+      a { text-underline-offset: .18em; }
+      .boundary .button { display: inline-block; margin: 16px 0 10px; background: var(--green); color: white; }
+      .button:hover, .button:focus-visible { text-decoration: underline; }
+      .lane, .stage { min-width: 0; overflow-wrap: anywhere; }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: var(--ink); color: white; font-size: 14px; line-height: 1.6; user-select: all; }
+      @media (max-width: 900px) {
+        .hero { padding: 28px 0 0; gap: 12px; }
+        .split { padding: 32px 0; }
+        .truth { grid-template-columns: 1fr; gap: 10px; }
         .hero, .split { grid-template-columns: 1fr; }
         .stages { grid-template-columns: 1fr 1fr; }
         .stage:nth-child(2) { border-right: 0; }
@@ -72,6 +78,11 @@
         .replay-top, .cta { align-items: flex-start; flex-direction: column; }
         .fixture { text-align: left; }
         .actions { justify-content: flex-start; }
+      }
+      @media (max-width: 480px) {
+        header { flex-wrap: wrap; gap: 12px; }
+        .stage { padding: 12px; }
+        .stage strong { font-size: 21px; margin-top: 12px; }
       }
     </style>
   </head>
@@ -84,50 +95,63 @@
     <main>
       <section class="hero wrap">
         <div>
-          <div class="eyebrow">Evidence infrastructure for agents</div>
-          <h1>SEARCH WIDELY.<br /><em>KEEP THE RECEIPT.</em></h1>
-          <p class="lede">SuperSearch queries public sources under one deadline and returns an inspectable receipt: result URLs, retrieval sources, and every source that failed or timed out.</p>
+          <div class="eyebrow">SuperSearch CLI · Recorded example</div>
+          <h1>Nine results.<br /><em>One source failed.</em></h1>
+          <p class="lede">Which sources did your search miss? SuperSearch saves the links it found and the status of each source in one JSON file. See what happened when we looked for SQLite vector search extensions.</p>
         </div>
-        <aside class="boundary">
-          <strong>Open CLI. Inspectable receipts.</strong>
-          <p>The retrieval engine, Python API, schemas, and reproducible evaluation are Apache-2.0. The default search path needs no paid search key and invokes no model.</p>
-        </aside>
+        <div class="boundary">
+          <strong>Try the SQLite query</strong>
+          <p>Open the editable query, then choose <b>Search sources</b> to send it to public providers. Keep private details out. Live results can change.</p>
+          <a class="button" href="https://hermes-labs.ai/supersearch#q=SQLite%20vector%20search%20extension%20sqlite-vec%20USearch">Open in SuperSearch →</a>
+          <p>Prefer the terminal? <a href="#cli">Check the saved JSON locally</a>.</p>
+        </div>
       </section>
 
       <section class="replay wrap" aria-labelledby="replay-title">
         <div class="replay-top">
-          <div><div class="label">60-second product replay</div><h2 id="replay-title">One query. A source-explicit receipt.</h2></div>
-          <p class="fixture">Illustrative result cards, not a live search or benchmark. Search snippets are discovery aids; independently read the linked sources before relying on their claims.</p>
+          <div><div class="label">SuperSearch 0.11.0 · Serial run</div><h2 id="replay-title">What each source returned</h2></div>
+          <p class="fixture">This <a href="https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json">recorded search receipt (JSON)</a> shows the query, result URLs and source diagnostics. Each result lists the providers that found it.</p>
         </div>
-        <div class="query">“Map practical SQLite vector-search options for an embedded agent.”</div>
-        <div class="stages" aria-label="Search receipt stages">
-          <div class="stage"><span>01 / DISCOVER</span><strong>3 candidates</strong><small>URLs retain every retrieval-route stamp.</small></div>
-          <div class="stage"><span>02 / MERGE</span><strong>Unique URLs</strong><small>Duplicate results retain their contributing source identities.</small></div>
-          <div class="stage"><span>03 / RETURN</span><strong>1 JSON receipt</strong><small>Titles, URLs, snippets, and source states stay inspectable.</small></div>
-          <div class="stage timeout"><span>04 / REPORT</span><strong>1 timeout</strong><small>The failed paper source remains visible.</small></div>
-        </div>
-        <div class="source-row" aria-label="Source state">
-          <span class="chip">WEB · COMPLETED</span><span class="chip">CODE · COMPLETED</span><span class="chip">COMMUNITY · COMPLETED</span><span class="chip timeout">PAPERS · TIMED OUT</span>
+        <div class="query">SQLite vector search extension sqlite-vec USearch</div>
+        <div class="stages">
+          <div class="stage"><span>DDG</span><strong>3 results</strong><small>Completed</small></div>
+          <div class="stage"><span>HACKER NEWS</span><strong>3 results</strong><small>Completed</small></div>
+          <div class="stage"><span>GITHUB</span><strong>3 results</strong><small>Completed</small></div>
+          <div class="stage timeout"><span>ARXIV</span><strong>Failed</strong><small>Connection timed out</small></div>
         </div>
         <div class="cards">
-          <article class="card"><div class="label">RESULT 01 / INSTALLATION</div><blockquote>“sqlite-vec adds vector search without requiring a separate database service.”</blockquote><footer>ILLUSTRATIVE SNIPPET · sqlite-vec · WEB / CODE / COMMUNITY</footer></article>
-          <article class="card"><div class="label">RESULT 02 / USAGE</div><blockquote>“Load the extension before creating a virtual table for storing and searching vectors.”</blockquote><footer>ILLUSTRATIVE SNIPPET · EXTENSION USAGE · WEB / CODE</footer></article>
-          <article class="card"><div class="label">RESULT 03 / PORTABILITY</div><blockquote>“USearch presents a single-file similarity-search engine with bindings for several languages.”</blockquote><footer>ILLUSTRATIVE SNIPPET · USearch · CODE / WEB</footer></article>
+          <article class="card"><div class="label">DDG · Result 1</div><p><a href="https://alexgarcia.xyz/blog/2024/sqlite-vec-stable-release/index.html">Read the sqlite-vec release announcement</a></p><footer>Check the version and supported platforms.</footer></article>
+          <article class="card"><div class="label">Hacker News · Result 6</div><p><a href="https://news.ycombinator.com/item?id=41127849">Review the sqlite-vec discussion</a></p><footer>Look for limitations that matter to your application.</footer></article>
+          <article class="card"><div class="label">GitHub · Result 7</div><p><a href="https://github.com/asg017/sqlite-vec">Inspect the sqlite-vec repository</a></p><footer>Check the current install instructions before trying it.</footer></article>
         </div>
-        <div class="truth"><strong>WHY THIS MATTERS</strong><p>A receipt can be partial and still useful. Source failures remain visible; retrieved snippets do not establish truth, authority, or completeness.</p></div>
+        <div class="truth"><strong>PARTIAL COVERAGE</strong><p>The arXiv request failed before it could return matches. If you need papers, retry that source before drawing a conclusion. Count results carefully, too. Entries 2 and 7 point to the same repository with different trailing slashes.</p></div>
       </section>
 
-      <section class="split wrap" aria-label="Product boundary">
-        <article class="lane"><div class="label">Free and open</div><h3>Retrieval kernel</h3><ul><li>Local CLI and Python API</li><li>Deadline-bounded source fan-out</li><li>Source-state and provenance receipts</li><li>Schema, tests, and agent integration examples</li></ul></article>
-        <article class="lane"><div class="label">Integrate anywhere</div><h3>One public contract</h3><ul><li>Parse JSON from a shell tool</li><li>Call the Python API directly</li><li>Validate against the published schema</li><li>Keep partial results and source diagnostics</li></ul></article>
+      <section class="split wrap" id="cli" aria-label="Use SuperSearch">
+        <article class="lane">
+          <div class="label">Python 3.10+ · macOS or Linux</div>
+          <h2>Check the saved search</h2>
+          <p>In a fresh virtual environment, install the CLI and fetch the recorded JSON from GitHub. The coverage check runs locally without contacting search providers.</p>
+          <pre><code>python -m pip install hermes-supersearch==0.13.1
+curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json | supersearch receipt-coverage -</code></pre>
+          <p>Look for <code>"status": "partial"</code>, <code>"result_count": 9</code> and <code>"status": "failed"</code> under <code>arxiv</code>.</p>
+          <p><a href="https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart">Run your own CLI search</a></p>
+        </article>
+        <article class="lane">
+          <div class="label">Apache 2.0 · Open source</div>
+          <h2>Use the results in an agent</h2>
+          <p>Search public sources in parallel under one deadline. The default search uses no LLM and needs no paid search key.</p>
+          <p>With the <a href="https://github.com/hermes-labs-ai/supersearch#python-api">Python API</a>, check the status of each required source before passing links to an agent. Read the original pages before citing them.</p>
+          <p>Using Hermes Agent? Review the <a href="https://hermesagent.com/marketplace/supersearch-public">SuperSearch plugin</a> and follow the <a href="https://github.com/hermes-labs-ai/supersearch#install-the-agent-skill">installation guide</a>. The plugin sends your query to public providers.</p>
+        </article>
       </section>
 
       <section class="cta wrap">
-        <h2>Try SuperSearch in your workflow.</h2>
-        <div class="actions"><a class="button primary" href="https://github.com/hermes-labs-ai/supersearch">TRY THE OPEN CLI</a><a class="button" href="mailto:roli@hermes-labs.ai?subject=SuperSearch%20pilot">DISCUSS A PILOT</a></div>
+        <h2>What will you search for?</h2>
+        <div class="actions"><a class="button primary" href="https://hermes-labs.ai/supersearch">Search in your browser</a><a class="button" href="mailto:roli@hermes-labs.ai?subject=SuperSearch%20pilot">Discuss a pilot</a></div>
       </section>
     </main>
 
-    <footer class="foot wrap">The result snippets above are concise demonstration fixtures based on public project descriptions. They are not current factual assertions or a product comparison. SuperSearch does not certify source truth, authority, or completeness.</footer>
+    <footer class="foot wrap">SuperSearch is built by <a href="https://hermes-labs.ai/">Hermes Labs</a>. A search receipt records what providers returned. It cannot establish the accuracy or completeness of their results.</footer>
   </body>
 </html>
