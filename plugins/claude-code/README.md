@@ -4,12 +4,9 @@ Compare public search results across code, community, web, and research provider
 
 ## Try it
 
-Install from the Hermes Labs catalog in Claude Code with `/plugin install supersearch --marketplace hermes-labs-ai/plugins`.
-
+Install [hermes-supersearch 0.13.1](https://pypi.org/project/hermes-supersearch/0.13.1/) in your local Python environment. In the shell used by Claude Code, run `supersearch search --version` and confirm it reports 0.13.1 or a newer stable release. The plugin uses the installed CLI and never installs packages. Public lookups require network access. Summarizing a saved receipt works offline.
 
 With the SuperSearch skill enabled, ask Claude Code to “Use SuperSearch to find public documentation for Python’s tomllib and show which providers responded.” Review the source links before relying on a result.
-
-The skill uses the local `supersearch` command or runs `hermes-supersearch==0.13.1` through `uvx`. You need shell and network access. The first run with uvx may download the package and its dependencies.
 
 ## Privacy
 

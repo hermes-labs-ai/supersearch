@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "supersearch" / "SKILL.md"
 NOUS_PACKAGE = ROOT / "integrations" / "hermes-agent"
 NOUS_SKILL = NOUS_PACKAGE / "skills" / "supersearch-public" / "SKILL.md"
+DIRECTORY_SKILL = ROOT / "plugins/claude-code/skills/supersearch/SKILL.md"
 PYPROJECT = ROOT / "pyproject.toml"
 
 
@@ -44,7 +45,19 @@ def test_skill_files_belong_to_their_plugin_roots():
         for path in ROOT.rglob("SKILL.md")
         if not any(part in {".git", ".venv", "venv", "node_modules"} for part in path.parts)
     }
-    assert found == {SKILL, NOUS_SKILL}
+    assert found == {SKILL, NOUS_SKILL, DIRECTORY_SKILL}
+
+
+def test_claude_directory_skill_requires_a_compatible_local_cli():
+    manifest = _load("plugins/claude-code/.claude-plugin/plugin.json")
+    version = _pyproject("version")
+    assert manifest["name"] == DIRECTORY_SKILL.parent.name == "supersearch"
+    assert manifest["version"] == version
+    text = DIRECTORY_SKILL.read_text(encoding="utf-8")
+    assert f"reports {version} or a newer stable release" in text
+    assert text.index("supersearch search --version") < text.index("supersearch search 'your query'")
+    assert "uvx" not in text and "pip install" not in text
+    assert "supersearch receipt-coverage" in text and "supersearch batch" in text
 
 
 def test_skill_frontmatter_name_matches_directory():
