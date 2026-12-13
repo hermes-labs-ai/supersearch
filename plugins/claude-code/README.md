@@ -1,17 +1,38 @@
-# SuperSearch
+# SuperSearch coverage review
 
-Compare public search results across code, community, web, and research providers in Claude Code. Each search reports which sources returned results, found no matches, or failed.
+A search returned zero results. Did every source respond? This Claude skill
+reviews one or more saved SuperSearch coverage summaries. It identifies gaps
+and compares runs without contacting providers or running a new search.
 
 ## Try it
 
-Install [hermes-supersearch 0.13.1](https://pypi.org/project/hermes-supersearch/0.13.1/) in your local Python environment. In the shell used by Claude Code, run `supersearch search --version` and confirm it reports 0.13.1 or a newer stable release. The plugin uses the installed CLI and never installs packages. Public lookups require network access. Summarizing a saved receipt works offline.
+Ask Claude “Use SuperSearch to review this summary. I expected hn, github
+and arxiv. Which sources found no matches?”
 
-With the SuperSearch skill enabled, ask Claude Code to “Use SuperSearch to find public documentation for Python’s tomllib and show which providers responded.” Review the source links before relying on a result.
+```json
+{
+  "schema_version": "supersearch.coverage.v1",
+  "status": "unavailable",
+  "result_count": 0,
+  "sources": [
+    {"name": "hn", "status": "completed", "result_count": 0},
+    {"name": "github", "status": "timed_out", "result_count": 0}
+  ]
+}
+```
+
+Only hn completed with no matches. GitHub timed out. The summary says nothing
+about arxiv. Check both gaps before relying on the empty result.
+
+For your own review, paste the coverage summary from SuperSearch and name
+any sources you expected. A summary omits query text, links and snippets.
+Counts alone cannot establish that a result answers your question.
 
 ## Privacy
 
-By default, the CLI sends queries to DDGS web search backends, Hacker News via Algolia, GitHub, and arXiv. Selecting other sources can send the same data to Semantic Scholar, Twitter/X, a configured SearXNG instance, Marginalia, Wiby, Qwant, Ecosia, Startpage, EUR-Lex, Lexology, SSRN, OpenCorporates, or SEC EDGAR. Providers receive the literal query and network metadata and apply their own retention policies.
+Share only source names, statuses and counts with the format identifier.
+Omit personal information and confidential material. Claude processes your
+message according to your account settings. This skill adds no data collection
+or storage by Hermes Labs.
 
-Public results can contain names or other personal information. Saved receipts and the DDGS cache can retain queries and results locally. The default 24-hour cache reuse window does not delete files. Hermes Labs runs no SuperSearch telemetry or hosted logging service. Use public search terms only. Keep private context out of queries. The receipt coverage command reads saved results locally.
-
-[Privacy and network details](https://github.com/hermes-labs-ai/supersearch/blob/v0.13.1/docs/PRIVACY-COST.md) · [Support](https://github.com/hermes-labs-ai/supersearch/issues) · [Apache 2.0 license](LICENSE)
+[Privacy policy](https://github.com/hermes-labs-ai/supersearch/blob/distribution/claude-directory-0.13.1/docs/CLAUDE-PRIVACY.md) · [Support](https://github.com/hermes-labs-ai/supersearch/issues) · [License](LICENSE)

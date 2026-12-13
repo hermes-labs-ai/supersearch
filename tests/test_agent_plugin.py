@@ -48,16 +48,46 @@ def test_skill_files_belong_to_their_plugin_roots():
     assert found == {SKILL, NOUS_SKILL, DIRECTORY_SKILL}
 
 
-def test_claude_directory_skill_requires_a_compatible_local_cli():
+def test_claude_directory_skill_reviews_only_pasted_coverage():
+    from supersearch.product import available_sources
+
+    bundle = ROOT / "plugins/claude-code"
     manifest = _load("plugins/claude-code/.claude-plugin/plugin.json")
-    version = _pyproject("version")
     assert manifest["name"] == DIRECTORY_SKILL.parent.name == "supersearch"
-    assert manifest["version"] == version
+    assert manifest["version"] == _pyproject("version")
+    assert "mcpServers" not in manifest and "hooks" not in manifest
+    assert {str(p.relative_to(bundle)) for p in bundle.rglob("*") if p.is_file()} == {
+        ".claude-plugin/icon.png", ".claude-plugin/plugin.json", "LICENSE",
+        "README.md", "skills/supersearch/SKILL.md",
+    }
     text = DIRECTORY_SKILL.read_text(encoding="utf-8")
-    assert f"reports {version} or a newer stable release" in text
-    assert text.index("supersearch search --version") < text.index("supersearch search 'your query'")
-    assert "uvx" not in text and "pip install" not in text
-    assert "supersearch receipt-coverage" in text and "supersearch batch" in text
+    readme = (bundle / "README.md").read_text(encoding="utf-8")
+    assert "Do not call tools" in text
+    for name in available_sources():
+        assert re.search(rf"\b{re.escape(name)}\b", text)
+    for token in ("install", "supersearch search", "supersearch batch", "uvx", "bash"):
+        assert token not in (text + readme).lower()
+    assert not re.search(r"https?://|@|\w+\.\w+", text)
+    assert manifest["privacyPolicyUrl"] in readme
+    assert (ROOT / "docs/CLAUDE-PRIVACY.md").is_file()
+
+
+def test_claude_directory_example_matches_the_product_projection():
+    from supersearch.product import SCHEMA_VERSION
+    from supersearch.receipt_coverage import project_coverage
+
+    readme = (ROOT / "plugins/claude-code/README.md").read_text(encoding="utf-8")
+    example = json.loads(readme.split("```json", 1)[1].split("```", 1)[0])
+    assert project_coverage({
+        "schema_version": SCHEMA_VERSION,
+        "status": "unavailable",
+        "result_count": 0,
+        "results": [],
+        "sources": [
+            {"name": "hn", "status": "completed", "result_count": 0},
+            {"name": "github", "status": "timed_out", "result_count": 0},
+        ],
+    }) == example
 
 
 def test_skill_frontmatter_name_matches_directory():

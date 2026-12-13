@@ -1,22 +1,22 @@
 {
   "name": "supersearch",
   "version": "0.13.1",
-  "description": "Public web search and metasearch across code, community, and research sources. Compare results by provider with hermes-supersearch 0.13.1.",
+  "description": "Review saved SuperSearch coverage summaries. Compare provider responses across runs and distinguish no matches from failed, timed-out or missing sources.",
   "author": {
     "name": "Hermes Labs",
-    "email": "info@hermes-labs.ai"
+    "url": "https://hermes-labs.ai"
   },
-  "homepage": "https://hermes-labs.ai",
+  "homepage": "https://hermes-labs.ai/supersearch",
   "repository": "https://github.com/hermes-labs-ai/supersearch",
   "license": "Apache-2.0",
-  "displayName": "SuperSearch",
+  "displayName": "SuperSearch Coverage Review",
   "keywords": [
     "search",
     "research",
-    "metasearch",
-    "source coverage"
+    "source coverage",
+    "receipts"
   ],
-  "documentationUrl": "https://github.com/hermes-labs-ai/supersearch/tree/v0.13.1",
-  "privacyPolicyUrl": "https://github.com/hermes-labs-ai/supersearch/blob/v0.13.1/docs/PRIVACY-COST.md",
+  "documentationUrl": "https://github.com/hermes-labs-ai/supersearch/blob/distribution/claude-directory-0.13.1/plugins/claude-code/README.md",
+  "privacyPolicyUrl": "https://github.com/hermes-labs-ai/supersearch/blob/distribution/claude-directory-0.13.1/docs/CLAUDE-PRIVACY.md",
   "supportUrl": "https://github.com/hermes-labs-ai/supersearch/issues"
 }
