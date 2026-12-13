@@ -32,8 +32,8 @@ The installed check (Linux/macOS) creates two fresh virtual environments outside
 the checkout, installs the wheel and sdist separately, and runs Python in isolated
 mode with a clean environment and working directory. Installation may download
 dependencies; Python and search CLI probes deny socket access and use controlled
-adapters. A separate direct console `--version` smoke check runs without the socket
-guard; it performs no search.
+adapters. The module and direct console `--version` checks run without the socket
+guard and compare the result with installed package metadata.
 The real fan-out and CLI must produce schema-valid partial and unavailable
 receipts, preserve provenance, separate stderr, and return exits 0 and 3. Both the
 installed console entry script and `python -m supersearch` dispatch are exercised.

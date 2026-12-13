@@ -84,7 +84,8 @@ jobs:
           mkdir -p release-evidence
           python -m pip install 'twine==7.0.0' 'jsonschema==4.26.0'
           python -m twine check dist/*.whl dist/*.tar.gz
-          python scripts/check_installed.py --report release-evidence/installed.json dist/*.whl dist/*.tar.gz
+          python scripts/check_installed.py --expected-version "${GITHUB_REF_NAME#v}" \
+            --report release-evidence/installed.json dist/*.whl dist/*.tar.gz
           sha256sum dist/*.whl dist/*.tar.gz > release-evidence/SHA256SUMS
       - name: Audit current and minimum runtime graphs
         run: |
