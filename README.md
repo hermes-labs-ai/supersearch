@@ -410,10 +410,10 @@ Do not send secrets or private claims to public sources.
 The default path has no SuperSearch per-query fee and requires no paid API key,
 but it still uses your network and compute. Optional services, credentials, or
 local models have their own costs. DDGS-backed queries may be served from a
-local JSON cache for up to 24 hours; direct fan-out sources are not cached by
-the orchestrator. Details: [privacy and cost](docs/PRIVACY-COST.md).
-Set `SUPERSEARCH_CACHE_DIR` when a sandbox must keep cache writes in a specific
-root.
+local JSON cache for up to 24 hours. Direct fan-out sources bypass that cache.
+Set `SUPERSEARCH_CACHE_DIR` to an isolated directory for a sandbox. See the
+[privacy and network model](docs/PRIVACY-COST.md) for on-disk retention, page
+fetching, and optional model endpoints.
 
 ## Alternatives
 

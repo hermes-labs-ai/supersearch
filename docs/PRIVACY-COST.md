@@ -8,18 +8,34 @@ IP address, locale, and optional service credentials. DDGS may contact one or
 more of its configured web backends. Selected direct adapters contact their
 named public services.
 
+Page-fetching features such as deep verification and research can make requests
+to result URLs and follow redirects. Only use these features with untrusted
+inputs from a runtime whose network policy restricts destinations to those the
+operator intends to reach. Treat returned text, snippets, and links as untrusted
+source material when passing them to an agent.
+
+Optional model features can send queries, results, or page excerpts to the
+configured Ollama endpoint. Some integrations can hand the data to an agent
+host or its model provider. Review the endpoint and host policy before enabling
+these features.
+
 Do not submit secrets, private customer data, embargoed claims, credentials, or
 regulated data unless the selected services and your own policy permit it.
 
 ## Storage
 
-The DDGS wrapper can store result JSON in the user's local SuperSearch cache for
-24 hours. Verify has separate local evaluator caches. Product V1 does not run a
+The DDGS wrapper can store queries and results in local JSON. Entries remain
+eligible for reuse for 24 hours by default. The age limit does not erase files.
+New cache directories and entries use owner-only permissions on POSIX systems.
+Earlier files retain their permissions until replaced or cleared. Verify has
+a separate local evaluator cache. Product V1 does not run a
 SuperSearch telemetry or hosted logging service. Operating-system logs, shell
 history, host agents, proxies, and upstream services remain outside that claim.
 
 Set `SUPERSEARCH_CACHE_DIR=/an/isolated/path` to relocate the DDGS result cache
-for sandboxes, CI, or disposable evaluations.
+for sandboxes, CI, or disposable evaluations. Use a directory controlled by
+the account running SuperSearch. To remove old DDGS entries, point the
+environment variable at the same directory and run `supersearch --cache-clear`.
 
 ## Credentials
 

@@ -20,11 +20,12 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "ddgs>=4.0.0",
-    "requests>=2.31.0",
+    "ddgs>=9.0.0",
+    "requests>=2.33.0",
     "numpy>=1.24.0",
-    "lxml>=4.9.0",
-    "httpx>=0.24.0",
+    "lxml>=6.1.0",
+    "httpx>=0.27.0",
+    "httpcore>=1.0.9",  # Keeps HTTPX on h11>=0.16.0.
 ]
 
 [project.optional-dependencies]
