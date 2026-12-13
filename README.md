@@ -239,9 +239,9 @@ retain passage-level provenance, expose coverage gaps, and optionally produce a
 cited synthesis. That compiler, its evaluation corpus, hosted operations, and
 enterprise controls are not part of this repository or the PyPI package.
 
-The [evidence-packet replay](https://hermes-labs-ai.github.io/supersearch/)
-shows a recorded example of the managed workflow and its coverage gaps.
-Research teams evaluating that workflow can contact
+The [recorded CLI search](https://hermes-labs-ai.github.io/supersearch/)
+shows how the open retrieval kernel reports a failed source alongside nine results.
+Research teams evaluating the managed workflow can contact
 [`info@hermes-labs.ai`](mailto:info@hermes-labs.ai).
 
 Confirm the installed version without starting a search:
