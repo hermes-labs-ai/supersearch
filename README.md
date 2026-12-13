@@ -119,16 +119,16 @@ which search angles to try next.
 #### Oh My Pi
 
 In your project, add the pinned Hermes Labs catalog and install its SuperSearch
-0.13.0 plugin.
+0.13.1 plugin.
 
 ```bash
 omp plugin marketplace add \
-  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/d57368ff2d8f43097d181ddcfdd9785c3a5a43b6/.claude-plugin/marketplace.json'
+  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/5fea89d14c33b3dd865fb03e0cc4306e893bd37f/.claude-plugin/marketplace.json'
 omp plugin install --scope project supersearch@hermes-labs
 omp skill list --json
 ```
 
-Make the SuperSearch 0.13.0 CLI available on `PATH`. Start Oh My Pi in the same
+Make the SuperSearch 0.13.1 CLI available on `PATH`. Start Oh My Pi in the same
 project and use `/skill:supersearch` with a public query. The selected search
 services receive the query. This route was tested with Oh My Pi 19.4.11.
 
