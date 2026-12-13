@@ -1,7 +1,7 @@
 {
   "name": "supersearch",
-  "version": "0.13.0",
-  "description": "Public web search and metasearch across code, community, and research sources. Compare results by provider with hermes-supersearch 0.13.0.",
+  "version": "0.13.1",
+  "description": "Public web search and metasearch across code, community, and research sources. Compare results by provider with hermes-supersearch 0.13.1.",
   "author": { "name": "Hermes Labs", "email": "info@hermes-labs.ai" },
   "homepage": "https://hermes-labs.ai",
   "repository": "https://github.com/hermes-labs-ai/supersearch",

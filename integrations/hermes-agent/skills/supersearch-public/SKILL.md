@@ -8,7 +8,7 @@ each public search term as a separate shell argument. Keep private context and
 credentials out of the queries. For one query:
 
 ```sh
-env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.0 supersearch search \
+env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.1 supersearch search \
   'public query' --sources ddg,hn,arxiv --max-per-source 3 --deadline 12
 ```
 
@@ -16,7 +16,7 @@ For a question that benefits from two or three formulations, pass each angle
 explicitly:
 
 ```sh
-env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.0 supersearch batch \
+env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.1 supersearch batch \
   'first public search angle' 'second public search angle' \
   --sources ddg,hn,arxiv --max-per-source 3 --deadline 12
 ```

@@ -8,13 +8,13 @@ both `supersearch`; the license is Apache-2.0.
 Use a clean, committed checkout with Python 3.10+:
 
 ```bash
-python -m pip install -e '.[test]' build twine 'ruff==0.15.14'
+python -m pip install -e '.[test]' 'twine==7.0.0' 'ruff==0.15.14'
 ruff check .
 python -m pytest
 python scripts/export_public_candidate.py --check
 python scripts/export_public_candidate.py --destination ../supersearch-export
 cd ../supersearch-export
-python -m build
+uv build --build-constraints scripts/build-constraints.txt --require-hashes --no-create-gitignore
 python -m twine check dist/*
 python scripts/check_installed.py dist/*.whl dist/*.tar.gz
 python -m venv .venv
@@ -32,8 +32,8 @@ The installed check (Linux/macOS) creates two fresh virtual environments outside
 the checkout, installs the wheel and sdist separately, and runs Python in isolated
 mode with a clean environment and working directory. Installation may download
 dependencies; Python and search CLI probes deny socket access and use controlled
-adapters. A separate direct console `--version` smoke check runs without the socket
-guard; it performs no search.
+adapters. The module and direct console `--version` checks run without the socket
+guard and compare the result with installed package metadata.
 The real fan-out and CLI must produce schema-valid partial and unavailable
 receipts, preserve provenance, separate stderr, and return exits 0 and 3. Both the
 installed console entry script and `python -m supersearch` dispatch are exercised.
@@ -67,8 +67,26 @@ Inspect both archives after changes to either source-selection list.
 ## Publishing
 
 The `Publish to PyPI` workflow builds and checks distributions for `v*` tags.
-The tag version must match `pyproject.toml`. Publishing uses the repository's
-configured PyPI environment and trusted-publishing credentials.
+The tag version must match `pyproject.toml`. The workflow fixes Python and uv
+versions and verifies the build backend wheels against `scripts/build-constraints.txt`.
+It verifies the built wheel and sdist in clean installations, checks the
+build's digest before attestation and publication, and publishes through the
+repository's PyPI trusted publisher.
+
+The release workflow run's `python-release-evidence` artifact contains the
+SHA-256 checksums, the installed package report with dependency versions, and the hashed runtime
+dependency resolutions with CycloneDX SBOMs. The resolutions describe Linux
+CPython 3.10 under the lowest-compatible resolver strategy and Linux CPython
+3.12 under the highest. Other platforms or versions can resolve different
+dependencies. The release audit checks those two graphs against PyPI advisories.
+
+After publication, download the exact PyPI artifact and verify its GitHub
+runner build attestation. Check the publisher attestation separately using
+the provenance link on the relevant PyPI file page. [PyPI provenance guide](https://docs.pypi.org/using-pypi/package-security/provenance/)
+
+```bash
+gh attestation verify downloaded-wheel.whl --repo hermes-labs-ai/supersearch
+```
 
 ## Pi package
 
@@ -78,9 +96,19 @@ only `skills/supersearch/SKILL.md`; npm adds `README.md`, `LICENSE` and
 `pi-package` keyword makes a published release eligible for the
 [Pi package gallery](https://pi.dev/packages). The version and description track
 `pyproject.toml` and `plugin.json`. The plugin tests enforce this and, when npm is
-installed, check the `npm pack --dry-run` file list. Publishing to npm is a
-separate release step. Until a release is on npm, use the tagged Git install in
-the [README](../README.md#install-the-agent-skill).
+installed, check the `npm pack --dry-run` file list. The manual `Publish Pi skill
+to npm` workflow checks the archive against Git source, verifies its digest at
+publication, and requests npm provenance through trusted publishing. Check the
+published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
+
+## 0.13.1
+
+- Raise minimum supported versions for HTTP and HTML parsing dependencies
+  while retaining compatible version ranges and Python 3.10 support.
+- Protect newly created DDGS caches and entries with owner-only permissions
+  on POSIX, while retaining atomic writes and the existing cache format.
+- Audit both ends of the resolved dependency range and report artifact hashes,
+  build attestations, and runtime dependency evidence through the release workflow.
 
 ## 0.12.0 - 2026-12-05
 

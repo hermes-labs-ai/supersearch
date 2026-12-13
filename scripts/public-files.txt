@@ -81,6 +81,7 @@ public-demo/index.html
 pyproject.toml
 scripts/demo_research.sh
 scripts/export_public_candidate.py
+scripts/build-constraints.txt
 scripts/check_installed.py
 scripts/gen_ab_sample.py
 scripts/public-files.txt
