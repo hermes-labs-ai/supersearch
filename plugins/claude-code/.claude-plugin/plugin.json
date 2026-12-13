@@ -2,8 +2,21 @@
   "name": "supersearch",
   "version": "0.13.1",
   "description": "Public web search and metasearch across code, community, and research sources. Compare results by provider with hermes-supersearch 0.13.1.",
-  "author": { "name": "Hermes Labs", "email": "info@hermes-labs.ai" },
+  "author": {
+    "name": "Hermes Labs",
+    "email": "info@hermes-labs.ai"
+  },
   "homepage": "https://hermes-labs.ai",
   "repository": "https://github.com/hermes-labs-ai/supersearch",
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "displayName": "SuperSearch",
+  "keywords": [
+    "search",
+    "research",
+    "metasearch",
+    "source coverage"
+  ],
+  "documentationUrl": "https://github.com/hermes-labs-ai/supersearch/tree/v0.13.1",
+  "privacyPolicyUrl": "https://github.com/hermes-labs-ai/supersearch/blob/v0.13.1/docs/PRIVACY-COST.md",
+  "supportUrl": "https://github.com/hermes-labs-ai/supersearch/issues"
 }

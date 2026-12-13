@@ -13,6 +13,8 @@ The skill uses the local `supersearch` command or runs `hermes-supersearch==0.13
 
 ## Privacy
 
-Selected providers receive your query and network metadata. Use public search terms only. Keep private context out of queries. The receipt coverage command reads saved results locally.
+By default, the CLI sends queries to DDGS web search backends, Hacker News via Algolia, GitHub, and arXiv. Selecting other sources can send the same data to Semantic Scholar, Twitter/X, a configured SearXNG instance, Marginalia, Wiby, Qwant, Ecosia, Startpage, EUR-Lex, Lexology, SSRN, OpenCorporates, or SEC EDGAR. Providers receive the literal query and network metadata and apply their own retention policies.
+
+Public results can contain names or other personal information. Saved receipts and the DDGS cache can retain queries and results locally. The default 24-hour cache reuse window does not delete files. Hermes Labs runs no SuperSearch telemetry or hosted logging service. Use public search terms only. Keep private context out of queries. The receipt coverage command reads saved results locally.
 
 [Privacy and network details](https://github.com/hermes-labs-ai/supersearch/blob/v0.13.1/docs/PRIVACY-COST.md) · [Support](https://github.com/hermes-labs-ai/supersearch/issues) · [Apache 2.0 license](LICENSE)
