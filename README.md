@@ -52,7 +52,7 @@ can use that skill directly.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
-| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.1' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
@@ -65,14 +65,14 @@ can use that skill directly.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.13.0` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.13.1` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
 Pi installs the skill from [npm](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 To pin the Git release instead, run
-`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0`.
+`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.1`.
 Both routes require a separate CLI. Put `supersearch` on Pi’s `PATH`
-with `python -m pip install 'hermes-supersearch==0.13.0'`, or provide `uvx` so
+with `python -m pip install 'hermes-supersearch==0.13.1'`, or provide `uvx` so
 the skill can run the pinned CLI on demand. Start Pi and run
 `/skill:supersearch` with a public query. The selected search services receive
 the query.
@@ -107,12 +107,12 @@ these commands in the corresponding Python environment. Keep the workspace
 restricted and use your existing command allowlist.
 
 ```bash
-python -m pip install 'hermes-supersearch==0.13.0'
+python -m pip install 'hermes-supersearch==0.13.1'
 supersearch search --version
 ```
 
 The skill uses the installed `supersearch` command. Its fallback is
-`uvx --from hermes-supersearch==0.13.0 supersearch search 'query'`.
+`uvx --from hermes-supersearch==0.13.1 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
 
@@ -158,7 +158,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.13.0
+0.13.1
 ```
 
 To search and receive structured results, run:

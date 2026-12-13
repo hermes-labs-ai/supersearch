@@ -11,7 +11,7 @@ terminal that supports `env -u`, such as macOS or Linux. For a terminal
 smoke test, run:
 
 ```sh
-env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.0 supersearch batch \
+env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.1 supersearch batch \
   'Python removed distutils' 'PEP 632 distutils deprecation' \
   --sources ddg,hn,arxiv --max-per-source 3 --deadline 12
 ```

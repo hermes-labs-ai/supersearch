@@ -101,6 +101,15 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
+## 0.13.1
+
+- Raise minimum supported versions for HTTP and HTML parsing dependencies
+  while retaining compatible version ranges and Python 3.10 support.
+- Protect newly created DDGS caches and entries with owner-only permissions
+  on POSIX, while retaining atomic writes and the existing cache format.
+- Audit both ends of the resolved dependency range and report artifact hashes,
+  build attestations, and runtime dependency evidence through the release workflow.
+
 ## 0.12.0 - 2026-12-05
 
 - Export coverage from a saved search receipt with
