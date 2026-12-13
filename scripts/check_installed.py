@@ -200,6 +200,10 @@ def verify(wheel: Path, sdist: Path):
             console = str(binaries / "supersearch")
             run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
                  str(artifact), "jsonschema>=4.23"], working, env)
+            installed_distributions = json.loads(run(
+                [python, "-I", "-m", "pip", "list", "--disable-pip-version-check", "--format=json"],
+                working, env,
+            ).stdout)
             command = [python, "-I", "-B", str(root / "probe.py"), "--probe",
                        str(root / "schema.json")]
             observed = json.loads(run(command, working, env).stdout)
@@ -266,6 +270,7 @@ def verify(wheel: Path, sdist: Path):
             run(command, working, env)
             report["artifacts"].append({"name": artifact.name,
                 "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(), **observed,
+                "installed_distributions": installed_distributions,
                 "controls": ["wrong partial status rejected", "missing installed module rejected",
                              "restored package passes"],
                 "assertions": ["isolated site-packages import", "public Python exports",
