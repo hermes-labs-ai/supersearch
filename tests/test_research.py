@@ -10,6 +10,7 @@ Four required cases per spec:
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 from supersearch import research as rmod
 from supersearch.fact_audit import FactAudit, Fact
@@ -132,7 +133,7 @@ def test_repeated_and_empty_angles_are_searched_once(tmp_path, monkeypatch):
     out = tmp_path / "out"
     result = rmod.run_research("repeat topic", depth=0, max_pages=3, out_dir=str(out))
 
-    assert calls == ["repeat topic", "dup angle"]
+    assert Counter(calls) == Counter({"repeat topic": 1, "dup angle": 1})
     assert result["variants_count"] == 2
     assert "variants_count: 2" in (out / "STATUS.md").read_text()
 
@@ -143,7 +144,7 @@ def test_distinct_angles_keep_first_seen_order_and_provenance(tmp_path, monkeypa
     out = tmp_path / "out"
     result = rmod.run_research("order topic", depth=0, max_pages=6, out_dir=str(out))
 
-    assert calls == ["order topic", "beta angle", "alpha angle"]
+    assert Counter(calls) == Counter({"order topic": 1, "beta angle": 1, "alpha angle": 1})
     assert result["variants_count"] == 3
 
     variants_section = (out / "analysis.md").read_text().split("## Variants used", 1)[1]
@@ -159,7 +160,10 @@ def test_distinct_angles_keep_first_seen_order_and_provenance(tmp_path, monkeypa
 
 
 def test_search_variants_parallel_runs_each_query_once(monkeypatch):
-    """Duplicate variants must not schedule duplicate search_all calls."""
+    """Duplicate variants must not schedule duplicate search_all calls.
+
+    Worker entry order is not asserted; the returned mapping keeps input order.
+    """
     calls: list[str] = []
 
     def fake_search_all(query, sources=None, max_per_source=3):
@@ -171,7 +175,7 @@ def test_search_variants_parallel_runs_each_query_once(monkeypatch):
 
     by_variant = rmod._search_variants_parallel(["same", "same", "other", "same"])
 
-    assert calls == ["same", "other"]
+    assert Counter(calls) == Counter({"same": 1, "other": 1})
     assert list(by_variant) == ["same", "other"]
 
 
