@@ -64,23 +64,25 @@ def _dedupe_by_url(lists: list[list]) -> list:
     return [seen[u] for u in order]
 
 
-def _ensure_variants(topic: str, variants: list[str], min_len: int = 3) -> list[str]:
-    """Pad ``variants`` with ``topic`` until len >= min_len, no duplicates."""
-    out: list[str] = []
-    if topic not in variants:
-        out.append(topic)
+def _ensure_variants(topic: str, variants: list[str]) -> list[str]:
+    """Return distinct initial queries in first-seen order, topic first.
+
+    Expansion angles are deduplicated and empty entries dropped. No padding
+    queries are invented when expansion returns too few distinct angles.
+    """
+    out: list[str] = [topic]
     for v in variants:
         if v and v not in out:
             out.append(v)
-    while len(out) < min_len:
-        out.append(topic)
     return out
 
 
 def _search_variants_parallel(
     variants: list[str], max_per_source: int = 3, max_workers: int = 4
 ) -> dict[str, list]:
-    """Run search_all for each variant in parallel. Non-fatal per variant."""
+    """Run search_all once per distinct variant in parallel. Non-fatal per variant."""
+    queries = list(dict.fromkeys(v for v in variants if v))
+
     def _one(v):
         try:
             routed = route(v)
@@ -91,7 +93,7 @@ def _search_variants_parallel(
 
     out: dict[str, list] = {}
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        for v, results in pool.map(_one, variants):
+        for v, results in pool.map(_one, queries):
             out[v] = results
     return out
 
@@ -225,7 +227,7 @@ def _build_analysis_md(
         if contradictions
         else "_None detected (SCOPE: numeric >10% disagreement only)._"
     )
-    # Dedupe variants for display only — pipeline still ran each entry.
+    # Variants are already distinct; keep first-seen order for display.
     seen_vars: list[str] = []
     for v in variants:
         if v not in seen_vars:
@@ -295,7 +297,7 @@ def run_research(
 
     # 1. Variants
     raw_variants = expand_query(topic, max_variants=6) or []
-    variants = _ensure_variants(topic, raw_variants, min_len=3)
+    variants = _ensure_variants(topic, raw_variants)
 
     # 2. Parallel search_all per variant
     by_variant = _search_variants_parallel(variants, max_per_source=3)
