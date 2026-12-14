@@ -15,6 +15,12 @@ receipt, run `supersearch receipt-coverage receipt.json` with version 0.12.0 or
 later. This local command writes `supersearch.coverage.v1` JSON with each
 source's status and result count. It does not rerun the search.
 
+In Claude Code, enable only one plugin for `/supersearch:supersearch`.
+Use `supersearch@supersearch` for live public searches. For a saved run, use
+`supersearch-coverage-review@anthropic-plugin-directory` with only a coverage
+summary and expected source names. Keep the full receipt local.
+[Install or switch plugins](https://github.com/hermes-labs-ai/supersearch#choose-a-claude-code-plugin).
+
 For several search angles in 0.13.0 and later:
 
     supersearch batch "first angle" "second angle" --deadline 12
