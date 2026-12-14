@@ -104,6 +104,21 @@ query, results, diagnostics, and timestamps; it does not rerun the search.
 A completed source with zero matches is distinct from a failed source. Use
 `-` instead of a filename to read the receipt from stdin.
 
+For a saved batch, check that your build advertises the option before
+passing a file. This works offline and prints to the terminal.
+
+```bash
+supersearch --help | grep -Fq 'supersearch receipt-coverage [--batch]' &&
+  supersearch receipt-coverage --batch batch.json
+```
+
+In `supersearch.batch-coverage.v1`, match each query ID to its position in
+the original batch, starting at 1. Each completed search has a nested
+`coverage` summary in the same format as a single search. A failed worker,
+a timeout or an angle that never started has `null` coverage and its own
+status. The overall count includes a URL only once across all angles.
+Invalid input exits with code 2 and prints no summary.
+
 The recorded receipt was captured with SuperSearch 0.11.0. It has status
 `partial` and nine results. DDG, Hacker News, and GitHub completed with three
 results each. arXiv failed. The original receipt's `results[].sources` shows

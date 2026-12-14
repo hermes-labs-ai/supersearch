@@ -160,13 +160,19 @@ def test_saved_receipt_examples_guard_against_legacy_search(monkeypatch, capsys)
         cli.main()
     marker = "supersearch receipt-coverage "
     assert exit_info.value.code == 0
-    assert marker in capsys.readouterr().out
+    batch_marker = marker + "[--batch]"
+    assert batch_marker in capsys.readouterr().out
 
     guard = f"supersearch --help | grep -Fq '{marker}' &&"
     for guide in (SKILL, ROOT / "README.md", ROOT / "docs/AGENT-INTEGRATION.md", ROOT / "llms.txt"):
         lines = guide.read_text(encoding="utf-8").splitlines()
         runs = [i for i, line in enumerate(lines) if line.strip().startswith(marker)]
-        assert runs and all(i and lines[i - 1].strip() == guard for i in runs), guide
+        assert runs, guide
+        for i in runs:
+            expected = guard
+            if "--batch" in lines[i]:
+                expected = f"supersearch --help | grep -Fq '{batch_marker}' &&"
+            assert i and lines[i - 1].strip() == expected, guide
     version = _pyproject("version")
     fallback = f"uvx --offline --from hermes-supersearch=={version} supersearch receipt-coverage"
     assert fallback in SKILL.read_text(encoding="utf-8")

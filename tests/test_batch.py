@@ -225,3 +225,65 @@ def test_query_thread_delayed_past_deadline_remains_not_started(monkeypatch):
     receipt = batch_search(["q"], sources=["ddg"], deadline_seconds=0.05)
     assert receipt["queries"][0]["status"] == "not_started"
     assert receipt["status"] == "unavailable"
+
+
+def test_batch_coverage_offline_projection(monkeypatch, tmp_path, capsys):
+    from io import StringIO
+
+    from supersearch.receipt_coverage import main, project_coverage
+
+    def search_source(query, *, source_statuses, **kwargs):
+        source_statuses.append(
+            {"name": "ddg", "status": "completed", "result_count": 1, "diagnostics": ["private"]}
+        )
+        return [SearchResult("private", "https://example.test/private", "private", sources=["ddg"])]
+
+    monkeypatch.setattr("supersearch.product.search_all", search_source)
+    receipt = batch_search(["private one", "private two"], sources=["ddg"])
+    expected = {
+        "schema_version": "supersearch.batch-coverage.v1",
+        "status": "ok",
+        "result_count": 1,
+        "queries": [
+            {"id": row["id"], "status": "ok", "coverage": project_coverage(row["receipt"])}
+            for row in receipt["queries"]
+        ],
+    }
+    path = tmp_path / "batch.json"
+    path.write_text(json.dumps(receipt), encoding="utf-8")
+    assert main(["--batch", str(path)]) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out) == expected
+    assert "private" not in output.out and not output.err
+    assert main([str(path)]) == 2
+    assert not capsys.readouterr().out
+
+    for index, state in enumerate(("not_started", "timed_out", "failed"), 3):
+        receipt["queries"].append(
+            {"id": index, "query": state, "status": state, "receipt": None}
+        )
+        expected["queries"].append({"id": index, "status": state, "coverage": None})
+    expected["status"] = receipt["status"] = "partial"
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(receipt)))
+    assert main(["--batch", "-"]) == 0
+    assert json.loads(capsys.readouterr().out) == expected
+
+    first = receipt["queries"][0]
+    for target, key, value in [
+        (receipt, "status", "ok"),
+        (receipt, "result_count", True),
+        (receipt["results"][0], "url", "private"),
+        (first, "id", True),
+        (first, "status", "failed"),
+        (first, "query", "private two"),
+        (first["receipt"], "query", "private mismatched"),
+        (first["receipt"]["sources"][0], "name", "private"),
+        (receipt["queries"][-1], "status", "private"),
+    ]:
+        old = target[key]
+        target[key] = value
+        monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(receipt)))
+        assert main(["--batch", "-"]) == 2
+        output = capsys.readouterr()
+        assert not output.out and "private" not in output.err
+        target[key] = old
