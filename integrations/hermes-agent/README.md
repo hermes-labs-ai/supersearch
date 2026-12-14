@@ -5,13 +5,22 @@ and see which sources returned evidence. A batch keeps each query and its
 source statuses in one JSON receipt. It suits research tasks that need to
 surface provider failures or gaps before citing results.
 
-After installing the plugin, open a new Hermes Agent session and run
-`/supersearch-public` with a public question. The skill requires `uvx` and a
-terminal that supports `env -u`, such as macOS or Linux. For a terminal
-smoke test, run:
+Enable the plugin and open a new Hermes Agent CLI session. Try a public
+question. Use the full command to select this plugin even when a local
+skill has the same name.
+
+```text
+/supersearch-public:supersearch-public When did Python remove distutils? Report which sources answered.
+```
+
+Check the source statuses before following a lead. A failed request leaves a
+gap even if another source returned results.
+
+The plugin requires `uvx` and a terminal that supports `env -u`, such as
+macOS or Linux. To test the search directly in your shell, run:
 
 ```sh
-env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.0 supersearch batch \
+env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.2 supersearch batch \
   'Python removed distutils' 'PEP 632 distutils deprecation' \
   --sources ddg,hn,arxiv --max-per-source 3 --deadline 12
 ```

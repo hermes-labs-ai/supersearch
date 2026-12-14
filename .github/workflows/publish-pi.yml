@@ -13,7 +13,7 @@ permissions: {}
 jobs:
   verify:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -28,7 +28,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.12'
+          python-version: '3.12.13'
       - name: Verify requested release
         env:
           VERSION: ${{ inputs.version }}
@@ -74,7 +74,7 @@ jobs:
     needs: verify
     environment: npm
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       id-token: write
     steps:
@@ -90,4 +90,4 @@ jobs:
           DIGEST: ${{ needs.verify.outputs.digest }}
         run: |
           echo "$DIGEST  pi.tgz" | sha256sum -c
-          npm publish ./pi.tgz --ignore-scripts --access public --registry=https://registry.npmjs.org
+          npm publish ./pi.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org

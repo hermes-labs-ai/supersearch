@@ -1,9 +1,13 @@
 """Tests for the JSON file cache."""
 
 import json
+import os
+import stat
 import threading
 import time
 from pathlib import Path
+
+import pytest
 
 from supersearch import cache
 
@@ -24,6 +28,21 @@ def test_environment_can_isolate_default_cache(tmp_path, monkeypatch):
     assert cache.put("ddg", "isolated", {"ok": True})
     assert cache.get("ddg", "isolated") == {"ok": True}
     assert list(isolated.glob("*.json"))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX file permissions")
+def test_new_cache_is_private_even_with_default_umask(tmp_path):
+    directory = tmp_path / "new-cache"
+    original_umask = os.umask(0o022)
+    try:
+        assert cache.put("ddg", "public result", {"ok": True}, cache_dir=str(directory))
+    finally:
+        os.umask(original_umask)
+
+    entry, = directory.glob("*.json")
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert stat.S_IMODE(entry.stat().st_mode) == 0o600
+    assert cache.get("ddg", "public result", cache_dir=str(directory)) == {"ok": True}
 
 
 def test_empty_environment_override_falls_back(monkeypatch):

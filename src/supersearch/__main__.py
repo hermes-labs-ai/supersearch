@@ -75,7 +75,7 @@ def main():
             " [--source=<name>] [--summarize] [--local] [--no-cache]"
             " [--expand] [--cache-clear] [--self-improve]"
             "\n       supersearch research '<topic>' [--depth=N] [--max-pages=N] [--out=<dir>] [--no-gates]"
-            "\n       supersearch receipt-coverage <receipt.json|->"
+            "\n       supersearch receipt-coverage [--batch] <receipt.json|->"
             "\n       supersearch --version"
         )
         sys.exit(0 if len(sys.argv) >= 2 else 1)

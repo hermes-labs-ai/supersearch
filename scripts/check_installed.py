@@ -165,7 +165,7 @@ def check_receipt(receipt, scenario, validator):
         assert receipt["results"] == []
 
 
-def verify(wheel: Path, sdist: Path):
+def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
     from jsonschema import Draft202012Validator, FormatChecker
     from referencing import Registry, Resource
 
@@ -200,6 +200,15 @@ def verify(wheel: Path, sdist: Path):
             console = str(binaries / "supersearch")
             run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
                  str(artifact), "jsonschema>=4.23"], working, env)
+            installed_distributions = json.loads(run(
+                [python, "-I", "-m", "pip", "list", "--disable-pip-version-check", "--format=json"],
+                working, env,
+            ).stdout)
+            version = next(item["version"] for item in installed_distributions
+                           if item["name"] == "hermes-supersearch")
+            assert expected_version is None or version == expected_version, "release version mismatch"
+            version_command = [python, "-I", "-m", "supersearch", "--version"]
+            assert run(version_command, working, env).stdout.strip() == version, "module version mismatch"
             command = [python, "-I", "-B", str(root / "probe.py"), "--probe",
                        str(root / "schema.json")]
             observed = json.loads(run(command, working, env).stdout)
@@ -224,7 +233,7 @@ def verify(wheel: Path, sdist: Path):
             # Execute the OS console script directly with network-free args;
             # this version smoke does not run inside the socket audit guard.
             if os.name != "nt":
-                assert run([console, "--version"], working, env).stdout.strip()
+                assert run([console, "--version"], working, env).stdout.strip() == version, "console version mismatch"
             receipt = json.loads(json.dumps(observed["receipts"]["partial"]))
             for source, name in zip(receipt["sources"], ("hn", "github"), strict=True):
                 source["name"] = name
@@ -266,6 +275,7 @@ def verify(wheel: Path, sdist: Path):
             run(command, working, env)
             report["artifacts"].append({"name": artifact.name,
                 "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(), **observed,
+                "version": version, "installed_distributions": installed_distributions,
                 "controls": ["wrong partial status rejected", "missing installed module rejected",
                              "restored package passes"],
                 "assertions": ["isolated site-packages import", "public Python exports",
@@ -273,7 +283,7 @@ def verify(wheel: Path, sdist: Path):
                                "console/module CLI JSON and exits 0/3", "stderr isolation",
                                "sdist explicit resources", "Python/search network guard",
                                "installed receipt coverage and multi-query receipts",
-                               "direct console version smoke (unguarded)"]})
+                               "module and console versions match installed metadata"]})
     return report
 
 
@@ -283,6 +293,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", nargs="*", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--expected-version")
     parser.add_argument("--probe", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--launcher", help=argparse.SUPPRESS)
     parser.add_argument("--scenario", default="partial", help=argparse.SUPPRESS)
@@ -294,7 +305,7 @@ def main():
     sdists = [path.resolve() for path in args.artifacts if path.name.endswith(".tar.gz")]
     if len(wheels) != 1 or len(sdists) != 1 or len(args.artifacts) != 2:
         parser.error("provide exactly one wheel and one .tar.gz sdist")
-    result = verify(wheels[0], sdists[0])
+    result = verify(wheels[0], sdists[0], args.expected_version)
     payload = json.dumps(result, indent=2) + "\n"
     if args.report:
         args.report.write_text(payload)

@@ -10,16 +10,17 @@ Please include, where possible:
 
 - a description of the issue and its impact,
 - the version or commit affected, and
-- steps or a minimal proof of concept to reproduce it.
+- a description of the conditions needed to observe it, with secrets and private data removed.
 
-We aim to acknowledge reports within a few business days and will keep you
-informed as we investigate and address the issue.
+Check the [latest PyPI release](https://pypi.org/project/hermes-supersearch/)
+or the current plugin revision when reporting an issue. Reports about older
+versions are also welcome. Responses are best effort.
 
 ## Scope notes
 
-SuperSearch runs locally and its default source set requires no paid API key.
-Optional sources can read user-supplied credentials such as `GITHUB_TOKEN`.
-It issues outbound HTTP requests to public search endpoints and can fetch result
-pages; treat queries, responses, snippets, URLs, and fetched content according
-to the trust boundary in `docs/PRIVACY-COST.md`. Never include a credential in a
-query, receipt, issue, or vulnerability report.
+SuperSearch runs locally and sends queries to the selected providers, including
+when no paid API key is required. Optional sources can read user-supplied
+credentials such as `GITHUB_TOKEN`. Results, snippets, URLs, and fetched pages
+are untrusted input. See the [privacy and network model](docs/PRIVACY-COST.md)
+for page fetching, optional model endpoints, and local storage. Keep credentials
+out of queries, receipts, issues, and vulnerability reports.

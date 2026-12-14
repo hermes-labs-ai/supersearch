@@ -10,23 +10,12 @@ import sys
 import time
 
 
-def get_token():
-    """Get GitHub token from gh CLI for 5,000 req/hr (vs 60 unauthenticated)."""
-    try:
-        result = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=5)
-        return result.stdout.strip() if result.returncode == 0 else None
-    except Exception:
-        return None
-
-
-def api_get(path, token=None):
-    """GitHub API GET request."""
+def api_get(path):
+    """Request public GitHub data without a CLI login or default curl config."""
     headers = ["-H", "Accept: application/vnd.github+json"]
-    if token:
-        headers += ["-H", f"Authorization: Bearer {token}"]
     try:
         result = subprocess.run(
-            ["curl", "-s"] + headers + [f"https://api.github.com{path}"],
+            ["curl", "-q", "-s"] + headers + [f"https://api.github.com{path}"],
             capture_output=True, text=True, timeout=15,
         )
         data = json.loads(result.stdout) if result.stdout else None
@@ -45,7 +34,6 @@ def get_user_comments(username, max_comments=50):
 
     Returns comments sorted by most recent, with repo context.
     """
-    token = get_token()
     output = {
         "username": username,
         "comments": [],
@@ -57,11 +45,11 @@ def get_user_comments(username, max_comments=50):
     # Search for issues/PRs where this user commented
     # GitHub search API: comments by user
     search_url = f"/search/issues?q=commenter:{username}+type:issue&sort=updated&per_page=20"
-    issues = api_get(search_url, token)
+    issues = api_get(search_url)
 
     if not issues or isinstance(issues, dict) and "items" not in issues:
         if isinstance(issues, dict) and issues.get("error") == "rate_limited":
-            output["error"] = "GitHub API rate limited. Use gh auth login for 5000 req/hr."
+            output["error"] = "GitHub API rate limited. Try again later."
         return output
 
     time.sleep(1)  # Rate limit respect
@@ -78,7 +66,7 @@ def get_user_comments(username, max_comments=50):
 
         # Get comments on this issue
         time.sleep(0.5)
-        comments = api_get(f"/repos/{repo_full}/issues/{issue_num}/comments?per_page=30", token)
+        comments = api_get(f"/repos/{repo_full}/issues/{issue_num}/comments?per_page=30")
         if not comments or not isinstance(comments, list):
             continue
 

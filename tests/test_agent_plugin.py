@@ -55,6 +55,17 @@ def test_skill_frontmatter_name_matches_directory():
     assert re.search(r"^description: .+", frontmatter, flags=re.MULTILINE)
 
 
+def test_nous_guides_use_the_qualified_plugin_command():
+    # The CLI can expand a prefix, but an exact local skill takes precedence.
+    plugin = json.loads((NOUS_PACKAGE / "plugin.json").read_text(encoding="utf-8"))
+    skill = NOUS_SKILL.parent.name
+    command = f"/{plugin['name']}:{skill}"
+    for guide in (ROOT / "README.md", NOUS_PACKAGE / "README.md"):
+        text = guide.read_text(encoding="utf-8")
+        examples = re.findall(rf"^ *(/{re.escape(skill)}\S*) .+", text, re.MULTILINE)
+        assert examples == [command], guide
+
+
 def test_agent_plugins_manifest_shape():
     manifest = _load("plugin.json")
     assert manifest["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -138,3 +149,55 @@ def test_pi_package_archive_contains_only_the_skill_and_notices(tmp_path):
     assert {entry["path"] for entry in archive["files"]} == {
         "LICENSE", "README.md", "package.json", "skills/supersearch/SKILL.md",
     }
+
+
+def test_saved_receipt_examples_guard_against_legacy_search(monkeypatch, capsys):
+    # An older CLI may dispatch an unknown subcommand as a public search.
+    from supersearch import __main__ as cli
+
+    monkeypatch.setattr(cli.sys, "argv", ["supersearch", "--help"])
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+    marker = "supersearch receipt-coverage "
+    assert exit_info.value.code == 0
+    batch_marker = marker + "[--batch]"
+    assert batch_marker in capsys.readouterr().out
+
+    guard = f"supersearch --help | grep -Fq '{marker}' &&"
+    for guide in (SKILL, ROOT / "README.md", ROOT / "docs/AGENT-INTEGRATION.md", ROOT / "llms.txt"):
+        lines = guide.read_text(encoding="utf-8").splitlines()
+        runs = [i for i, line in enumerate(lines) if line.strip().startswith(marker)]
+        assert runs, guide
+        for i in runs:
+            expected = guard
+            if "--batch" in lines[i]:
+                expected = f"supersearch --help | grep -Fq '{batch_marker}' &&"
+            assert i and lines[i - 1].strip() == expected, guide
+    version = _pyproject("version")
+    fallback = f"uvx --offline --from hermes-supersearch=={version} supersearch receipt-coverage"
+    assert fallback in SKILL.read_text(encoding="utf-8")
+
+
+def test_install_examples_stop_before_using_an_incompatible_cli():
+    import html
+
+    guard = "supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&"
+    notes = (ROOT / "docs/DISTRIBUTION.md").read_text(encoding="utf-8")
+    assert (
+        "python -m pip install --upgrade 'hermes-supersearch==0.12.0' &&\n"
+        f"  {guard}\n"
+        "  supersearch receipt-coverage receipt.json"
+    ) in notes
+
+    # The demo ships on Pages, outside the Python source distribution.
+    demo = ROOT / "public-demo/index.html"
+    if demo.is_file():
+        page = html.unescape(demo.read_text(encoding="utf-8"))
+        version = _pyproject("version")
+        assert (
+            f"python -m pip install hermes-supersearch=={version} &&\n"
+            f"  {guard}\n"
+            "  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/"
+            "v0.13.0/product_evaluation/results/live-final/Q2.serial.json "
+            "| supersearch receipt-coverage -"
+        ) in page

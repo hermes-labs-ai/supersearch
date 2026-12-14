@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from .batch import MAX_QUERIES
 from .product import SCHEMA_VERSION, _receipt_status, available_sources
 
 COVERAGE_SCHEMA_VERSION = "supersearch.coverage.v1"
@@ -58,11 +59,69 @@ def project_coverage(receipt: Any) -> dict[str, Any]:
     }
 
 
+def _urls(receipt: dict[str, Any]) -> set[str]:
+    results = receipt.get("results")
+    count = receipt.get("result_count")
+    if not isinstance(results, list) or not _valid_count(count) or len(results) != count:
+        raise ValueError("Invalid result count")
+    urls = set()
+    for result in results:
+        url = result.get("url") if isinstance(result, dict) else None
+        if not isinstance(url, str) or not url or url in urls:
+            raise ValueError("Invalid or duplicate result URL")
+        urls.add(url)
+    return urls
+
+
+def project_batch_coverage(batch: Any) -> dict[str, Any]:
+    """Summarize every angle in order, including ones that never ran."""
+    if not isinstance(batch, dict) or batch.get("schema_version") != "supersearch.batch.v1":
+        raise ValueError("Expected a SuperSearch batch v1 receipt")
+    rows = batch.get("queries")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_QUERIES:
+        raise ValueError("Invalid batch size")
+
+    queries = []
+    urls: set[str] = set()
+    seen: set[str] = set()
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or type(row.get("id")) is not int or row["id"] != index:
+            raise ValueError("Invalid query ID")
+        query = row.get("query")
+        if not isinstance(query, str) or not query.strip() or query.strip() in seen:
+            raise ValueError("Invalid batch query")
+        seen.add(query.strip())
+        status = row.get("status")
+        if status in ("failed", "timed_out", "not_started"):
+            if "receipt" not in row or row["receipt"] is not None:
+                raise ValueError("Unexpected query receipt")
+            coverage = None
+        else:
+            receipt = row.get("receipt")
+            coverage = project_coverage(receipt)
+            if coverage["status"] != status or receipt.get("query") != query:
+                raise ValueError("Inconsistent query receipt")
+            urls.update(_urls(receipt))
+        queries.append({"id": index, "status": status, "coverage": coverage})
+
+    problem = any(row["status"] not in ("ok", "no_results") for row in queries)
+    status = _receipt_status(len(urls), problem)
+    if batch.get("status") != status or _urls(batch) != urls:
+        raise ValueError("Inconsistent batch results")
+    return {
+        "schema_version": "supersearch.batch-coverage.v1",
+        "status": status,
+        "result_count": len(urls),
+        "queries": queries,
+    }
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="supersearch receipt-coverage",
         description="Read a saved search receipt offline and print source coverage as JSON.",
     )
+    parser.add_argument("--batch", action="store_true", help="Read a saved batch v1 receipt")
     parser.add_argument("receipt", help="Path to a JSON receipt, or - for standard input")
     args = parser.parse_args(argv)
     try:
@@ -71,7 +130,7 @@ def main(argv: list[str]) -> int:
         else:
             with Path(args.receipt).open(encoding="utf-8") as stream:
                 receipt = json.load(stream)
-        coverage = project_coverage(receipt)
+        coverage = project_batch_coverage(receipt) if args.batch else project_coverage(receipt)
     except (OSError, ValueError, RecursionError):
         print("Unable to project coverage from the supplied search receipt.", file=sys.stderr)
         return 2

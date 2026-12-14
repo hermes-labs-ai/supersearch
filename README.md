@@ -25,12 +25,19 @@ You can share your edited queries or pin results and [export a reading list
 for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
 Check each source before citing it.
 
-Install with Python 3.10 or newer:
+| Task | Start here |
+| --- | --- |
+| Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
+| Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
+| Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
+| Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
+
+Install with Python 3.10 or newer and network access for live queries:
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install hermes-supersearch
+python -m pip install hermes-supersearch==0.13.2
 supersearch --version
 ```
 
@@ -41,6 +48,161 @@ are both `supersearch`.
 To try the receipt tools without contacting search providers,
 [inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
 
+## Five-minute quickstart
+
+List the registered surfaces:
+
+```bash
+supersearch search --list-sources
+```
+
+Choose a source mix and total deadline:
+
+```bash
+supersearch search \
+  "SQLite vector search extension sqlite-vec USearch" \
+  --sources ddg,hn,github,arxiv \
+  --max-per-source 3 \
+  --deadline 12 \
+  --pretty > receipt.json
+```
+
+The command saves a receipt even when retrieval is unavailable (exit `3`);
+invalid requests exit `2`. Inspect the saved receipt and source states before
+assuming an empty result means no matches. Full exit semantics are in the
+[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
+
+### Inspect a search receipt
+
+Use your saved `receipt.json` directly. To try the recorded example instead, run the download in a fresh directory to avoid overwriting your live receipt. It uses the same
+SQLite query. Downloading it requires access to GitHub. The inspection commands
+run locally.
+
+```bash
+curl --fail --location --output receipt.json \
+  https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
+```
+
+SuperSearch 0.11.1 treats `receipt-coverage` as a live search query.
+Use 0.12.0 or later for offline inspection. Choose a new output path.
+The shell can overwrite an existing `coverage.json` even if the receipt
+is invalid. Run both lines together in a POSIX shell:
+
+```bash
+supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json > coverage.json
+```
+
+If the installed CLI lacks the command, the check exits nonzero and leaves
+the output file untouched. When online, follow the pinned installation
+steps above in a fresh virtual environment. Read the summary only after
+a successful run.
+
+`coverage.json` records the overall status and deduplicated result count, plus
+each source's status and count before cross-source deduplication. It omits the
+query, results, diagnostics, and timestamps; it does not rerun the search.
+A completed source with zero matches is distinct from a failed source. Use
+`-` instead of a filename to read the receipt from stdin.
+
+For a saved batch, check that your build advertises the option before
+passing a file. This works offline and prints to the terminal.
+
+```bash
+supersearch --help | grep -Fq 'supersearch receipt-coverage [--batch]' &&
+  supersearch receipt-coverage --batch batch.json
+```
+
+In `supersearch.batch-coverage.v1`, match each query ID to its position in
+the original batch, starting at 1. Each angle that returned a receipt has
+a nested `coverage` summary, even if all its sources failed. A failed worker,
+a timeout or an angle that never started has `null` coverage and its own
+status. The overall count includes a URL only once across all angles.
+Invalid input exits with code 2 and prints no summary.
+
+The recorded receipt was captured with SuperSearch 0.11.0. It has status
+`partial` and nine results. DDG, Hacker News, and GitHub completed with three
+results each. arXiv failed. The original receipt's `results[].sources` shows
+which providers returned each URL.
+
+Inspect availability and a few results from the original receipt:
+
+```bash
+python - <<'PY'
+import json
+
+receipt = json.load(open("receipt.json"))
+print(receipt["status"])
+for source in receipt["sources"]:
+    print(source["name"], source["status"], source["result_count"])
+for result in receipt["results"][:3]:
+    print(result["sources"], result["title"], result["url"])
+PY
+```
+
+The [five-minute showcase](product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
+same path and calls out what every field does and does not mean.
+The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
+how a failed provider and a completed provider with zero results appear in the
+same receipt, with commands to rerun the fixed comparison.
+
+## The recurring job
+
+Use SuperSearch when an agent or engineer needs to scout several kinds of
+public evidence under a bounded latency budget:
+
+- find migration guidance across web docs, GitHub, and practitioner discussion;
+- map an unfamiliar open-source landscape without searching each surface by hand;
+- collect standards, implementations, and community context before analysis;
+- feed source URLs and snippets into an agent through a framework-neutral JSON
+  or Python contract.
+
+If one web index is sufficient, call that index directly. If you need a hosted
+answer engine, managed crawling, an SLA, or a comprehensive research report,
+use a service built for that job. SuperSearch is the local fan-out layer between
+those two cases.
+
+### Choose a Claude Code plugin
+
+Both plugins register `/supersearch:supersearch`. In Claude Code 2.1.346,
+enabling both showed a single command. Run `claude plugin list` and keep
+only the plugin for your task enabled.
+
+**Search public sources.** Install `supersearch@supersearch` from the
+[host table](#install-the-agent-skill). The selected providers receive your
+query. You need the SuperSearch CLI or `uvx`.
+
+**Review a saved search.** [SuperSearch Coverage Review](https://hermes-labs.ai/supersearch#claude-coverage)
+works from a pasted summary and runs no searches. Install it from the
+Anthropic plugin directory:
+
+```bash
+claude plugin install supersearch-coverage-review@anthropic-plugin-directory
+```
+
+In a fresh session, use `/supersearch:supersearch`. Paste only the
+[coverage.json](#inspect-a-search-receipt) summary and the source names you
+expected. Keep the full receipt local. For the recorded example, ask “Which
+of ddg, hn, github and arxiv failed?” Expect arXiv to be marked failed,
+with three results each from the other sources.
+
+**Already installed both at user scope?** To switch from live search to
+coverage review, run:
+
+```bash
+claude plugin disable supersearch@supersearch
+claude plugin enable supersearch-coverage-review@anthropic-plugin-directory
+```
+
+To switch back to live search:
+
+```bash
+claude plugin disable supersearch-coverage-review@anthropic-plugin-directory
+claude plugin enable supersearch@supersearch
+```
+
+After either switch, confirm the enabled ID with `claude plugin list` and
+start a fresh session.
+
 ### Install the agent skill
 
 The repository root is a portable [Agent Plugin](https://agent-plugins.org/) with
@@ -48,11 +210,16 @@ a `plugin.json` manifest and the single skill
 [`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Skill installers
 can use that skill directly.
 
+**Opening a saved receipt?** Update the skill and CLI together. The 0.13.2
+skill checks for offline support before running `receipt-coverage`. If you
+have an older copy, use the [manual check](#inspect-a-search-receipt)
+before asking an agent to inspect a saved file.
+
 | Host | Install | Read back |
 | --- | --- | --- |
-| Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
+| [Claude Code for live search](#choose-a-claude-code-plugin) | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
-| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.0' --target codex` | `apm deps list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.2' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
@@ -65,14 +232,14 @@ can use that skill directly.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.13.0` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.13.2` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
 Pi installs the skill from [npm](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 To pin the Git release instead, run
-`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.0`.
+`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.2`.
 Both routes require a separate CLI. Put `supersearch` on Pi’s `PATH`
-with `python -m pip install 'hermes-supersearch==0.13.0'`, or provide `uvx` so
+with `python -m pip install 'hermes-supersearch==0.13.2'`, or provide `uvx` so
 the skill can run the pinned CLI on demand. Start Pi and run
 `/skill:supersearch` with a public query. The selected search services receive
 the query.
@@ -82,23 +249,35 @@ In Pi 1.8.0, a `supersearch` skill that another installer copied into
 the package. Remove that copy, or keep it at the same release, so Pi runs the pin
 you expect.
 
-The APM command installs the tagged skill into the current project for Codex.
-`apm deps list` shows the skill in the project dependencies.
+The APM command installs the tagged skill into `.agents/skills/` for Codex.
+To share the same revision, commit `apm.yml` and `apm.lock.yaml`. In a fresh
+checkout, run `apm install --frozen --target codex` and check `apm deps list`.
+Install the CLI separately.
 
 GitHub Copilot CLI uses the same repository marketplace as Claude Code. The
 marketplace command is the supported route as Copilot phases out direct plugin
 installs. Look for the enabled `supersearch` skill after installation.
 
-In Nous Hermes Agent 1.0.2, review the marketplace listing's disclosures and
-enable the plugin when prompted. Start a new CLI session and run
-`/supersearch-public:supersearch-public` with a public question. The plugin
-uses `uvx` to run SuperSearch 0.13.0 and sends query text to public search
-providers. Keep private data out of the query.
+**Nous Hermes Agent** · Choose one route for your task. Review the install
+prompt, then open a new CLI session. Both routes send queries to public
+providers. Keep private details out of the question.
 
-For the [portable skill](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills),
-inspect the skill and the scan result before confirming installation. Start
-a new session and use `/supersearch` with a public query. The selected search
-services receive the query.
+- **Marketplace plugin** · For web, Hacker News and arXiv, enable the plugin
+  and try this public question.
+
+  ```text
+  /supersearch-public:supersearch-public When did Python remove distutils? Report which sources answered.
+  ```
+
+  The plugin runs a pinned version of SuperSearch through `uvx`.
+
+- **[Portable skill](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills)** ·
+  For a custom source mix or a saved receipt, confirm the skill appears in
+  `hermes skills list` and use `/supersearch`.
+
+Use the full plugin command even if a shorter one works. In Hermes Agent
+1.0.3, the CLI expanded `/supersearch` to the plugin when it was the only
+match. After we added the portable skill, the same command loaded that skill.
 
 On the nanobot gateway host, the Marketplace needs Node.js and `npx` to install
 the skill instructions. Install the CLI separately and make `supersearch`
@@ -107,28 +286,28 @@ these commands in the corresponding Python environment. Keep the workspace
 restricted and use your existing command allowlist.
 
 ```bash
-python -m pip install 'hermes-supersearch==0.13.0'
+python -m pip install 'hermes-supersearch==0.13.2'
 supersearch search --version
 ```
 
 The skill uses the installed `supersearch` command. Its fallback is
-`uvx --from hermes-supersearch==0.13.0 supersearch search 'query'`.
+`uvx --from hermes-supersearch==0.13.2 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
 
 #### Oh My Pi
 
 In your project, add the pinned Hermes Labs catalog and install its SuperSearch
-0.13.0 plugin.
+0.13.1 plugin.
 
 ```bash
 omp plugin marketplace add \
-  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/d57368ff2d8f43097d181ddcfdd9785c3a5a43b6/.claude-plugin/marketplace.json'
+  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/5fea89d14c33b3dd865fb03e0cc4306e893bd37f/.claude-plugin/marketplace.json'
 omp plugin install --scope project supersearch@hermes-labs
 omp skill list --json
 ```
 
-Make the SuperSearch 0.13.0 CLI available on `PATH`. Start Oh My Pi in the same
+Make the SuperSearch 0.13.1 CLI available on `PATH`. Start Oh My Pi in the same
 project and use `/skill:supersearch` with a public query. The selected search
 services receive the query. This route was tested with Oh My Pi 19.4.11.
 
@@ -144,9 +323,9 @@ retain passage-level provenance, expose coverage gaps, and optionally produce a
 cited synthesis. That compiler, its evaluation corpus, hosted operations, and
 enterprise controls are not part of this repository or the PyPI package.
 
-The [evidence-packet replay](https://hermes-labs-ai.github.io/supersearch/)
-shows a recorded example of the managed workflow and its coverage gaps.
-Research teams evaluating that workflow can contact
+The [recorded CLI search](https://hermes-labs-ai.github.io/supersearch/)
+shows how the open retrieval kernel reports a failed source alongside nine results.
+Research teams evaluating the managed workflow can contact
 [`info@hermes-labs.ai`](mailto:info@hermes-labs.ai).
 
 Confirm the installed version without starting a search:
@@ -158,7 +337,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.13.0
+0.13.2
 ```
 
 To search and receive structured results, run:
@@ -193,95 +372,6 @@ The search command writes exactly one versioned JSON document to stdout:
 `partial` is a usable result with at least one degraded, failed, or timed-out
 source. `unavailable` means source failures prevented any result. A completed
 source with zero matches is reported separately from a failed source.
-
-## The recurring job
-
-Use SuperSearch when an agent or engineer needs to scout several kinds of
-public evidence under a bounded latency budget:
-
-- find migration guidance across web docs, GitHub, and practitioner discussion;
-- map an unfamiliar open-source landscape without searching each surface by hand;
-- collect standards, implementations, and community context before analysis;
-- feed source URLs and snippets into an agent through a framework-neutral JSON
-  or Python contract.
-
-If one web index is sufficient, call that index directly. If you need a hosted
-answer engine, managed crawling, an SLA, or a comprehensive research report,
-use a service built for that job. SuperSearch is the local fan-out layer between
-those two cases.
-
-## Five-minute quickstart
-
-List the registered surfaces:
-
-```bash
-supersearch search --list-sources
-```
-
-Choose a source mix and total deadline:
-
-```bash
-supersearch search \
-  "SQLite vector search extension sqlite-vec USearch" \
-  --sources ddg,hn,github,arxiv \
-  --max-per-source 3 \
-  --deadline 12 \
-  --pretty > receipt.json
-```
-
-The command saves a receipt even when retrieval is unavailable (exit `3`);
-invalid requests exit `2`. Inspect the saved receipt and source states before
-assuming an empty result means no matches. Full exit semantics are in the
-[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
-
-### Inspect a search receipt
-
-Use your saved `receipt.json` or download this recorded receipt for the same
-SQLite query. Downloading it requires access to GitHub. The inspection commands
-run locally.
-
-```bash
-curl --fail --location --output receipt.json \
-  https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
-```
-
-With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
-
-```bash
-supersearch receipt-coverage receipt.json > coverage.json
-```
-
-`coverage.json` records the overall status and deduplicated result count, plus
-each source's status and count before cross-source deduplication. It omits the
-query, results, diagnostics, and timestamps; it does not rerun the search.
-A completed source with zero matches is distinct from a failed source. Use
-`-` instead of a filename to read the receipt from stdin.
-
-The recorded receipt was captured with SuperSearch 0.11.0. It has status
-`partial` and nine results. DDG, Hacker News, and GitHub completed with three
-results each. arXiv failed. The original receipt's `results[].sources` shows
-which providers returned each URL.
-
-Inspect availability and a few results from the original receipt:
-
-```bash
-python - <<'PY'
-import json
-
-receipt = json.load(open("receipt.json"))
-print(receipt["status"])
-for source in receipt["sources"]:
-    print(source["name"], source["status"], source["result_count"])
-for result in receipt["results"][:3]:
-    print(result["sources"], result["title"], result["url"])
-PY
-```
-
-The [five-minute showcase](product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
-same path and calls out what every field does and does not mean.
-The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
-how a failed provider and a completed provider with zero results appear in the
-same receipt, with commands to rerun the fixed comparison.
 
 ## Search a question from several angles
 
@@ -410,10 +500,10 @@ Do not send secrets or private claims to public sources.
 The default path has no SuperSearch per-query fee and requires no paid API key,
 but it still uses your network and compute. Optional services, credentials, or
 local models have their own costs. DDGS-backed queries may be served from a
-local JSON cache for up to 24 hours; direct fan-out sources are not cached by
-the orchestrator. Details: [privacy and cost](docs/PRIVACY-COST.md).
-Set `SUPERSEARCH_CACHE_DIR` when a sandbox must keep cache writes in a specific
-root.
+local JSON cache for up to 24 hours. Direct fan-out sources bypass that cache.
+Set `SUPERSEARCH_CACHE_DIR` to an isolated directory for a sandbox. See the
+[privacy and network model](docs/PRIVACY-COST.md) for on-disk retention, page
+fetching, and optional model endpoints.
 
 ## Alternatives
 

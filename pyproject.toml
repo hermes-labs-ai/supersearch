@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=45", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-supersearch"
-version = "0.13.0"
+version = "0.13.2"
 description = "Deadline-bounded search fan-out with source-explicit receipts for agents and engineers."
 readme = "README.md"
 license = "Apache-2.0"
@@ -20,11 +20,17 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "ddgs>=4.0.0",
-    "requests>=2.31.0",
+    "ddgs>=9.0.0",
+    "requests>=2.33.0",
     "numpy>=1.24.0",
-    "lxml>=4.9.0",
-    "httpx>=0.24.0",
+    "lxml>=6.1.0",
+    "httpx>=0.27.0",
+    # Apply security floors even when these HTTP dependencies are already installed.
+    "httpcore>=1.0.9",  # Keeps HTTPX on h11>=0.16.0.
+    "anyio>=4.14.2",
+    "certifi>=2026.10.18",
+    "idna>=3.15",
+    "urllib3>=2.8.0",
 ]
 
 [project.optional-dependencies]
