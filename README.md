@@ -29,6 +29,7 @@ Check each source before citing it.
 | --- | --- |
 | Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
 | Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
+| Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
 
 Install with Python 3.10 or newer and network access for live queries:
@@ -136,6 +137,48 @@ answer engine, managed crawling, an SLA, or a comprehensive research report,
 use a service built for that job. SuperSearch is the local fan-out layer between
 those two cases.
 
+### Choose a Claude Code plugin
+
+Both plugins register `/supersearch:supersearch`. In Claude Code 2.1.346,
+enabling both showed a single command. Run `claude plugin list` and keep
+only the plugin for your task enabled.
+
+**Search public sources.** Install `supersearch@supersearch` from the
+[host table](#install-the-agent-skill). The selected providers receive your
+query. You need the SuperSearch CLI or `uvx`.
+
+**Review a saved search.** [SuperSearch Coverage Review](https://hermes-labs.ai/supersearch#claude-coverage)
+works from a pasted summary and runs no searches. Install it from the
+Anthropic plugin directory:
+
+```bash
+claude plugin install supersearch-coverage-review@anthropic-plugin-directory
+```
+
+In a fresh session, use `/supersearch:supersearch`. Paste only the
+[coverage.json](#inspect-a-search-receipt) summary and the source names you
+expected. Keep the full receipt local. For the recorded example, ask “Which
+of ddg, hn, github and arxiv failed?” Expect arXiv to be marked failed,
+with three results each from the other sources.
+
+**Already installed both at user scope?** To switch from live search to
+coverage review, run:
+
+```bash
+claude plugin disable supersearch@supersearch
+claude plugin enable supersearch-coverage-review@anthropic-plugin-directory
+```
+
+To switch back to live search:
+
+```bash
+claude plugin disable supersearch-coverage-review@anthropic-plugin-directory
+claude plugin enable supersearch@supersearch
+```
+
+After either switch, confirm the enabled ID with `claude plugin list` and
+start a fresh session.
+
 ### Install the agent skill
 
 The repository root is a portable [Agent Plugin](https://agent-plugins.org/) with
@@ -145,7 +188,7 @@ can use that skill directly.
 
 | Host | Install | Read back |
 | --- | --- | --- |
-| Claude Code | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
+| [Claude Code for live search](#choose-a-claude-code-plugin) | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
 | [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.1' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
