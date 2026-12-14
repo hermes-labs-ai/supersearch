@@ -55,6 +55,17 @@ def test_skill_frontmatter_name_matches_directory():
     assert re.search(r"^description: .+", frontmatter, flags=re.MULTILINE)
 
 
+def test_nous_guides_use_the_qualified_plugin_command():
+    # The CLI can expand a prefix, but an exact local skill takes precedence.
+    plugin = json.loads((NOUS_PACKAGE / "plugin.json").read_text(encoding="utf-8"))
+    skill = NOUS_SKILL.parent.name
+    command = f"/{plugin['name']}:{skill}"
+    for guide in (ROOT / "README.md", NOUS_PACKAGE / "README.md"):
+        text = guide.read_text(encoding="utf-8")
+        examples = re.findall(rf"^ *(/{re.escape(skill)}\S*) .+", text, re.MULTILINE)
+        assert examples == [command], guide
+
+
 def test_agent_plugins_manifest_shape():
     manifest = _load("plugin.json")
     assert manifest["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
