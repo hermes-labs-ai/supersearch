@@ -203,3 +203,40 @@ def test_hf_license_falls_back_to_tags():
     with patch("supersearch.scrapers.huggingface_model.requests.get", side_effect=fake_get):
         out = huggingface_model.fetch("x/y")
     assert out["license"] == "mit"
+
+
+# --- GitHub credential boundary --------------------------------------------
+
+def test_experimental_github_requests_do_not_use_cli_login():
+    from supersearch.scrapers import github_comments, github_org
+
+    # Intercept every process, including any attempt to consult a local login.
+    with patch("subprocess.run") as run:
+        run.return_value.returncode = 0
+        run.return_value.stdout = '{"message":"API rate limit exceeded"}'
+        result = github_comments.get_user_comments("fixture")
+        github_org.scan_org("fixture")
+
+    assert len(run.call_args_list) == 3  # comments, organization, fallback
+    for call in run.call_args_list:
+        argv = call.args[0]
+        assert argv[:-1] == ["curl", "-q", "-s", "-H", "Accept: application/vnd.github+json"]
+        assert argv[-1].startswith("https://api.github.com/")
+    assert result["error"] == "GitHub API rate limited. Try again later."
+
+
+def test_github_download_also_skips_default_curl_configuration():
+    from supersearch.scrapers import github_org
+
+    # A child request must not re-enable default config or parse data as flags.
+    with (
+        patch.object(github_org, "api_get", side_effect=[
+            [{"name": "fixture"}], {"download_url": "--fixture"}, None, None, None,
+        ]),
+        patch("time.sleep"),
+        patch("subprocess.run") as run,
+    ):
+        run.return_value.stdout = ""
+        github_org.scan_org("fixture")
+    run.assert_called_once()
+    assert run.call_args.args[0] == ["curl", "-q", "-s", "--", "--fixture"]
