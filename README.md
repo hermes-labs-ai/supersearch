@@ -84,8 +84,9 @@ curl --fail --location --output receipt.json \
 ```
 
 SuperSearch 0.11.1 treats `receipt-coverage` as a live search query.
-Use 0.12.0 or later for offline inspection. In a POSIX shell, run both
-lines together in a directory where `coverage.json` is a new file:
+Use 0.12.0 or later for offline inspection. Choose a new output path.
+The shell can overwrite an existing `coverage.json` even if the receipt
+is invalid. Run both lines together in a POSIX shell:
 
 ```bash
 supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
@@ -93,9 +94,9 @@ supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
 ```
 
 If the installed CLI lacks the command, the check exits nonzero and leaves
-the output file untouched. Follow the installation steps at the
-top of this page before trying again. Read the output only
-after a successful run.
+the output file untouched. When online, follow the pinned installation
+steps above in a fresh virtual environment. Read the summary only after
+a successful run.
 
 `coverage.json` records the overall status and deduplicated result count, plus
 each source's status and count before cross-source deduplication. It omits the

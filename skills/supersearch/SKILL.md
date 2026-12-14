@@ -9,6 +9,9 @@ For an ordinary public lookup, call:
 supersearch search 'your query'
 ```
 
+To save a new public search for later, append `> receipt.json` to that
+command. Choose a new filename to avoid overwriting a previous run.
+
 For a saved receipt, skip the live search. Keep the original file local.
 SuperSearch 0.11.1 can treat `receipt-coverage` as a public query. Run both
 lines together in a POSIX shell so the installed CLI must advertise the
