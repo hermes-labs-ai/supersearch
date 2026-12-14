@@ -101,6 +101,20 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
+## 0.13.2
+
+- The portable skill checks whether the local CLI supports
+  `receipt-coverage` before inspecting a saved receipt. Its fallback uses
+  the cached 0.13.2 CLI offline. If neither route works, the skill reports
+  that coverage is unavailable.
+- The experimental `github_comments` and `github_org` commands no longer use
+  a local GitHub CLI login. Expect anonymous rate limits. The standard GitHub
+  search source still uses `GITHUB_TOKEN` when set.
+
+The receipt formats are unchanged. Update the skill as well as the CLI.
+An older copy of the skill can still ask an incompatible CLI to run a command
+it interprets as a public query.
+
 ## 0.13.1
 
 - Raise minimum supported versions for HTTP and HTML parsing dependencies
@@ -125,8 +139,9 @@ The `supersearch.search.v1` input contract and Python 3.10 minimum remain
 unchanged. To use the new command, install the release:
 
 ```sh
-python -m pip install --upgrade 'hermes-supersearch==0.12.0'
-supersearch receipt-coverage receipt.json
+python -m pip install --upgrade 'hermes-supersearch==0.12.0' &&
+  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
 ```
 
 ## 0.11.1 - 2026-10-20

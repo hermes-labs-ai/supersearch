@@ -27,7 +27,7 @@ cache. Keep `--offline`. If neither method works, report that coverage is
 unavailable. Never substitute a live search.
 
 ```sh
-uvx --offline --from hermes-supersearch==0.13.1 supersearch receipt-coverage receipt.json
+uvx --offline --from hermes-supersearch==0.13.2 supersearch receipt-coverage receipt.json
 ```
 
 Read only successful `supersearch.coverage.v1` output. Check each provider's
@@ -44,8 +44,8 @@ If the installed command is unavailable, choose the matching live command
 below. Both can download packages and send queries to public providers.
 
 ```sh
-uvx --from hermes-supersearch==0.13.1 supersearch search 'your query'
-uvx --from hermes-supersearch==0.13.1 supersearch batch 'first angle' 'second angle'
+uvx --from hermes-supersearch==0.13.2 supersearch search 'your query'
+uvx --from hermes-supersearch==0.13.2 supersearch batch 'first angle' 'second angle'
 ```
 
 Choose `--sources`, `--max-per-source`, or `--deadline` when the question calls
@@ -61,5 +61,5 @@ unsent query gives no coverage for that part of the search. An exit code of
 when the evidence is thin and the question warrants it.
 
 For code integrations, use the released
-[search schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.1/docs/search-receipt-v1.schema.json)
-and [batch schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.1/docs/batch-receipt-v1.schema.json).
+[search schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.2/docs/search-receipt-v1.schema.json)
+and [batch schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.2/docs/batch-receipt-v1.schema.json).
