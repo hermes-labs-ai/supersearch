@@ -10,10 +10,17 @@ It writes one `supersearch.search.v1` JSON document to stdout. Inspect the top
 level `status`, then every source status, before consuming `results`. Treat URLs
 and snippets as search evidence, not answers or certified facts.
 
-To check which providers failed or completed with zero results in a saved
-receipt, run `supersearch receipt-coverage receipt.json` with version 0.12.0 or
-later. This local command writes `supersearch.coverage.v1` JSON with each
-source's status and result count. It does not rerun the search.
+For a saved receipt, skip the search. Version 0.11.1 treats
+`receipt-coverage` as a live query. Use both lines together in a POSIX
+shell to check for the offline command introduced in 0.12.0:
+
+```sh
+supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
+```
+
+On success, compare source statuses in `supersearch.coverage.v1` before
+interpreting zero counts. On failure, stop. Do not retry as a live search.
 
 In Claude Code, enable only one plugin for `/supersearch:supersearch`.
 Use `supersearch@supersearch` for live public searches. For a saved run, use

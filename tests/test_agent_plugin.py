@@ -149,3 +149,24 @@ def test_pi_package_archive_contains_only_the_skill_and_notices(tmp_path):
     assert {entry["path"] for entry in archive["files"]} == {
         "LICENSE", "README.md", "package.json", "skills/supersearch/SKILL.md",
     }
+
+
+def test_saved_receipt_examples_guard_against_legacy_search(monkeypatch, capsys):
+    # An older CLI may dispatch an unknown subcommand as a public search.
+    from supersearch import __main__ as cli
+
+    monkeypatch.setattr(cli.sys, "argv", ["supersearch", "--help"])
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+    marker = "supersearch receipt-coverage "
+    assert exit_info.value.code == 0
+    assert marker in capsys.readouterr().out
+
+    guard = f"supersearch --help | grep -Fq '{marker}' &&"
+    for guide in (SKILL, ROOT / "README.md", ROOT / "docs/AGENT-INTEGRATION.md", ROOT / "llms.txt"):
+        lines = guide.read_text(encoding="utf-8").splitlines()
+        runs = [i for i, line in enumerate(lines) if line.strip().startswith(marker)]
+        assert runs and all(i and lines[i - 1].strip() == guard for i in runs), guide
+    version = _pyproject("version")
+    fallback = f"uvx --offline --from hermes-supersearch=={version} supersearch receipt-coverage"
+    assert fallback in SKILL.read_text(encoding="utf-8")

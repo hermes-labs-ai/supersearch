@@ -83,11 +83,20 @@ curl --fail --location --output receipt.json \
   https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json
 ```
 
-With SuperSearch 0.12.0 or later, summarize the saved receipt offline:
+SuperSearch 0.11.1 treats `receipt-coverage` as a live search query.
+Use 0.12.0 or later for offline inspection. Choose a new output path.
+The shell can overwrite an existing `coverage.json` even if the receipt
+is invalid. Run both lines together in a POSIX shell:
 
 ```bash
-supersearch receipt-coverage receipt.json > coverage.json
+supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json > coverage.json
 ```
+
+If the installed CLI lacks the command, the check exits nonzero and leaves
+the output file untouched. When online, follow the pinned installation
+steps above in a fresh virtual environment. Read the summary only after
+a successful run.
 
 `coverage.json` records the overall status and deduplicated result count, plus
 each source's status and count before cross-source deduplication. It omits the
