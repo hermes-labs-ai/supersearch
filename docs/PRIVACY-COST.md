@@ -47,13 +47,13 @@ unlimited anonymous automation.
 
 ### Experimental GitHub commands
 
-In this source revision, `github_comments` and `github_org` make public
+In SuperSearch 0.13.2, `github_comments` and `github_org` make public
 requests without consulting the GitHub CLI login. They skip the default curl
 configuration and add no authorization header. Expect anonymous rate limits.
 These commands still run local subprocesses that inherit your environment.
 Use an isolated environment without credentials for untrusted workflows.
 
-The published **0.13.1** package can use your GitHub CLI login for these two
+The **0.13.1** package can use your GitHub CLI login for these two
 experimental commands. Avoid them on that version if you want to keep that
 login separate. The standard `supersearch search` path does not invoke these
 commands. Its GitHub source still uses `GITHUB_TOKEN` when set.

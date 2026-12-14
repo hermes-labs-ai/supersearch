@@ -132,7 +132,7 @@
           <div class="label">Python 3.10+ · macOS or Linux</div>
           <h2>Check the saved search</h2>
           <p>In a fresh virtual environment, install the CLI and fetch the recorded JSON from GitHub. The coverage check runs locally without contacting search providers.</p>
-          <pre><code>python -m pip install hermes-supersearch==0.13.1
+          <pre><code>python -m pip install hermes-supersearch==0.13.2
 curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json | supersearch receipt-coverage -</code></pre>
           <p>Look for <code>"status": "partial"</code>, <code>"result_count": 9</code> and <code>"status": "failed"</code> under <code>arxiv</code>.</p>
           <p><a href="https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart">Run your own CLI search</a></p>
