@@ -16,23 +16,12 @@ AI_FRAMEWORKS = [
 ]
 
 
-def get_token():
-    """Get GitHub token from gh CLI."""
-    try:
-        result = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=5)
-        return result.stdout.strip() if result.returncode == 0 else None
-    except Exception:
-        return None
-
-
-def api_get(path, token=None):
-    """GitHub API GET request via curl."""
+def api_get(path):
+    """Request public GitHub data without a CLI login or default curl config."""
     headers = ["-H", "Accept: application/vnd.github+json"]
-    if token:
-        headers += ["-H", f"Authorization: Bearer {token}"]
     try:
         result = subprocess.run(
-            ["curl", "-s"] + headers + [f"https://api.github.com{path}"],
+            ["curl", "-q", "-s"] + headers + [f"https://api.github.com{path}"],
             capture_output=True, text=True, timeout=15,
         )
         return json.loads(result.stdout) if result.stdout else None
@@ -42,14 +31,13 @@ def api_get(path, token=None):
 
 def scan_org(org_name):
     """Scan a GitHub org for AI framework usage."""
-    token = get_token()
     output = {"org": org_name, "repos": [], "frameworks_detected": [], "languages": {}}
 
     # Get org repos (up to 100)
-    repos = api_get(f"/orgs/{org_name}/repos?per_page=100&sort=updated", token)
+    repos = api_get(f"/orgs/{org_name}/repos?per_page=100&sort=updated")
     if not repos or isinstance(repos, dict):
         # Try as user
-        repos = api_get(f"/users/{org_name}/repos?per_page=100&sort=updated", token)
+        repos = api_get(f"/users/{org_name}/repos?per_page=100&sort=updated")
     if not repos or isinstance(repos, dict):
         return output
 
@@ -66,11 +54,11 @@ def scan_org(org_name):
         # Check dependency files
         time.sleep(0.5)  # Rate limit respect
         for dep_file in ["requirements.txt", "pyproject.toml", "package.json", "Pipfile"]:
-            content = api_get(f"/repos/{org_name}/{name}/contents/{dep_file}", token)
+            content = api_get(f"/repos/{org_name}/{name}/contents/{dep_file}")
             if content and isinstance(content, dict) and "download_url" in content:
                 try:
                     dl = subprocess.run(
-                        ["curl", "-s", content["download_url"]],
+                        ["curl", "-q", "-s", "--", content["download_url"]],
                         capture_output=True, text=True, timeout=10,
                     )
                     text = dl.stdout.lower()
