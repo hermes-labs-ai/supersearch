@@ -113,8 +113,8 @@ supersearch --help | grep -Fq 'supersearch receipt-coverage [--batch]' &&
 ```
 
 In `supersearch.batch-coverage.v1`, match each query ID to its position in
-the original batch, starting at 1. Each completed search has a nested
-`coverage` summary in the same format as a single search. A failed worker,
+the original batch, starting at 1. Each angle that returned a receipt has
+a nested `coverage` summary, even if all its sources failed. A failed worker,
 a timeout or an angle that never started has `null` coverage and its own
 status. The overall count includes a URL only once across all angles.
 Invalid input exits with code 2 and prints no summary.

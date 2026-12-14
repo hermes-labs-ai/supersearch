@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 
 from supersearch import __main__ as root_cli, batch, batch_search
 from supersearch.search import SearchResult
+from supersearch.receipt_coverage import project_batch_coverage
 
 
 def test_batch_preserves_each_receipt_and_fuses_by_exact_url(monkeypatch):
@@ -38,6 +39,7 @@ def test_batch_preserves_each_receipt_and_fuses_by_exact_url(monkeypatch):
         {"query_id": 1, "rank": 2, "sources": ["ddg"]},
         {"query_id": 2, "rank": 2, "sources": ["ddg"]},
     ]
+    assert project_batch_coverage(receipt)["result_count"] == 3
     docs = Path(__file__).resolve().parents[1] / "docs"
     source_schema = json.loads((docs / "search-receipt-v1.schema.json").read_text())
     batch_schema = json.loads((docs / "batch-receipt-v1.schema.json").read_text())
@@ -56,7 +58,11 @@ def test_shared_deadline_retains_completed_work_and_marks_unsent_queries(monkeyp
         if query == "slow":
             unblock.wait(3)
         return {
+            "schema_version": "supersearch.search.v1",
+            "query": query,
             "status": "ok",
+            "result_count": 1,
+            "sources": [{"name": "ddg", "status": "completed", "result_count": 1}],
             "results": [{
                 "url": f"https://example.test/{query}", "title": "title", "snippet": "",
                 "rank": 1, "sources": ["ddg"],
@@ -75,6 +81,8 @@ def test_shared_deadline_retains_completed_work_and_marks_unsent_queries(monkeyp
         assert [query for query, _ in calls] == ["fast", "slow"]
         assert 0 < calls[1][1] < calls[0][1] < 0.5
         assert receipt["result_count"] == 1
+        summary = project_batch_coverage(receipt)
+        assert [q["coverage"] is None for q in summary["queries"]] == [False, True, True]
     finally:
         unblock.set()
 
@@ -249,6 +257,10 @@ def test_batch_coverage_offline_projection(monkeypatch, tmp_path, capsys):
             for row in receipt["queries"]
         ],
     }
+    def unexpected_search(*args, **kwargs):
+        pytest.fail("offline projection called a search provider")
+
+    monkeypatch.setattr("supersearch.product.search_all", unexpected_search)
     path = tmp_path / "batch.json"
     path.write_text(json.dumps(receipt), encoding="utf-8")
     assert main(["--batch", str(path)]) == 0
@@ -269,6 +281,10 @@ def test_batch_coverage_offline_projection(monkeypatch, tmp_path, capsys):
     assert json.loads(capsys.readouterr().out) == expected
 
     first = receipt["queries"][0]
+    duplicate = dict(first, id=2)
+    with pytest.raises(ValueError, match="Invalid batch query"):
+        project_batch_coverage(dict(receipt, queries=[first, duplicate]))
+
     for target, key, value in [
         (receipt, "status", "ok"),
         (receipt, "result_count", True),
