@@ -25,11 +25,17 @@ state into downstream reasoning.
 
 ### Check provider coverage in a saved receipt
 
-With SuperSearch 0.12.0 or later, run the following offline:
+For a saved receipt, skip the live search. SuperSearch 0.11.1 interprets
+`receipt-coverage` as a query. Check that the installed CLI supports the
+offline command (0.12.0 or later) before dispatching it. In a POSIX shell:
 
 ```sh
-supersearch receipt-coverage receipt.json
+supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
 ```
+
+On a nonzero exit, stop and report that coverage is unavailable. Do not
+retry as a live query.
 
 Parse the `supersearch.coverage.v1` JSON on stdout. Check `sources[].status`
 before comparing `sources[].result_count`. A completed provider can return zero

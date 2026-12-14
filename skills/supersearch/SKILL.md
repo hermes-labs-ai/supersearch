@@ -9,31 +9,40 @@ For an ordinary public lookup, call:
 supersearch search 'your query'
 ```
 
-When you need a compact coverage receipt, save the search receipt and project
-its provider statuses offline:
+For a saved receipt, skip the live search. Keep the original file local.
+SuperSearch 0.11.1 can treat `receipt-coverage` as a public query. Run both
+lines together in a POSIX shell so the installed CLI must advertise the
+command before it runs:
 
 ```sh
-supersearch search 'your public query' > receipt.json
-supersearch receipt-coverage receipt.json > coverage.json
+supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
 ```
 
-Read `coverage.json` for each provider's status and result count. A completed
-provider can return zero matches. Use `receipt.json` for source URLs and
-retrieval diagnostics. The coverage step makes no provider requests.
+If the command is missing, this alternative requires uv and a populated
+cache. Keep `--offline`. If neither method works, report that coverage is
+unavailable. Never substitute a live search.
 
-When several formulations would help, supply each one explicitly:
+```sh
+uvx --offline --from hermes-supersearch==0.13.1 supersearch receipt-coverage receipt.json
+```
+
+Read only successful `supersearch.coverage.v1` output. Check each provider's
+status and result count. A completed provider can return zero matches.
+Use the original receipt for URLs and diagnostics.
+
+For a live search with several formulations, supply each one explicitly:
 
 ```sh
 supersearch batch 'first search angle' 'second search angle' --deadline 12
 ```
 
-If the installed command is unavailable, run the equivalent pinned command
-through `uvx`:
+If the installed command is unavailable, choose the matching live command
+below. Both can download packages and send queries to public providers.
 
 ```sh
 uvx --from hermes-supersearch==0.13.1 supersearch search 'your query'
 uvx --from hermes-supersearch==0.13.1 supersearch batch 'first angle' 'second angle'
-uvx --from hermes-supersearch==0.13.1 supersearch receipt-coverage receipt.json > coverage.json
 ```
 
 Choose `--sources`, `--max-per-source`, or `--deadline` when the question calls
