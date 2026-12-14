@@ -170,3 +170,28 @@ def test_saved_receipt_examples_guard_against_legacy_search(monkeypatch, capsys)
     version = _pyproject("version")
     fallback = f"uvx --offline --from hermes-supersearch=={version} supersearch receipt-coverage"
     assert fallback in SKILL.read_text(encoding="utf-8")
+
+
+def test_install_examples_stop_before_using_an_incompatible_cli():
+    import html
+
+    guard = "supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&"
+    notes = (ROOT / "docs/DISTRIBUTION.md").read_text(encoding="utf-8")
+    assert (
+        "python -m pip install --upgrade 'hermes-supersearch==0.12.0' &&\n"
+        f"  {guard}\n"
+        "  supersearch receipt-coverage receipt.json"
+    ) in notes
+
+    # The demo ships on Pages, outside the Python source distribution.
+    demo = ROOT / "public-demo/index.html"
+    if demo.is_file():
+        page = html.unescape(demo.read_text(encoding="utf-8"))
+        version = _pyproject("version")
+        assert (
+            f"python -m pip install hermes-supersearch=={version} &&\n"
+            f"  {guard}\n"
+            "  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/"
+            "v0.13.0/product_evaluation/results/live-final/Q2.serial.json "
+            "| supersearch receipt-coverage -"
+        ) in page

@@ -139,8 +139,9 @@ The `supersearch.search.v1` input contract and Python 3.10 minimum remain
 unchanged. To use the new command, install the release:
 
 ```sh
-python -m pip install --upgrade 'hermes-supersearch==0.12.0'
-supersearch receipt-coverage receipt.json
+python -m pip install --upgrade 'hermes-supersearch==0.12.0' &&
+  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
 ```
 
 ## 0.11.1 - 2026-10-20
