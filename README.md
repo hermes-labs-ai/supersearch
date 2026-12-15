@@ -128,6 +128,10 @@ which providers returned each URL.
 The parallel run returned the same nine URLs plus three arXiv papers.
 Read the titles and decide which ones help you choose a SQLite extension.
 
+**Did a scheduled search drop a provider?** [Compare two saved receipts offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs).
+The repository example works with 0.13.2 and can fail a CI job when a
+previously completed source goes missing, even if both runs report `ok`.
+
 Inspect availability and a few results from the original receipt:
 
 ```bash
