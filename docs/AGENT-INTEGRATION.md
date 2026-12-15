@@ -43,6 +43,23 @@ results, and a failed or timed-out one also has a count of zero. Per-source
 counts are recorded before cross-source deduplication. The command omits query
 text and retrieved results from its output and makes no network calls.
 
+**Check for contradictory counts.** The published 0.13.2 command can exit
+successfully even when a failed provider claims results. Treat such coverage
+as invalid. A failed or timed-out provider must report zero hits. A degraded
+provider returned some hits along with a warning. A completed provider may
+return zero.
+
+The command built from this checkout checks those rules for a single receipt
+and each saved search inside a batch. If a result names providers, each must
+appear once in that result and have a hit to account for it. For example,
+two providers can both return one URL. One provider reporting a single hit
+cannot account for two result rows. Conflicts exit 2 without a summary.
+
+Coverage projection accepts result objects with the provider list omitted
+when enough hits remain to account for them. It cannot recover missing
+attributions. For full receipt validation, also check the
+[search schema](search-receipt-v1.schema.json).
+
 ### Detect a lost source between runs
 
 A scheduled search can still report `ok` if the job silently drops one provider.

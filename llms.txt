@@ -22,6 +22,12 @@ supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
 On success, compare source statuses in `supersearch.coverage.v1` before
 interpreting zero counts. On failure, stop. Do not retry as a live search.
 
+Version 0.13.2 can accept contradictory source counts. Failed and timed-out
+providers must report zero hits. Degraded providers must report at least one.
+To check for dropped providers across runs, use the
+[offline comparison example](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs)
+with two local receipts for the same query.
+
 In Claude Code, enable only one plugin for `/supersearch:supersearch`.
 Use `supersearch@supersearch` for live public searches. For a saved run, use
 `supersearch-coverage-review@anthropic-plugin-directory` with only a coverage

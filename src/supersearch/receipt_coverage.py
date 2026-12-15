@@ -19,6 +19,31 @@ def _valid_count(value: object) -> bool:
     return type(value) is int and value >= 0
 
 
+def _check_attributions(results: list, sources: list[dict]) -> None:
+    # Providers count hits before URL deduplication. Each named provider must
+    # have supplied at least one hit for that row, but some hits can be unused.
+    remaining = {row["name"]: row["result_count"] for row in sources}
+    unattributed = 0
+    for result in results:
+        if not isinstance(result, dict):
+            raise ValueError("Invalid result in search receipt")
+        if "sources" not in result:
+            # Coverage-only callers can omit result details.
+            unattributed += 1
+            continue
+        names = result["sources"]
+        if not isinstance(names, list) or not names:
+            raise ValueError("Invalid result sources")
+        seen = set()
+        for name in names:
+            if not isinstance(name, str) or name in seen or not remaining.get(name):
+                raise ValueError("Inconsistent result attribution")
+            seen.add(name)
+            remaining[name] -= 1
+    if unattributed > sum(remaining.values()):
+        raise ValueError("More results than available source hits")
+
+
 def project_coverage(receipt: Any) -> dict[str, Any]:
     """Project coverage fields using only registered source names and fixed states."""
     if not isinstance(receipt, dict) or receipt.get("schema_version") != SCHEMA_VERSION:
@@ -44,9 +69,12 @@ def project_coverage(receipt: Any) -> dict[str, Any]:
         count = source.get("result_count")
         if name not in names or name in seen or status not in _SOURCE_STATES or not _valid_count(count):
             raise ValueError("Invalid source coverage in search receipt")
+        if (status in ("failed", "timed_out") and count) or (status == "degraded" and not count):
+            raise ValueError("Inconsistent source status and count")
         seen.add(name)
         source_coverage.append({"name": name, "status": status, "result_count": count})
 
+    _check_attributions(results, source_coverage)
     status = _receipt_status(result_count, any(row["status"] != "completed" for row in source_coverage))
     if status != receipt.get("status"):
         raise ValueError("Inconsistent search receipt status")
