@@ -60,24 +60,39 @@ when enough hits remain to account for them. It cannot recover missing
 attributions. For full receipt validation, also check the
 [search schema](search-receipt-v1.schema.json).
 
+### Build a reading list from one file
+
+1. Save a full receipt from [SuperSearch](https://hermes-labs.ai/supersearch)
+   with **Download full receipt**, or save the JSON output of `supersearch search`
+   or `supersearch batch`. You can also use the
+   [recorded parallel search](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json).
+2. Open the file on [Review saved searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
+   The provider table shows each query's status and hit counts. **Save report**
+   omits query text, titles, URLs, snippets and diagnostics.
+3. Choose **Show titles and URLs**. Filter the recording by **arXiv** to see
+   three of the twelve results. A result matches both filters only if the
+   provider returned that URL on the chosen query.
+4. Select results across filters. **Selected only** shows your entire selection.
+   **Save selected as CSL JSON** includes the selected titles and URLs for
+   import into Zotero or Pandoc. Check each source before citing it.
+
+Hiding the list or changing files clears the selection. Save your list before
+adding a second receipt.
+
 ### Compare browser exports
 
-After a Quick or Coverage search on [SuperSearch](https://hermes-labs.ai/supersearch),
-choose **Download full receipt**. You can also use the JSON output of
-`supersearch search` or `supersearch batch`. Save each run under a distinct name.
-To try it without running a search, save the recorded
-[serial](https://hermes-labs-ai.github.io/supersearch/Q2.serial.json) and
-[parallel](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json)
-searches. Open them in that order to review three added arXiv papers.
+Open [Review saved searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
+For offline use, choose **Save offline copy** and open the downloaded HTML.
+Add two files or use **Try an example** to see how a provider can disappear
+even when both runs report `ok`. Try the recorded
+[serial](https://hermes-labs-ai.github.io/supersearch/Q2.serial.json) search
+first and [parallel](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json)
+second to see three added arXiv papers.
 
-1. Open [Compare saved searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
-   For offline use, choose **Save offline copy** and open the downloaded HTML.
-2. Select the earlier and later files. **Try an example** uses synthetic data
-   to show how a provider can disappear even when both runs report `ok`.
-3. Check the first query (`q0` for web and single searches, `1` for batches)
-   and any additional queries. **Save report**
-   writes a local JSON summary with provider names, states, counts and query IDs.
-   Review the summary before sharing. Keep the originals private.
+Check the first query (`q0` for web and single searches, `1` for batches)
+and any additional queries. **Save report** writes a local JSON comparison.
+Review the summary before sharing. **Keep first only** returns to the full
+first recording. To inspect all results from the other file, swap runs first.
 
 The page accepts full `hermes.supersearch.demo.search.v1`, `supersearch.search.v1`
 and `supersearch.batch.v1` files up to 4 MiB each. Summaries and reading lists

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Compare saved searches · SuperSearch</title>
+<title>Review and compare saved searches · SuperSearch</title>
 <style>
 :root { --ink:#10231f; --paper:#f5f1e6; --card:#fffef8; --green:#09684f; --red:#a53521; --line:#c9c7b7; --muted:#515d54; }
 * { box-sizing:border-box }
@@ -19,9 +19,9 @@ h1 { max-width:18ch; margin:36px 0 16px; font:700 clamp(42px,6vw,72px)/1 Georgia
 h1 em { color:var(--green) }
 .intro { max-width:70ch; line-height:1.65 }
 .files { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:24px 0 12px }
-label { position:relative; padding:18px 22px; border:1px solid var(--ink); background:var(--card) }
-input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
-label:hover, label:focus-within { outline:3px solid var(--green); outline-offset:2px }
+.files label { position:relative; padding:18px 22px; border:1px solid var(--ink); background:var(--card) }
+.files input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.files label:hover, .files label:focus-within { outline:3px solid var(--green); outline-offset:2px }
 label strong { display:block; font:700 22px/1.5 Georgia,serif; letter-spacing:0; text-transform:none; color:var(--ink) }
 label strong::after { content:" +"; float:right; color:var(--green) }
 label.loaded { background:#e2eee3 }
@@ -41,7 +41,12 @@ h2 { font:700 clamp(28px,4vw,40px)/1.15 Georgia,serif; margin:12px 0 }
 .stats div { flex:1; text-align:center; padding:12px 0; font-size:14px }
 .stats div+div { border-left:1px solid #5e756b }
 .stats b { display:block; font:700 30px/1.2 Georgia,serif }
-#review { margin:0 0 26px; padding:0 0 20px; border-bottom:1px solid var(--line) }
+[hidden] { display:none !important }
+#filters { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:16px 0 6px }
+#filters select { color:var(--ink); padding:8px; border:1px solid var(--green); background:var(--card); font:inherit; max-width:100% }
+#filters label { display:flex; align-items:center; gap:6px; cursor:pointer }
+#selected-only { accent-color:var(--green); width:18px; height:18px }
+#review { margin:22px 0 26px; padding:0 0 20px; border-bottom:1px solid var(--line) }
 #review .note { margin-top:8px }
 #review .tools { align-items:center }
 #review button[aria-pressed="true"], #save-list:enabled { background:var(--green); color:white }
@@ -70,14 +75,14 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
 <body>
 <header><span>Hermes Labs / SuperSearch</span><a href="compare.html" download="compare.html">Save offline copy ↓</a></header>
 <main>
-  <h1>What changed <em>between searches?</em></h1>
-  <p class="intro">Choose two JSON files with the same first query. Use <strong>Download full receipt</strong> in <a href="https://hermes-labs.ai/supersearch">SuperSearch</a> or save the output of <code>supersearch search</code> or <code>batch</code>. Your files stay in this tab.</p>
+  <h1>Review your <em>saved searches</em></h1>
+  <p class="intro">Open one JSON file to check coverage and save references. Add a second file with the same first query to compare runs. Use <strong>Download full receipt</strong> in <a href="https://hermes-labs.ai/supersearch">SuperSearch</a> or save the output of <code>supersearch search</code> or <code>batch</code>. Your files stay in this tab.</p>
   <div class="files">
-    <label>01 / Earlier run<strong>Choose JSON file</strong><input type="file" id="earlier" accept=".json,application/json" aria-label="Earlier full search or batch receipt"></label>
-    <label>02 / Later run<strong>Choose JSON file</strong><input type="file" id="later" accept=".json,application/json" aria-label="Later full search or batch receipt"></label>
+    <label>01 / First run<strong>Choose JSON file</strong><input type="file" id="earlier" accept=".json,application/json" aria-label="Earlier full search or batch receipt"></label>
+    <label>02 / Compare · optional<strong>Choose JSON file</strong><input type="file" id="later" accept=".json,application/json" aria-label="Later full search or batch receipt"></label>
   </div>
   <div class="bar">
-    <div class="tools"><button id="swap" disabled>Swap runs</button><button id="clear">Clear</button></div>
+    <div class="tools"><button id="swap" disabled>Swap runs</button><button id="keep-first" hidden>Keep first only</button><button id="clear">Clear</button></div>
     <button id="example">Try an example</button>
   </div>
   <p id="message" role="status" aria-live="polite"></p>
@@ -86,34 +91,40 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
     <h2 id="headline"></h2>
     <p id="runs"></p>
     <p id="warning" hidden></p>
-    <div class="stats" aria-label="Unique URLs">
+    <div id="stats" class="stats" aria-label="Unique URLs">
       <div><b id="shared"></b>Shared URLs</div><div><b id="added"></b>Added URLs</div><div><b id="removed"></b>Missing URLs</div>
     </div>
     <div id="review" hidden>
       <div class="bar">
-        <strong>Review the changed results</strong>
+        <strong id="review-title">Review the changed results</strong>
         <button id="reveal" aria-expanded="false" aria-controls="private">Show titles and URLs</button>
       </div>
       <p class="note">Reveal local details to see which queries returned each URL. The page never opens these links.</p>
       <div id="private" hidden>
-        <p class="note">A shared query appears in both plans. An added or removed query appears in just one. The labels show where results appeared. They cannot explain the change.</p>
-        <ul id="changed"></ul>
+        <p id="origins" class="note">A shared query appears in both plans. An added or removed query appears in just one. The labels show where results appeared. They cannot explain the change.</p>
+        <div id="filters" hidden>
+          <select id="query-filter" aria-label="Filter by query ID"></select>
+          <select id="provider-filter" aria-label="Filter by provider"></select>
+          <label><input type="checkbox" id="selected-only">Selected only</label>
+        </div>
+        <p class="note" id="showing" role="status"></p>
         <div class="tools">
           <button id="save-list" disabled>Save selected as CSL JSON ↓</button>
           <span id="pin-count" class="small" role="status"></span>
         </div>
+        <ul id="changed"></ul>
         <p class="note">This separate reading list includes selected titles and URLs. Review them before sharing or citing. Hiding this list or changing either run clears your selections.</p>
       </div>
     </div>
     <table aria-label="Provider results by query">
-      <thead><tr><th>Provider</th><th>Earlier</th><th>Later</th></tr></thead>
+      <thead><tr><th>Provider</th><th id="column-a">Earlier</th><th id="column-b">Later</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-    <p class="note">A clean response with zero hits counts as completed. A degraded provider returned hits with a warning. A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</p>
+    <p class="note">A clean response with zero hits counts as completed. A degraded provider returned hits with a warning. <span id="loss-note">A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</span></p>
     <p class="note">Different settings, source implementations or time limits can change the results. The saved report includes query IDs, provider states and counts. It omits query text, labels, URLs, titles, snippets and filenames.</p>
   </section>
 </main>
-<footer><span>Files are processed locally. Closing this tab clears the comparison.</span><a href="https://hermes-labs-ai.github.io/supersearch/#cli">Automate comparison with Python →</a></footer>
+<footer><span>Files are processed locally. Closing this tab clears the results.</span><a href="https://hermes-labs-ai.github.io/supersearch/#cli">Automate comparison with Python →</a></footer>
 <script id="comparison">
 "use strict";
 const browserNames = {ddg: "DuckDuckGo", github: "GitHub", hn: "Hacker News", arxiv: "arXiv"};
@@ -225,7 +236,10 @@ function readCli(run, batch) {
         check(rank === expected.rank && sameSet(sources, expected.sources));
       }
     }
-    return {url, title, sources, lenses: [...match.observations.keys()]};
+    return {
+      url, title, sources, lenses: [...match.observations.keys()],
+      observations: Array.from(match.observations, ([id, hit]) => ({id, sources: [...hit.sources]}))
+    };
   });
   const summary = {mode: batch ? "batch" : "search", status, queries: queries.size, urls: urls.size, limited: false};
   if (batch) {
@@ -291,9 +305,10 @@ function readBrowser(run) {
       check(typeof row.url === "string" && row.url.trim() && !urls.has(row.url));
       check(Array.isArray(row.sources) && row.sources.length && new Set(row.sources).size === row.sources.length);
       urls.add(row.url);
-      if (!merged.has(row.url)) merged.set(row.url, {sources: new Set(), lenses: new Set()});
+      if (!merged.has(row.url)) merged.set(row.url, {sources: new Set(), lenses: new Set(), observations: []});
       const match = merged.get(row.url);
       match.lenses.add(id);
+      match.observations.push({id, sources: row.sources});
       for (const name of row.sources) {
         check(actual.has(name) && --actual.get(name).hits >= 0);
         hits--;
@@ -323,7 +338,36 @@ function readBrowser(run) {
   const summary = {mode, status: expected, queries: plan.length, urls: urls.size, limited};
   if (deadline(execution.run_deadline_seconds)) summary.deadline = execution.run_deadline_seconds;
   if (deadline(execution.per_query_deadline_seconds)) summary.perQuery = execution.per_query_deadline_seconds;
-  return {summary, query: run.query, queries, urls, limited, results};
+  const rows = results.map(({url, title, sources, lenses, default_visible}) => ({
+    url, title, sources, lenses, default_visible, observations: merged.get(url).observations
+  }));
+  return {summary, query: run.query, queries, urls, limited, results: rows};
+}
+
+// Single-file reports contain only validated, non-text coverage fields.
+function inspectRun(raw) {
+  const {summary, queries} = readRun(raw);
+  return {
+    summary,
+    queries: Array.from(queries.values(), ({id, status, sources}) => ({
+      id, status, providers: Array.from(sources, ([name, source]) => ({name, ...source}))
+    }))
+  };
+}
+
+function reviewRows(raw) {
+  const run = readRun(raw);
+  const incomplete = run.summary.status !== "ok" || run.limited;
+  return run.results.map(({url, title, sources, lenses, observations, default_visible}) => ({
+    url, title: typeof title === "string" ? title : "", sources, lenses, observations,
+    lower: default_visible === false, incomplete
+  }));
+}
+
+function matches(row, queryId, provider) {
+  // The same URL can come from different providers on different queries.
+  return row.observations.some(({id, sources}) =>
+    (!queryId || String(id) === queryId) && (!provider || sources.includes(provider)));
 }
 
 function compareRuns(before, after) {
@@ -448,7 +492,45 @@ function state(source, queryStatus) {
   if (source.status === "degraded") return hits + " · Degraded";
   return source.status.replaceAll("_", " ");
 }
+function setLayout(single) {
+  get("stats").hidden = single;
+  get("origins").hidden = single;
+  get("filters").hidden = !single;
+  get("loss-note").hidden = single;
+  get("review-title").textContent = single ? "Build a reading list" : "Review the changed results";
+  get("column-a").textContent = single ? "Status" : "Earlier";
+  get("column-b").textContent = single ? "Hits" : "Later";
+}
+
+function drawSingle({summary, queries}) {
+  setLayout(true);
+  get("kind").textContent = "Saved search";
+  get("headline").textContent = summary.urls + (summary.urls === 1 ? " unique URL" : " unique URLs") +
+    (summary.limited ? " retained" : "");
+  get("headline").classList.remove("loss");
+  get("runs").textContent = settings(summary);
+  get("warning").hidden = !summary.limited;
+  if (summary.limited) {
+    get("warning").textContent = "This export omitted results. Provider counts can include URLs missing from the file.";
+  }
+  for (const {id, status, providers} of queries) {
+    const header = document.createElement("th");
+    header.colSpan = 3;
+    header.textContent = "Query " + id + " · " + status.replaceAll("_", " ");
+    get("rows").insertRow().append(header);
+    for (const source of providers) {
+      const tr = get("rows").insertRow();
+      tr.insertCell().textContent = names[source.name];
+      tr.insertCell().textContent = source.status.replaceAll("_", " ");
+      tr.insertCell().textContent = source.hits;
+    }
+  }
+  get("review").hidden = !summary.urls;
+  get("output").hidden = false;
+  say("Receipt ready. You can add another file to compare searches.");
+}
 function draw(result) {
+  setLayout(false);
   get("kind").textContent = example ? "Synthetic example" : "Saved searches";
   const lost = result.losses.length;
   const removed = result.queries.filter(row => !row.afterId).length;
@@ -500,13 +582,20 @@ function update() {
   get("output").hidden = true;
   get("rows").replaceChildren();
   get("swap").disabled = !files.every(Boolean);
+  get("keep-first").hidden = get("swap").disabled || example;
   inputs.forEach((input, i) => {
     input.parentElement.classList.toggle("loaded", !!files[i]);
     input.previousElementSibling.textContent = files[i] ?
       (example ? "Example · " : "") + describe(files[i].summary) : "Choose JSON file";
   });
   if (!files.every(Boolean)) {
-    say(files.some(Boolean) ? "Choose the other receipt to compare." : "Choose two receipts or try the synthetic example.");
+    const file = files.find(Boolean);
+    if (file) {
+      report = inspectRun(file.run);
+      drawSingle(report);
+    } else {
+      say("Choose a receipt or try the two-run example.");
+    }
     return;
   }
   if (files[0].query !== files[1].query) {
@@ -549,9 +638,16 @@ inputs.forEach((input, i) => input.addEventListener("change", async () => {
   }
 }));
 get("clear").onclick = reset;
+get("keep-first").onclick = () => {
+  revisions[1]++;
+  files[1] = null;
+  update();
+  get("earlier").focus();
+};
 get("swap").onclick = () => { files.reverse(); update(); };
 get("export").onclick = () => {
-  if (report) download(report, example ? "supersearch-example.json" : "supersearch-comparison.json");
+  if (report) download(report, report.summary ? "supersearch-summary.json" :
+    example ? "supersearch-example.json" : "supersearch-comparison.json");
 };
 function download(data, filename) {
   const anchor = document.createElement("a");
@@ -562,6 +658,7 @@ function download(data, filename) {
 }
 
 const pins = new Set();
+let review = [];
 let selectionRevision = 0;
 function selectionChanged() {
   selectionRevision++;
@@ -570,6 +667,11 @@ function selectionChanged() {
 }
 
 function closeReview() {
+  review = [];
+  get("showing").textContent = "";
+  get("query-filter").replaceChildren();
+  get("provider-filter").replaceChildren();
+  get("selected-only").checked = false;
   get("private").hidden = true;
   get("changed").replaceChildren();
   get("reveal").textContent = "Show titles and URLs";
@@ -582,10 +684,15 @@ function renderRow(row, index) {
   const item = document.createElement("li");
   const meta = document.createElement("p");
   meta.className = "tag";
-  const direction = row.direction === "added" ? "Later only" : "Earlier only";
-  const origin = row.origin === "shared" ? "Shared query" : row.origin === "mixed" ?
-    "Shared and changed queries" : row.direction === "added" ? "Added query" : "Removed query";
-  meta.textContent = direction + " · " + origin + " · " + row.lenses.join(", ");
+  if (row.observations) {
+    meta.textContent = row.observations.map(({id, sources}) =>
+      id + " · " + sources.map(name => names[name]).join(", ")).join(" / ");
+  } else {
+    const direction = row.direction === "added" ? "Later only" : "Earlier only";
+    const origin = row.origin === "shared" ? "Shared query" : row.origin === "mixed" ?
+      "Shared and changed queries" : row.direction === "added" ? "Added query" : "Removed query";
+    meta.textContent = direction + " · " + origin + " · " + row.lenses.join(", ");
+  }
   const heading = document.createElement("h3");
   heading.textContent = row.title || "Untitled result";
   const address = document.createElement("code");
@@ -594,19 +701,22 @@ function renderRow(row, index) {
   bar.className = "bar";
   const reason = document.createElement("span");
   reason.className = "note";
-  reason.textContent = row.sources.map(name => names[name]).join(", ") +
-    (row.lower ? " · Lower match" : "");
+  reason.textContent = row.observations ? "Result " + (index + 1) :
+    row.sources.map(name => names[name]).join(", ");
+  if (row.lower) reason.textContent += " · Lower match";
   bar.append(reason);
   if (referenceUrl(row.url)) {
     const button = document.createElement("button");
     button.textContent = "Select";
     button.setAttribute("aria-label", "Select result " + (index + 1));
-    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", String(pins.has(row)));
+    if (pins.has(row)) button.textContent = "Selected ✓";
     button.onclick = () => {
       if (!pins.delete(row)) pins.add(row);
       button.setAttribute("aria-pressed", String(pins.has(row)));
       button.textContent = pins.has(row) ? "Selected ✓" : "Select";
       selectionChanged();
+      if (get("selected-only").checked) filterReview();
     };
     bar.append(button);
   } else {
@@ -616,10 +726,43 @@ function renderRow(row, index) {
   get("changed").append(item);
 }
 
+function filterReview() {
+  const query = get("query-filter"), provider = get("provider-filter");
+  const selected = get("selected-only").checked;
+  query.disabled = provider.disabled = selected;
+  get("changed").replaceChildren();
+  let visible = 0;
+  review.forEach((row, index) => {
+    if (selected ? pins.has(row) : matches(row, query.value, provider.value)) {
+      renderRow(row, index);
+      visible++;
+    }
+  });
+  get("showing").textContent = visible + " of " + review.length + " results shown. " +
+    (selected ? "Showing your full selection." : "The list includes selections from all filters.");
+}
+for (const id of ["query-filter", "provider-filter", "selected-only"]) get(id).onchange = filterReview;
+
 get("reveal").onclick = () => {
   if (!get("private").hidden) return closeReview();
   if (!report) return;
-  changedRows(files[0].run, files[1].run).forEach(renderRow);
+  if (report.summary) {
+    review = reviewRows(files.find(Boolean).run);
+    const query = get("query-filter"), provider = get("provider-filter");
+    query.add(new Option("All queries", ""));
+    provider.add(new Option("All providers", ""));
+    const seen = new Set();
+    for (const {id, providers} of report.queries) {
+      query.add(new Option("Query " + id, id));
+      for (const {name} of providers) {
+        if (!seen.has(name)) provider.add(new Option(names[name], name));
+        seen.add(name);
+      }
+    }
+    filterReview();
+  } else {
+    changedRows(files[0].run, files[1].run).forEach(renderRow);
+  }
   get("private").hidden = false;
   get("reveal").textContent = "Hide and clear selections";
   get("reveal").setAttribute("aria-expanded", "true");
