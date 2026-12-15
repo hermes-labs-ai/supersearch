@@ -52,6 +52,15 @@ h2 { font:700 clamp(28px,4vw,40px)/1.15 Georgia,serif; margin:12px 0 }
 .library { margin:16px 0; padding:14px; background:#edf3e9; border-left:3px solid var(--green) }
 .picker { position:relative; padding:9px 14px; border:1px solid var(--green); text-transform:none; letter-spacing:0 }
 .picker:hover { background:var(--card) }
+#history { margin-top:20px; border:1px solid var(--line); background:var(--card) }
+#history summary { padding:12px 16px; color:var(--green); cursor:pointer; font-weight:700 }
+#history > div { padding:0 16px 16px }
+#history .tools { margin:14px 0; align-items:center }
+#history-status { font-weight:600; overflow-wrap:anywhere }
+#history-runs { list-style:none; padding:0; margin:0 }
+#history-runs li { padding:12px; margin-top:8px; background:#edf3e9; border-left:3px solid var(--green); overflow-wrap:anywhere }
+#history-runs li.affected { background:#fff2e8; border-color:var(--red) }
+#history-runs p { margin-top:4px; font-size:14px }
 #library-status { white-space:pre-line }
 #library-status:empty { margin:0 }
 #showing { margin-bottom:12px }
@@ -86,6 +95,22 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
 <main>
   <h1>Review your <em>saved searches</em></h1>
   <p class="intro">Open one JSON file to check coverage and save references. Add a second file with the same first query to compare runs. Use <strong>Download full receipt</strong> in <a href="https://hermes-labs.ai/supersearch">SuperSearch</a> or save the output of <code>supersearch search</code> or <code>batch</code>. Your files stay in this tab.</p>
+  <details id="history">
+    <summary>Track coverage across 2–32 runs</summary>
+    <div>
+      <p class="note" id="history-help">Start with a complete baseline. Add receipts one at a time, oldest first, up to 4 MiB each. Use the same first query. This history is separate from the two files below.</p>
+      <div class="tools">
+        <label class="picker"><span id="history-prompt">Open baseline</span><input id="history-file" type="file" accept=".json,application/json" aria-describedby="history-help"></label>
+        <button id="history-undo" disabled>Undo last run</button>
+        <button id="history-clear" disabled>Clear history</button>
+        <button id="history-example">Try a recovery</button>
+        <button id="history-export" disabled>Save history ↓</button>
+      </div>
+      <p id="history-status" role="status"></p>
+      <ol id="history-runs" aria-label="Coverage by run"></ol>
+      <p class="note">IDs refer to the baseline. The report includes counts and provider changes. It omits query text, result details and filenames.</p>
+    </div>
+  </details>
   <div class="files">
     <label>01 / First run<strong>Choose JSON file</strong><input type="file" id="earlier" accept=".json,application/json" aria-label="Earlier full search or batch receipt"></label>
     <label>02 / Compare · optional<strong>Choose JSON file</strong><input type="file" id="later" accept=".json,application/json" aria-label="Later full search or batch receipt"></label>
@@ -441,6 +466,52 @@ function compareRuns(before, after) {
   };
 }
 
+// Keep query text for matching within this session. Discard result data.
+function historySnapshot(raw) {
+  const {summary, query, queries} = readRun(raw);
+  return {summary, query, queries};
+}
+
+function checkBaseline(first) {
+  check(completed(first.summary.status) && !first.summary.limited);
+}
+
+// A dropout stays visible until the same query and provider complete again.
+// Additional providers never silently become part of the baseline.
+function coverageHistory(snapshots) {
+  check(snapshots.length >= 2 && snapshots.length <= 32);
+  const first = snapshots[0];
+  checkBaseline(first);
+  const tracked = [];
+  for (const [text, {id, sources}] of first.queries) {
+    for (const name of sources.keys()) tracked.push({text, id, name});
+  }
+  const missing = new Set();
+  let affected = 0, latest = false;
+  const runs = snapshots.map(({summary, query, queries}, i) => {
+    check(query === first.query);
+    const {mode, status, limited, urls} = summary;
+    const losses = [], recoveries = [];
+    for (const pair of tracked) {
+      const {text, id, name} = pair;
+      const row = queries.get(text);
+      const source = row?.sources.get(name);
+      if (completed(source?.status)) {
+        if (missing.delete(pair)) recoveries.push({id, name});
+      } else {
+        missing.add(pair);
+        const reason = !row ? "query_removed" : source ? source.status :
+          row.sources.size ? "omitted" : row.status;
+        losses.push({id, name, reason});
+      }
+    }
+    latest = losses.length > 0 || limited || !completed(status);
+    if (latest) affected++;
+    return {run: i + 1, mode, status, limited, urls, losses, recoveries};
+  });
+  return {tracked: tracked.length, affected_runs: affected, latest_affected: latest, runs};
+}
+
 // Keep raw result data out of the coverage report.
 function changedRows(before, after) {
   const a = readRun(before), b = readRun(after);
@@ -733,6 +804,105 @@ function download(data, filename) {
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
 }
+
+const snapshots = [];
+let historyRevision = 0, historyReport = null, historyExample = false;
+const historyInput = get("history-file");
+const historyStatus = get("history-status");
+
+function drawHistory() {
+  const n = snapshots.length;
+  historyReport = n > 1 ? coverageHistory(snapshots) : null;
+  historyInput.disabled = n === 32;
+  historyInput.parentElement.hidden = n === 32;
+  get("history-prompt").textContent = !n || historyExample ? "Open baseline" : "Add run " + (n + 1);
+  get("history-clear").disabled = !n;
+  get("history-example").hidden = n > 0;
+  get("history-undo").disabled = !n;
+  get("history-export").disabled = !historyReport;
+  const list = get("history-runs");
+  list.replaceChildren();
+  historyStatus.classList.remove("error");
+  const prefix = historyExample ? "Synthetic example · " : "";
+  if (!historyReport) {
+    historyStatus.textContent = n ? prefix + "Baseline ready. Add the next run." : "";
+    return;
+  }
+  const {tracked, affected_runs, latest_affected, runs} = historyReport;
+  historyStatus.textContent = prefix + (latest_affected ? "Check latest run" : "Latest coverage complete") +
+    " · " + affected_runs + " of " + n + " runs affected · " + tracked + " query/provider pairs tracked";
+  for (const row of runs) {
+    const item = document.createElement("li");
+    const affected = row.losses.length || row.limited || !completed(row.status);
+    item.classList.toggle("affected", !!affected);
+    const title = document.createElement("strong");
+    title.textContent = (row.run === 1 ? "Baseline" : "Run " + row.run) +
+      " · " + row.status.replaceAll("_", " ") + " · " + row.urls + " URLs" +
+      (row.limited ? " · Results dropped" : "");
+    item.append(title);
+    for (const [label, changes] of [["Missing coverage", row.losses], ["Recovered", row.recoveries]]) {
+      if (!changes.length) continue;
+      const note = document.createElement("p");
+      note.textContent = label + " · " + changes.map(({id, name, reason}) =>
+        id + " " + names[name] + (reason ? " (" + reason.replaceAll("_", " ") + ")" : "")).join(", ");
+      item.append(note);
+    }
+    list.append(item);
+  }
+}
+
+historyInput.onchange = async () => {
+  const file = historyInput.files[0];
+  if (!file) return;
+  historyInput.value = "";
+  const revision = ++historyRevision;
+  historyInput.disabled = get("history-export").disabled = true;
+  get("history-clear").disabled = false;
+  historyStatus.textContent = "Checking receipt locally…";
+  try {
+    check(file.size <= 4 * 1024 * 1024);
+    const bytes = await file.arrayBuffer();
+    if (revision !== historyRevision) return;
+    const next = historySnapshot(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes)));
+    if (!snapshots.length || historyExample) checkBaseline(next);
+    else check(next.query === snapshots[0].query && snapshots.length < 32);
+    if (historyExample) snapshots.length = 0;
+    historyExample = false;
+    snapshots.push(next);
+    drawHistory();
+  } catch {
+    if (revision !== historyRevision) return;
+    drawHistory();
+    historyStatus.classList.add("error");
+    historyStatus.textContent = !snapshots.length || historyExample ?
+      "Choose a complete baseline receipt up to 4 MiB with no dropped results." :
+      "Run not added. Check the first query and receipt format. Previous runs are unchanged.";
+  }
+};
+get("history-undo").onclick = () => {
+  historyRevision++;
+  snapshots.pop();
+  if (!snapshots.length) historyExample = false;
+  drawHistory();
+};
+get("history-clear").onclick = () => {
+  historyRevision++;
+  snapshots.length = 0;
+  historyExample = false;
+  drawHistory();
+  historyInput.focus();
+};
+get("history-example").onclick = () => {
+  historyRevision++;
+  historyExample = true;
+  for (const include of [true, false, false, true]) snapshots.push(historySnapshot(sample(include).run));
+  drawHistory();
+};
+get("history-export").onclick = () => {
+  if (historyReport) download(historyExample ? {...historyReport, example:true} : historyReport,
+    historyExample ? "supersearch-history-example.json" : "supersearch-history.json");
+};
+if (location.hash === "#history") get("history").open = true;
 
 const pins = new Set();
 let review = [];

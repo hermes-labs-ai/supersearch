@@ -9,10 +9,11 @@ const html = readFileSync(new URL("../public-demo/compare.html", import.meta.url
 const [, script] = html.match(/<script id="comparison">([\s\S]*?)<\/script>/);
 const {
   compareRuns, changedRows, readingList, inspectRun, reviewRows, matches, libraryIndex, libraryMatch,
+  historySnapshot, coverageHistory,
 } = runInNewContext(
   script + `
     ({ compareRuns, changedRows, readingList, inspectRun, reviewRows, matches,
-       libraryIndex, libraryMatch })
+       libraryIndex, libraryMatch, historySnapshot, coverageHistory })
   `,
   { URL, TextEncoder, crypto: webcrypto },
 );
@@ -508,4 +509,89 @@ test("URL-only matches keep library metadata out of reports and new references",
   assert.equal(libraryMatch(rows[1], libraryIndex(exported)), "known");
   assert.doesNotMatch(JSON.stringify([inspectRun(runFile), compare(run(), runFile)]),
     /PRIVATE|example\.org|Candidate|ss-[0-9a-f]{32}/);
+});
+
+function history(...raws) {
+  const report = JSON.stringify(coverageHistory(raws.map(historySnapshot)));
+  assert.doesNotMatch(report, /PRIVATE|SQLite|https:|ConnectTimeout|example\.org/);
+  return JSON.parse(report);
+}
+
+test("history tracks completed zero-hit providers and reports each recovery only once", () => {
+  const report = history(run(), run({ hn: null }), run({ hn: "busy" }), run(), run());
+  assert.equal(report.tracked, 2);
+  assert.equal(report.affected_runs, 2);
+  assert.equal(report.latest_affected, false);
+  assert.deepEqual(report.runs[0], {
+    run: 1, mode: "quick", status: "ok", limited: false, urls: 1, losses: [], recoveries: [],
+  });
+  const hn = { id: "q0", name: "hn" };
+  assert.deepEqual(report.runs.map(r => r.losses), [
+    [], [{ ...hn, reason: "omitted" }], [{ ...hn, reason: "busy" }], [], [],
+  ]);
+  assert.deepEqual(report.runs.map(r => r.recoveries), [[], [], [], [hn], []]);
+});
+
+test("history preserves baseline IDs across reordered, unstarted and removed queries", () => {
+  const first = run({ lenses: [...lenses].reverse(), hn: null });
+  const report = history(first, batch(), cli(), run({ lenses, hn: null }));
+  assert.equal(report.tracked, 3);
+  assert.equal(report.affected_runs, 2);
+  const [, skipped, removed, restored] = report.runs;
+  const beta = { id: "q1", name: "ddg" }, alpha = { id: "q2", name: "ddg" };
+  assert.deepEqual(skipped.losses, [{ ...beta, reason: "not_started" }]);
+  assert.deepEqual(removed.losses, [beta, alpha].map(q => ({ ...q, reason: "query_removed" })));
+  assert.deepEqual(restored.losses, []);
+  assert.deepEqual(restored.recoveries, [beta, alpha]);
+});
+
+test("history keeps batch IDs and distinguishes the same provider across queries", () => {
+  const first = mixedBatch();
+  first.queries.pop(); // Leave only the two completed queries.
+  first.status = "ok";
+  const report = history(first, run({ lenses }), first);
+  // HN completed on the root in run two, but the baseline used it on the second query.
+  assert.deepEqual(report.runs[1].losses, [{ id: 2, name: "hn", reason: "omitted" }]);
+  assert.deepEqual(report.runs[2].recoveries, [{ id: 2, name: "hn" }]);
+});
+
+test("limited or partial runs count even when every tracked provider completed", () => {
+  const report = history(cli(), truncatedRun(), run({ hn: "failed" }));
+  assert.equal(report.affected_runs, 2);
+  assert.equal(report.latest_affected, true);
+  assert.deepEqual(report.runs.map(r => [r.status, r.limited, r.losses]), [
+    ["ok", false, []], ["ok", true, []], ["partial", false, []],
+  ]);
+});
+
+test("recorded arXiv outage and recovery preserve URL counts without disclosing results", () => {
+  const parallel = recorded("parallel");
+  const report = history(parallel, recorded("serial"), parallel);
+  const arxiv = { id: "q0", name: "arxiv" };
+  assert.deepEqual(report.runs.map(r => r.urls), [12, 9, 12]);
+  assert.deepEqual(report.runs[1].losses, [{ ...arxiv, reason: "failed" }]);
+  assert.deepEqual(report.runs[2].recoveries, [arxiv]);
+});
+
+test("history requires two to 32 comparable runs and a complete, untruncated baseline", () => {
+  const empty = cli();
+  empty.sources[0].result_count = 0;
+  Object.assign(empty, { status: "no_results", results: [], result_count: 0 });
+  const full = history(empty, ...Array(31).fill(cli()));
+  assert.equal(full.runs[31].run, 32);
+  assert.equal(full.affected_runs, 0);
+  const failed = structuredClone(empty);
+  failed.status = "unavailable";
+  failed.sources[0].status = "failed";
+  const outage = history(empty, failed);
+  assert.equal(outage.latest_affected, true);
+  assert.deepEqual(outage.runs[1].losses, [{ id: "q0", name: "ddg", reason: "failed" }]);
+  for (const inputs of [
+    [], [run()], Array(33).fill(run()), [run(), run(), cli("PRIVATE ORIGINAL")],
+    [failed, empty], [run({ hn: "failed" }), run()],
+    [truncatedRun(), run()], [run({ dropped: true }), run()],
+  ]) {
+    assert.throws(() => coverageHistory(inputs.map(historySnapshot)),
+      err => err.name === "Error" && !err.message.includes("PRIVATE"));
+  }
 });

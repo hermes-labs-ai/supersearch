@@ -67,6 +67,89 @@ function search(urls, name = "ddg") {
   };
 }
 
+test("history reports every arXiv failure on the SQLite query and records recovery once", () => {
+  const args = ["--history", parallel, serial, serial];
+  const provider = { id: "q0", name: "arxiv" };
+  const clean = { mode: "search", status: "ok", limited: false, urls: 12, losses: [], recoveries: [] };
+  const outage = {
+    ...clean, status: "partial", urls: 9, losses: [{ ...provider, reason: "failed" }],
+  };
+  const report = invoke(1, ...args);
+  assert.deepEqual(report, {
+    tracked: 4, affected_runs: 2, latest_affected: true,
+    runs: [{ run: 1, ...clean }, { run: 2, ...outage }, { run: 3, ...outage }],
+  });
+  assert.deepEqual(invoke(0, ...args, parallel, parallel), {
+    ...report, latest_affected: false,
+    runs: [...report.runs, { run: 4, ...clean, recoveries: [provider] }, { run: 5, ...clean }],
+  });
+});
+
+test("history tracks zero-hit queries by text and keeps baseline IDs through plan changes", () => {
+  function plan(file, angles, stopped) {
+    const queries = angles.map((angle, i) => {
+      const query = "PRIVATE " + angle;
+      if (angle === stopped) return { id: i + 1, query, status: "not_started", receipt: null };
+      const receipt = { ...search([]), query };
+      return { id: i + 1, query, status: receipt.status, receipt };
+    });
+    save(file, {
+      schema_version: "supersearch.batch.v1", deadline_seconds: 5, queries,
+      status: stopped ? "unavailable" : "no_results", result_count: 0, results: [],
+    });
+  }
+  plan("original.json", ["base", "alpha", "beta"]);
+  plan("short.json", ["base", "beta"]);
+  plan("stopped.json", ["base", "beta", "alpha"], "alpha");
+  plan("reordered.json", ["base", "beta", "alpha"]);
+  const args = ["--history", "original.json", "short.json"];
+  const missing = invoke(1, ...args);
+  assert.equal(missing.runs[1].status, "no_results");
+  const provider = { id: 2, name: "ddg" };
+  assert.deepEqual(missing.runs[1].losses, [{ ...provider, reason: "query_removed" }]);
+  assert.equal(invoke(1, ...args, "stopped.json").runs[2].status, "unavailable");
+  const report = invoke(0, ...args, "stopped.json", "reordered.json");
+  assert.equal(report.tracked, 3);
+  assert.equal(report.affected_runs, 2);
+  assert.deepEqual(report.runs[2].losses, [{ ...provider, reason: "not_started" }]);
+  assert.deepEqual(report.runs[3].recoveries, [provider]);
+  assert.deepEqual(report.runs[3].losses, []);
+});
+
+test("history distinguishes silent omission from a new provider failing", () => {
+  const latest = search(["https://example.org/PRIVATE"]);
+  save("one-source.json", latest);
+  latest.sources.push({ name: "hn", status: "completed", result_count: 0, diagnostics: [] });
+  save("two-sources.json", latest);
+  const omitted = invoke(1, "--history", "two-sources.json", "one-source.json");
+  assert.deepEqual(omitted.runs[1].losses, [{ id: "q0", name: "hn", reason: "omitted" }]);
+  latest.status = "partial";
+  latest.sources[1].status = "failed";
+  save("new-failure.json", latest);
+  const failure = invoke(1, "--history", "one-source.json", "new-failure.json");
+  assert.deepEqual(failure.runs[1].losses, []);
+  assert.equal(failure.latest_affected, true);
+});
+
+test("history bounds each receipt and rejects invalid inputs without a partial report", () => {
+  const files = Array(32).fill(parallel);
+  assert.equal(invoke(0, "--history", ...files).runs.length, 32);
+  const data = readFileSync(parallel, "utf8");
+  const full = data + " ".repeat(4 * 1024 * 1024 - Buffer.byteLength(data));
+  writeFileSync(join(work, "full.json"), full);
+  assert.equal(invoke(0, "--history", ...Array(5).fill("full.json")).affected_runs, 0);
+  writeFileSync(join(work, "oversize.json"), full + " ");
+  const other = JSON.parse(data);
+  save("unrelated.json", { ...other, query: other.query.toLowerCase() });
+  save("malformed.json", { ...other, result_count: 0 });
+  for (const args of [
+    [parallel], [...files, parallel], [serial, parallel], [parallel, serial, "unrelated.json"],
+    [parallel, "oversize.json"], [parallel, "malformed.json"], [parallel, parallel, "--query", "q0"],
+    [parallel, parallel, "--csl", "blocked.json"],
+  ]) invoke(2, "--history", ...args);
+  assert.equal(existsSync(join(work, "blocked.json")), false);
+});
+
 test("the SQLite run flags three recovered arXiv papers and marks them on explicit export", () => {
   const args = [parallel, "--since", serial];
   const preview = invoke(4, ...args);
@@ -234,6 +317,10 @@ test("a truncated web export keeps its usable result and marks the reference inc
   save("after-web.json", { ...search([hit.url + "/new"], "hn"), query });
   const later = invoke(4, "after-web.json", "--since", "web.json");
   assert.deepEqual(later.since, { mode: "quick", status: "ok", limited: true, seen: 0, coverage_gaps: 1 });
+  const limited = invoke(1, "--history", "after-web.json", "web.json");
+  assert.equal(limited.runs[1].limited, true);
+  assert.deepEqual(limited.runs[1].losses, []);
+  invoke(2, "--history", "web.json", "after-web.json");
 });
 
 test("a clean empty search can export an empty list while unavailable retrieval writes nothing", () => {
@@ -253,9 +340,8 @@ test("a clean empty search can export an empty list while unavailable retrieval 
 test("offline help describes all filters and file options", () => {
   const help = spawnSync(process.execPath, [app, "--help"], options);
   assert.equal(help.status, 0);
-  for (const flag of ["--library", "--query", "--provider", "--csl", "--since", "--include-gaps"]) {
-    assert.ok(help.stdout.includes(flag));
-  }
+  const flags = ["--history", "--library", "--query", "--provider", "--csl", "--since", "--include-gaps"];
+  for (const flag of flags) assert.ok(help.stdout.includes(flag));
 });
 
 test("invalid input never echoes file contents or overwrites output", () => {

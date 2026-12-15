@@ -8,6 +8,12 @@ import { closeSync, constants, fstatSync, openSync, readSync, writeFileSync } fr
 const help = `Usage: node reading-list.mjs RECEIPT [--query ID] [--provider NAME]
                              [--since EARLIER.json [--include-gaps]]
                              [--library CSL.json]... [--csl NEW.json]
+       node reading-list.mjs --history BASELINE NEXT [NEXT ...]
+
+History checks 2 to 32 receipts in order against a complete first run.
+Use the same first query. Exit 1 if the latest run lost baseline coverage,
+was incomplete or dropped results, 0 if clear, 2 for invalid input.
+History prints JSON only. It accepts no reading-list options.
 
 Review a full web, search or batch receipt offline. Inputs are UTF-8 JSON
 files up to 4 MiB each. The summary omits titles, URLs and query text.
@@ -68,6 +74,12 @@ function options(args) {
 
 async function main([path, ...args]) {
   if (path === "--help" && !args.length) return console.log(help);
+  if (path === "--history") {
+    check(args.length >= 2 && args.length <= 32 && args.every(file => file && !file.startsWith("-")));
+    const history = coverageHistory(args.map(file => historySnapshot(input(file))));
+    if (history.latest_affected) process.exitCode = 1;
+    return console.log(JSON.stringify(history));
+  }
   check(path && !path.startsWith("-"));
   const {flags, libraries} = options(args);
   const query = flags.get("--query"), provider = flags.get("--provider");
@@ -136,6 +148,8 @@ async function main([path, ...args]) {
 }
 
 main(process.argv.slice(2)).catch(() => {
-  console.error("Cannot prepare reading list. Check the receipt, filters, library and new output path. Use --help for usage.");
+  console.error(process.argv[2] === "--history" ?
+    "Cannot compare history. Use 2 to 32 full receipts with a complete baseline and the same first query." :
+    "Cannot prepare reading list. Check the receipt, filters, library and new output path. Use --help for usage.");
   process.exitCode = 2;
 });

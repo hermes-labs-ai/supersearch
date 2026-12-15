@@ -28,6 +28,12 @@ To check for dropped providers across runs, use the
 [offline comparison example](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs)
 with two local receipts for the same query.
 
+For [coverage history](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#track-coverage-across-runs),
+verify the standalone Node download and run
+`node reading-list.mjs --history baseline.json previous.json latest.json`.
+Keep a complete baseline fixed. Exit 1 flags the latest run, exit 2 means
+invalid input. Exit 0 can still include earlier outages in `affected_runs`.
+
 For [recurring search results](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search),
 verify the standalone Node command first. Run
 `node reading-list.mjs latest.json --since earlier.json` offline.
