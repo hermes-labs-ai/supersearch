@@ -60,6 +60,36 @@ when enough hits remain to account for them. It cannot recover missing
 attributions. For full receipt validation, also check the
 [search schema](search-receipt-v1.schema.json).
 
+### Compare browser exports
+
+After a Quick or Coverage search on [SuperSearch](https://hermes-labs.ai/supersearch),
+choose **Download full receipt** and save the file under a distinct name.
+Run the same original query again and save that receipt too.
+
+1. Open [Compare browser searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
+   For offline use, choose **Save offline copy** and open the downloaded HTML.
+2. Select the earlier and later files. **Try an example** uses synthetic data
+   to show how a provider can disappear even when both runs report `ok`.
+3. Check the original query (`q0`) and any additional queries. **Save report**
+   writes a local JSON summary with provider names, states, counts and query IDs.
+   Review the summary before sharing. Keep the originals private.
+
+The page reads full `hermes.supersearch.demo.search.v1` exports up to 4 MiB each.
+It compares the fields it uses for coverage. It does not upload files, rerun
+searches or check the accuracy of individual results. The Python comparison
+below accepts CLI receipts, which have a different format.
+
+The original query must match exactly. Additional queries match by exact
+text, even after reordering or relabeling. A provider that completed with
+zero hits counts as completed. The page flags a loss if that provider is
+missing or incomplete on the same query later. Removing a whole query
+appears as a plan change. Swapping the files reverses the comparison.
+
+URL counts include all retained results across queries, including lower
+matches. The page warns when the browser export dropped results. In that
+case, a missing URL may reflect the export limit. Search results can also
+change between runs, so the comparison cannot establish why a URL changed.
+
 ### Verify the portable comparison
 
 [Download compare.pyz](https://hermes-labs-ai.github.io/supersearch/compare.pyz)
