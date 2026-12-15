@@ -50,6 +50,14 @@ jobs:
             jq -e '.matched == 9 and .candidates == 3 and .csl_written'
           node reading-list.mjs Q2.parallel.json --library "$RUNNER_TEMP/earlier.json" --library "$RUNNER_TEMP/additions.json" |
             jq -e '.matched == 12 and .candidates == 0 and (.csl_written | not)'
+          status=0
+          node reading-list.mjs Q2.parallel.json --since Q2.serial.json --csl "$RUNNER_TEMP/reviewed.json" > "$RUNNER_TEMP/summary.json" || status=$?
+          test "$status" = 4
+          test ! -e "$RUNNER_TEMP/reviewed.json"
+          jq -e '.since.seen == 9 and .since.coverage_gaps == 3 and (.csl_written | not)' "$RUNNER_TEMP/summary.json"
+          node reading-list.mjs Q2.parallel.json --since Q2.serial.json --include-gaps --csl "$RUNNER_TEMP/reviewed.json" |
+            jq -e '.candidates == 3 and .csl_written'
+          jq -e 'length == 3 and all(.[]; .note | contains("Earlier coverage gap."))' "$RUNNER_TEMP/reviewed.json"
           python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json | jq -e '.lost_completion == ["arxiv"]'
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

@@ -209,6 +209,9 @@
   node reading-list.mjs Q2.parallel.json --library earlier.json --csl additions.json &amp;&amp;
   node reading-list.mjs Q2.parallel.json --library earlier.json --library additions.json</code></pre>
             <p>The first search had partial coverage. The second matches nine saved URLs and writes three papers to <code>additions.json</code>. The final preview checks both lists and finds all twelve URLs already saved. Check each paper before citing it.</p>
+            <p><strong>Did the papers just appear?</strong> Compare the two receipts directly to check for gaps in earlier coverage.</p>
+            <pre><code>node reading-list.mjs Q2.parallel.json --since Q2.serial.json</code></pre>
+            <p>Expect exit code 4. All three papers came from arXiv, which failed in the serial run. <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search">Review a coverage gap</a> before exporting changes.</p>
           </details>
           <p>For scheduled searches, <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-a-saved-batch">check every query in a batch</a>.</p>
           <details>

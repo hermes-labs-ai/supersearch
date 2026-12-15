@@ -67,6 +67,77 @@ function search(urls, name = "ddg") {
   };
 }
 
+test("the SQLite run flags three recovered arXiv papers and marks them on explicit export", () => {
+  const args = [parallel, "--since", serial];
+  const preview = invoke(4, ...args);
+  assert.deepEqual(preview, {
+    mode: "search", status: "ok", limited: false, results: 12, filtered: 12, unusable: 0,
+    matched: 0, duplicates: 0, candidates: 3, library: null, csl_written: false,
+    since: { mode: "search", status: "partial", limited: false, seen: 9, coverage_gaps: 3 },
+  });
+  const file = "recovered.json";
+  assert.deepEqual(invoke(4, ...args, "--csl", file), preview);
+  assert.equal(existsSync(join(work, file)), false);
+  assert.deepEqual(invoke(0, ...args, "--include-gaps", "--csl", file),
+    { ...preview, csl_written: true });
+  const papers = read(file);
+  const latest = JSON.parse(readFileSync(parallel, "utf8"));
+  assert.deepEqual(papers.map(p => p.URL), latest.results.slice(9).map(r => r.url));
+  assert.ok(papers.every(p => p.note.includes("Earlier coverage gap.")));
+  const known = invoke(0, ...args, "--library", file);
+  assert.deepEqual([known.matched, known.candidates, known.since.coverage_gaps], [3, 0, 0]);
+});
+
+test("prior matches span providers and take precedence over library matches", () => {
+  const url = "https://example.org/PRIVATE";
+  const prior = search(["HTTPS://EXAMPLE.ORG:443/PRIVATE"], "hn");
+  prior.query = "PRIVATE ddg";
+  prior.sources.push({ name: "ddg", status: "completed", result_count: 0, diagnostics: [] });
+  save("prior.json", prior);
+  save("latest.json", search([url, url + "#part", url + "/saved"]));
+  save("overlap.json", [{ URL: url }, { URL: url + "/saved" }]);
+  const result = invoke(0, "latest.json", "--provider", "ddg", "--since", "prior.json",
+    "--library", "overlap.json", "--csl", "fresh.json");
+  assert.deepEqual([result.since.seen, result.matched, result.candidates, result.since.coverage_gaps],
+    [1, 1, 1, 0]);
+  const [item] = read("fresh.json");
+  assert.equal(item.URL, url + "#part");
+  assert.doesNotMatch(item.note, /Earlier coverage gap/);
+});
+
+test("coverage follows all observations of a normalized URL regardless of result order", () => {
+  save("zero.json", search([]));
+  const data = search(["HTTPS://EXAMPLE.ORG:443/PRIVATE", "https://example.org/PRIVATE"]);
+  data.sources[0].result_count = 1;
+  data.sources.push({ name: "hn", status: "completed", result_count: 1, diagnostics: [] });
+  data.results[0].sources = ["hn"];
+  for (const rows of [data.results, [...data.results].reverse()]) {
+    const results = rows.map((row, i) => ({ ...row, rank: i + 1 }));
+    save("aliases.json", { ...data, results });
+    const path = `alias-${results[0].sources[0]}.json`;
+    const result = invoke(0, "aliases.json", "--since", "zero.json", "--csl", path);
+    const [item] = read(path);
+    assert.match(item.note, /Hacker News/);
+    assert.match(item.note, /DuckDuckGo/);
+    assert.deepEqual([result.duplicates, result.candidates, result.since.coverage_gaps], [1, 1, 0]);
+  }
+  const filtered = invoke(4, "aliases.json", "--since", "zero.json", "--provider", "hn");
+  assert.equal(filtered.since.coverage_gaps, 1);
+});
+
+test("unavailable retrieval on either side prevents export even with --include-gaps", () => {
+  const failed = search([]);
+  failed.sources[0].status = "failed";
+  failed.status = "unavailable";
+  save("down.json", failed);
+  save("up.json", search(["https://example.org/PRIVATE"]));
+  for (const [later, earlier] of [["up.json", "down.json"], ["down.json", "up.json"]]) {
+    const result = invoke(3, later, "--since", earlier, "--include-gaps", "--csl", "missing.json");
+    assert.equal(result.csl_written, false);
+    assert.equal(existsSync(join(work, "missing.json")), false);
+  }
+});
+
 test("unusable URLs and normalized duplicates count separately from library matches", () => {
   const url = "https://example.org/PRIVATE";
   save("urls.json", search([url, "HTTPS://EXAMPLE.ORG:443/PRIVATE", "/PRIVATE", url + "#part"]));
@@ -134,6 +205,12 @@ test("batch query and provider filters must match the same observation", () => {
   });
   assert.equal(invoke(0, "batch.json", "--query", "1", "--provider", "hn").candidates, 0);
   assert.equal(invoke(0, "batch.json", "--query", "2", "--provider", "hn").candidates, 1);
+  // Only the first query had a completed provider before the shared URL appeared.
+  save("first-query.json", search([]));
+  const args = ["batch.json", "--since", "first-query.json"];
+  assert.equal(invoke(0, ...args).since.coverage_gaps, 0);
+  assert.equal(invoke(4, ...args, "--query", "2").since.coverage_gaps, 1);
+  assert.equal(invoke(4, ...args, "--provider", "hn").since.coverage_gaps, 1);
 });
 
 test("a truncated web export keeps its usable result and marks the reference incomplete", () => {
@@ -154,6 +231,9 @@ test("a truncated web export keeps its usable result and marks the reference inc
   assert.equal(result.limited, true);
   assert.equal(result.results, 1);
   assert.match(read("web-list.json")[0].note, /incomplete/i);
+  save("after-web.json", { ...search([hit.url + "/new"], "hn"), query });
+  const later = invoke(4, "after-web.json", "--since", "web.json");
+  assert.deepEqual(later.since, { mode: "quick", status: "ok", limited: true, seen: 0, coverage_gaps: 1 });
 });
 
 test("a clean empty search can export an empty list while unavailable retrieval writes nothing", () => {
@@ -173,22 +253,30 @@ test("a clean empty search can export an empty list while unavailable retrieval 
 test("offline help describes all filters and file options", () => {
   const help = spawnSync(process.execPath, [app, "--help"], options);
   assert.equal(help.status, 0);
-  for (const flag of ["--library", "--query", "--provider", "--csl"]) assert.ok(help.stdout.includes(flag));
+  for (const flag of ["--library", "--query", "--provider", "--csl", "--since", "--include-gaps"]) {
+    assert.ok(help.stdout.includes(flag));
+  }
 });
 
 test("invalid input never echoes file contents or overwrites output", () => {
   writeFileSync(join(work, "PRIVATE.json"), "PRIVATE malformed");
   save("large-library.json", [{ URL: "https://example.org/", title: "x".repeat(4 * 1024 * 1024) }]);
   writeFileSync(join(work, "large.json"), " ".repeat(4 * 1024 * 1024) + readFileSync(parallel, "utf8"));
+  const wrong = JSON.parse(readFileSync(parallel, "utf8"));
+  save("wrong-query.json", { ...wrong, query: wrong.query.toLowerCase() });
   save("bad.json", { ...search([]), result_count: 1 });
   for (const args of [
     ["PRIVATE.json"], ["large.json"], ["bad.json"], [parallel, "--library", "bad.json"],
+    [parallel, "--since", "bad.json"], [parallel, "--since", "wrong-query.json"],
+    [parallel, "--since", serial, "--since", parallel], [parallel, "--include-gaps"],
+    [parallel, "--since", serial, "--include-gaps", "--include-gaps"],
     [parallel, "--library", "large-library.json"], [parallel, "--query", "q0", "--query", "q0"],
     [parallel, "--query", "PRIVATE"], [parallel, "--provider", "PRIVATE"], [parallel, "--PRIVATE"],
   ]) {
     invoke(2, ...args, "--csl", "unused.json");
     assert.equal(existsSync(join(work, "unused.json")), false);
   }
+  invoke(2, parallel, "--since");
   invoke(2, parallel, "--csl");
   invoke(2, parallel, "--csl", "PRIVATE.json");
   assert.equal(readFileSync(join(work, "PRIVATE.json"), "utf8"), "PRIVATE malformed");

@@ -126,7 +126,7 @@ POSIX shell, stop if this command fails.
 ```sh
 node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
 const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
-if (digest !== "19025f1b3f57ae3073d32bec29c6a429fbb81be43d999f7151d1f83d35a28fab") throw Error("Checksum mismatch")
+if (digest !== "6f992c060607b38beff896cbcabb4de925c7c5e89352dd65ecc0da60adbb6cb3") throw Error("Checksum mismatch")
 console.log("Verified", digest)'
 ```
 
@@ -164,6 +164,8 @@ Add any of the following options after the file.
 | --- | --- |
 | `--query ID` | Use `q0` for a single search, `q0`, `q1`, … for web queries, or the one-based query number in a batch. |
 | `--provider NAME` | Select a key present in the receipt, such as `github` or `arxiv`. Both filters must match the same observation. |
+| `--since FILE` | Compare with an earlier full receipt for the same first query. [Check for coverage gaps](#monitor-a-recurring-search) before exporting changes. |
+| `--include-gaps` | With `--since`, explicitly include candidates with gaps in earlier coverage. Their CSL notes retain the warning. |
 | `--library FILE` | Repeat for each [CSL JSON list](#check-a-reading-list-for-existing-urls). Exclude URLs found in any list. The same file and size limits apply. |
 | `--csl NEW_FILE` | Write the remaining titles and URLs as CSL JSON. Use a fresh filename. Existing files are never replaced. |
 
@@ -177,12 +179,51 @@ the remaining unique URLs. The first eligible result supplies each reference.
 Exit 0 means the review ran. Check `status` and `limited` before interpreting
 an empty selection. A valid review with no candidates writes `[]` if requested.
 Partial or truncated runs can omit relevant results. Exit 3 means retrieval
-was unavailable and only the summary was produced. Exit 2 means an input,
+was unavailable in either run. Exit 4 means at least one candidate needs
+coverage review. Both produce only a summary. Exit 2 means an input,
 filter or output error. Use a file only after a successful run with
 `csl_written` true. The command never performs a live search.
 
 For repeated runs keep the verified file and digest together. To rebuild it
 from the matching commit, see [distribution](DISTRIBUTION.md#rebuild-the-reading-list-command).
+
+### Monitor a recurring search
+
+Use the [verified command and recordings](#automate-a-reading-list) above.
+Give the latest receipt first and the earlier one after `--since`. The
+first query must match exactly, even when comparing different formats.
+
+```sh
+status=0
+node reading-list.mjs Q2.parallel.json --since Q2.serial.json || status=$?
+echo "Review exit code $status"
+```
+
+The summary shows `since.seen` of 9 and `since.coverage_gaps` of 3. The
+command exits 4 even for a preview. The three additional papers came from
+arXiv, which failed in the earlier run. They might have been available all
+along. A scheduled job should stop here and keep both receipts for review.
+
+To save these three candidates after reviewing the gap, run this separately.
+
+```sh
+node reading-list.mjs Q2.parallel.json --since Q2.serial.json --include-gaps --csl reviewed.json
+```
+
+- Filters apply to the latest run. `since.seen` counts normalized URLs already
+  present anywhere in the earlier run. Library matching runs next, so
+  `matched` counts only additional exclusions.
+- A remaining candidate has a gap if no provider that returned it under
+  the selected filters completed the same query in the earlier run.
+  When multiple results normalize to one URL, all matching observations
+  contribute to this check and the first title is kept.
+  Query text determines the match even if the IDs change. A completed
+  search with zero hits counts. If the earlier receipt dropped results
+  (`since.limited`), every remaining candidate has a gap.
+- Any gap holds the whole export by default. With `--include-gaps`, only
+  affected references get the **Earlier coverage gap** note. Exit 3 still
+  prevents export. Always check both `status` and `since.status` and both
+  truncation flags. Even a clean comparison cannot establish publication dates.
 
 ### Compare browser exports
 
@@ -192,7 +233,10 @@ Add two files or use **Try an example** to see how a provider can disappear
 even when both runs report `ok`. Try the recorded
 [serial](https://hermes-labs-ai.github.io/supersearch/Q2.serial.json) search
 first and [parallel](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json)
-second to see three added arXiv papers.
+second to see three added arXiv papers. Choose **Show titles and URLs**.
+Each paper carries an **Earlier coverage gap** label because arXiv failed
+in the serial search. Swap runs to see **Later coverage gap**. These
+warnings stay with selected references in CSL exports.
 
 Check the first query (`q0` for web and single searches, `1` for batches)
 and any additional queries. **Save report** writes a local JSON comparison.
