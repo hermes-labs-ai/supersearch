@@ -46,6 +46,7 @@ Homepage = "https://hermes-labs.ai/supersearch"
 Repository = "https://github.com/hermes-labs-ai/supersearch"
 Documentation = "https://github.com/hermes-labs-ai/supersearch#readme"
 Issues = "https://github.com/hermes-labs-ai/supersearch/issues"
+Changelog = "https://github.com/hermes-labs-ai/supersearch/releases"
 
 [project.scripts]
 supersearch = "supersearch.__main__:main"
