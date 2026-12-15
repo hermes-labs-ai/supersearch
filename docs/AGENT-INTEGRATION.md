@@ -64,8 +64,9 @@ attributions. For full receipt validation, also check the
 
 A scheduled search can still report `ok` if the job silently drops one provider.
 Compare the two **original search receipts** before sharing a summary.
-The query strings must match exactly. A batch or a `coverage.json` summary
-doesn't contain the data this example needs.
+The query strings must match exactly. Keep the original files because
+`coverage.json` omits the queries and URLs needed for comparison.
+For multi-query receipts, [compare the whole batch](#compare-a-saved-batch).
 
 From a checkout containing [compare_receipts.py](../examples/compare_receipts.py),
 run this in a fresh Python 3.10+ virtual environment. The installation may
@@ -108,6 +109,38 @@ the check. An existing failure on both sides doesn't count as a new loss.
 The script checks the fields used for comparison. It omits queries, paths,
 URLs, titles, snippets and diagnostics from the report. Review provider names
 and counts before sharing. Keep the original files local.
+
+### Compare a saved batch
+
+Two scheduled batches can both report `ok` and return exactly the same URLs
+even if the second query stopped checking Hacker News. For example, if Hacker
+News previously completed with zero hits on that query, the batch can lose
+coverage without losing a URL.
+
+Use two original `supersearch.batch.v1` files. The published 0.13.2 package
+lacks the batch coverage helper. From this checkout with the dependencies
+installed, run the example against the local source in a POSIX shell.
+
+```sh
+PYTHONPATH=src python examples/compare_receipts.py --batch --fail-on-loss baseline.json candidate.json
+```
+
+For the example above, the command exits 1 and reports
+`"lost_completion": [{"id": 2, "name": "hn"}]`. Check `queries` for each
+angle's source states and URL counts. The batch totals include each exact URL
+only once, even when several queries returned it. The report uses one-based
+IDs in place of query text. The same exit codes and privacy limits apply.
+
+- Use identical queries in the same order. Order affects which queries can
+  start before the deadline. A changed plan or a mix of single and batch
+  receipts exits 2 without a report.
+- If a worker fails, times out or never starts, that side has no source
+  receipts for the angle. Every previously completed provider on that angle
+  counts as lost. A worker that never returned a receipt on either run
+  contributes no new loss.
+- Top-level `changed_settings` compares the shared deadline. Per-query
+  deadlines reflect the time left at dispatch and can vary between runs.
+  Per-query `changed_settings` is `null` when either side lacks a receipt.
 
 ## Search several angles
 
