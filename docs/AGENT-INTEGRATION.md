@@ -312,6 +312,48 @@ keys, IDs and statuses without filenames, search text or result URLs.
 Use the run numbers to find the corresponding files in the supplied order.
 Changes to time limits or provider implementations can still affect results.
 
+### Check coverage in GitHub Actions
+
+A scheduled search may still say `ok` after a provider disappears from
+the configuration. Keep a complete receipt as your baseline. After saving
+the latest receipt, add this step to the same job on an Ubuntu runner.
+
+```yaml
+- name: Check search coverage
+  id: coverage
+  uses: hermes-labs-ai/supersearch@69fefa0c45eb39cf6ff3bea8325b1aee9618ec46
+  with:
+    receipts: |
+      saved/baseline.json
+      saved/latest.json
+```
+
+Use 2–32 full receipts, oldest first, with one workspace-relative path per
+line. Paths can contain spaces. Keep the first query identical and each file
+at most 4 MiB. Start with a complete run that dropped no results. Include
+intermediate runs to measure recovery. For example, the
+[CI replay](https://github.com/hermes-labs-ai/supersearch/blob/69fefa0c45eb39cf6ff3bea8325b1aee9618ec46/.github/workflows/ci.yml#L88)
+checks the two SQLite recordings, then repeats the first to simulate recovery.
+
+The action runs the same local `--history` command with Python 3.10+ and
+Node.js 22+. It requires no package install, search credentials or write
+permissions. GitHub downloads the action. The comparison makes no network
+requests. The job summary shows run numbers, statuses and counts. The runner
+can display input paths in logs, so keep filenames free of sensitive text.
+
+- **Latest run affected** — the step fails and sets `latest-affected` to
+  `true`. Check for lost baseline pairs, partial or unavailable retrieval
+  and dropped results. Open the files locally to inspect provider details.
+- **Recovered** — the step passes and sets `latest-affected` to `false`.
+  In the three-run replay, `latest-recoveries` and `affected-runs` both equal
+  `1`. Check `affected-runs` to require uninterrupted coverage.
+- **Invalid series** — the step fails without coverage outputs. Check file
+  paths, format, order and the baseline before interpreting the run.
+
+The other outputs are `runs`, `tracked` (baseline query and provider pairs)
+and `latest-losses`. To inspect counts after a failed step, use
+`if: always()` on the next step and check that the outputs are present.
+
 ### Compare browser exports
 
 Open [Review saved searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
