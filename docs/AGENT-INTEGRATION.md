@@ -4,6 +4,37 @@ SuperSearch uses a framework-neutral CLI/JSON and Python boundary. Product V1
 does not add LangChain, CrewAI, or MCP wrappers because they would duplicate a
 contract those hosts can already call.
 
+## Verify the offline kit
+
+[Preview the recorded SQLite search](https://hermes-labs-ai.github.io/supersearch/START.html)
+or [download supersearch-offline.zip](https://hermes-labs-ai.github.io/supersearch/supersearch-offline.zip)
+for the replay, both original receipts and the browser, Node.js and Python tools.
+The browser replay runs without installing anything.
+
+Before extracting, check the ZIP against this SHA-256 from the reviewed source.
+Stop if the digest differs.
+
+```text
+8e5000667d7dead6feb201050979ffd72b1318605495473b1a8b369f3298cdff
+```
+
+| System | Run in the download folder |
+| --- | --- |
+| macOS | `shasum -a 256 supersearch-offline.zip` |
+| Linux | `sha256sum supersearch-offline.zip` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 .\supersearch-offline.zip` |
+
+Extract the entire archive into a fresh folder. Open **START.html** inside
+`supersearch-offline`. Choose **Repeat the outage** and **Simulate recovery**.
+The first two steps use the parallel and serial SQLite recordings. The last
+two reuse those files to illustrate a longer history. **Save report** marks
+the example with `"example": true` and omits query text and result URLs.
+
+Open **compare.html** for your own full receipts. Keep the files together.
+The optional terminal examples in the replay use Python 3.10+ or Node.js 22+.
+The same folder contains the license and `SHA256SUMS` for all nine payload
+files. For a source rebuild, see [distribution](DISTRIBUTION.md#rebuild-the-offline-kit).
+
 ## CLI contract
 
 ```bash

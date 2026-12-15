@@ -6,7 +6,9 @@ on:
     paths:
       - "public-demo/**"
       - "scripts/build_compare.py"
+      - "scripts/build_offline.py"
       - "scripts/build_reading_list.py"
+      - "scripts/offline_start.html"
       - "scripts/reading_list_cli.mjs"
       - "examples/compare_receipts.py"
       - "src/supersearch/receipt_coverage.py"
@@ -35,15 +37,19 @@ jobs:
       - name: Build the offline comparison and check the recorded example
         shell: bash
         run: |
-          python3 -I -S scripts/build_compare.py public-demo
-          python3 -I -S scripts/build_reading_list.py public-demo
+          python3 -I -S scripts/build_offline.py "$RUNNER_TEMP/offline"
+          cp "$RUNNER_TEMP/offline/"* public-demo/
+          kit=$(cut -d ' ' -f 1 public-demo/supersearch-offline.zip.sha256)
+          grep -Fxq "$kit" docs/AGENT-INTEGRATION.md
           reading=$(cut -d ' ' -f 1 public-demo/reading-list.mjs.sha256)
           grep -Fq "digest !== \"$reading\"" docs/AGENT-INTEGRATION.md
-          cp product_evaluation/results/live-final/Q2.{parallel,serial}.json public-demo/
           digest=$(cut -d ' ' -f 1 public-demo/compare.pyz.sha256)
           grep -Fq "digest == \"$digest\"" docs/AGENT-INTEGRATION.md
           cd public-demo
-          sha256sum --check compare.pyz.sha256 reading-list.mjs.sha256
+          sha256sum --check compare.pyz.sha256 reading-list.mjs.sha256 supersearch-offline.zip.sha256
+          python3 -I -S -m zipfile -e supersearch-offline.zip "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked/supersearch-offline"
+          sha256sum --check SHA256SUMS
           status=0
           node reading-list.mjs --history Q2.parallel.json Q2.serial.json Q2.serial.json > "$RUNNER_TEMP/outage.json" || status=$?
           test "$status" = 1

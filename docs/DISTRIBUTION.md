@@ -51,6 +51,24 @@ Use `--report` to save the artifact hashes, import origins, receipts and
 control outcomes. These checks do not measure live search availability or
 relevance.
 
+## Rebuild the offline kit
+
+From a checkout matching the [reviewed ZIP digest](AGENT-INTEGRATION.md#verify-the-offline-kit),
+choose a new destination and use Python 3.10+ with the standard library.
+
+```sh
+python3 -I -S scripts/build_offline.py offline-site
+python3 -m pytest tests/test_portable_offline.py
+```
+
+Compare the digest in `offline-site/supersearch-offline.zip.sha256` with
+the guide. The builder reuses both standalone builders and embeds the same
+browser comparison code and recorded inputs in `START.html`. It stores
+an explicit set of files with fixed timestamps, permissions and order.
+Keep the archive inputs in LF format. After changing any input, review the
+rebuilt files and update the guide's digest. The Pages build checks the
+ZIP, verifies its extracted manifest and runs both commands.
+
 ## Rebuild the reading list command
 
 Use the repository checkout at the commit matching the

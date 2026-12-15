@@ -8,15 +8,21 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKER = b"// @include comparison"
 
 
-def build(destination: Path) -> None:
-    html = (ROOT / "public-demo/compare.html").read_bytes()
-    adapter = (ROOT / "scripts/reading_list_cli.mjs").read_bytes()
+def comparison_script(html: bytes) -> bytes:
     start = b'<script id="comparison">'
-    if html.count(start) != 1 or adapter.count(MARKER) != 1:
-        raise ValueError("Expected one comparison script and insertion point")
+    if html.count(start) != 1:
+        raise ValueError("Expected one comparison script")
     body, closing, _ = html.partition(start)[2].partition(b"</script>")
     if not closing or not body.strip():
         raise ValueError("Missing comparison script")
+    return body
+
+
+def build(destination: Path) -> None:
+    body = comparison_script((ROOT / "public-demo/compare.html").read_bytes())
+    adapter = (ROOT / "scripts/reading_list_cli.mjs").read_bytes()
+    if adapter.count(MARKER) != 1:
+        raise ValueError("Expected one insertion point")
     license_text = (ROOT / "LICENSE").read_bytes()
     license_lines = b"".join(b"// " + line + b"\n" for line in license_text.splitlines())
     content = adapter.replace(MARKER, body) + b"\n" + license_lines

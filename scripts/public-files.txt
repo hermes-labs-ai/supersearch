@@ -85,9 +85,11 @@ scripts/demo_research.sh
 scripts/export_public_candidate.py
 scripts/build-constraints.txt
 scripts/build_compare.py
+scripts/build_offline.py
 scripts/build_reading_list.py
 scripts/check_installed.py
 scripts/gen_ab_sample.py
+scripts/offline_start.html
 scripts/public-files.txt
 scripts/reading_list_cli.mjs
 skills/supersearch/SKILL.md
@@ -157,6 +159,7 @@ tests/test_intelligence_ab.py
 tests/test_intelligence_live.py
 tests/test_main.py
 tests/test_portable_compare.py
+tests/test_portable_offline.py
 tests/test_portable_reading_list.py
 tests/test_product.py
 tests/test_public_demo.py

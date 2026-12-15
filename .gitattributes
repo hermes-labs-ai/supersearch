@@ -8,3 +8,8 @@ evidence_showcase/bundles/*/snapshots/** binary
 # Portable reading list embeds the browser comparison and Node adapter.
 /public-demo/compare.html text eol=lf
 /scripts/reading_list_cli.mjs text eol=lf
+
+# Inputs stored verbatim in the offline replay.
+/scripts/offline_start.html text eol=lf
+/product_evaluation/results/live-final/Q2.parallel.json text eol=lf
+/product_evaluation/results/live-final/Q2.serial.json text eol=lf
