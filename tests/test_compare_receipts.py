@@ -138,3 +138,89 @@ def test_invalid_input_never_prints_the_path_or_payload(tmp_path, capsys):
     for raw in (b"PRIVATE", b"\xff", duplicate, invalid_number):
         bad.write_bytes(raw)
         assert "baseline" in invoke(capsys, bad, BASELINE, code=2)
+
+
+def batch_receipt(*queries, missing=None):
+    # Both angles return the same recorded URLs. Losing one needn't change the union.
+    from supersearch.batch import _merge_results
+
+    rows = []
+    for index, query in enumerate(queries, 1):
+        status = "ok"
+        receipt = json.loads((PACK / "Q1.parallel.json").read_text(encoding="utf-8"))
+        receipt["query"] = query
+        receipt["results"][0].update(url="https://PRIVATE/", title="PRIVATE", snippet="PRIVATE")
+        if index == 2 and missing:
+            status, receipt = missing, None
+        rows.append({"id": index, "query": query, "status": status, "receipt": receipt})
+    results = _merge_results(rows)
+    return {
+        "schema_version": "supersearch.batch.v1",
+        "status": "partial" if missing else "ok",
+        "deadline_seconds": 12,
+        "duration_ms": 12000,
+        "queries": rows,
+        "results": results,
+        "result_count": len(results),
+    }
+
+
+def test_batch_detects_one_lost_completion_despite_unchanged_union(tmp_path, capsys, monkeypatch):
+    data = batch_receipt("PRIVATE first", "PRIVATE second")
+    before = save(tmp_path, "before", data)
+    angle = data["queries"][1]["receipt"]
+    angle["sources"] = [s for s in angle["sources"] if s["name"] != "hn"]
+    data["deadline_seconds"] = 15
+    after = save(tmp_path, "after", data)
+    monkeypatch.setattr(socket, "socket", lambda *a, **kw: pytest.fail("unexpected network"))
+    report = invoke(capsys, before, after, "--batch")
+    assert report == invoke(capsys, before, after, "--batch", "--fail-on-loss", code=1)
+    assert report["baseline_status"] == report["candidate_status"] == "ok"
+    assert report["changed_settings"] == ["deadline_seconds"]
+    assert report["url_counts"] == {"shared": 6, "added": 0, "removed": 0}
+    assert report["lost_completion"] == [{"id": 2, "name": "hn"}]
+    assert [(q["id"], q["lost_completion"]) for q in report["queries"]] == [(1, []), (2, ["hn"])]
+    invoke(capsys, before, after, code=2)
+    invoke(capsys, before, BASELINE, "--batch", code=2)
+
+
+@pytest.mark.parametrize("status", ["not_started", "timed_out", "failed"])
+def test_batch_worker_loss_and_recovery(tmp_path, capsys, status):
+    queries = ["PRIVATE first", "PRIVATE second"]
+    before = save(tmp_path, "before", batch_receipt(*queries))
+    after = save(tmp_path, "after", batch_receipt(*queries, missing=status))
+    flags = ("--batch", "--fail-on-loss")
+    report = invoke(capsys, before, after, *flags, code=1)
+    assert report["lost_completion"] == [
+        {"id": 2, "name": name} for name in ("arxiv", "ddg", "github", "hn")
+    ]
+    angle = report["queries"][1]
+    assert angle["candidate_status"] == status
+    assert angle["changed_settings"] is None
+    assert angle["url_counts"] == {"shared": 0, "added": 0, "removed": 6}
+    assert all(row["candidate"] is None for row in angle["sources"])
+    assert not invoke(capsys, after, before, *flags)["lost_completion"]
+    assert not invoke(capsys, after, after, *flags)["lost_completion"]
+
+
+@pytest.mark.parametrize(
+    "bad", ["reordered", "shorter", "different", "deadline", "union", "nested"]
+)
+def test_batch_rejects_incomparable_plans_and_invalid_data(tmp_path, capsys, bad):
+    first, second = "PRIVATE first", "PRIVATE second"
+    before = save(tmp_path, "before", batch_receipt(first, second))
+    queries = {"reordered": (second, first), "shorter": (first,), "different": (first, "PRIVATE")}
+    data = batch_receipt(*queries.get(bad, (first, second)))
+    if bad == "deadline":
+        data["deadline_seconds"] = True
+    elif bad == "union":
+        data["results"][0]["url"] = "PRIVATE wrong URL"
+    elif bad == "nested":
+        data["queries"][1]["receipt"]["execution"]["mode"] = "PRIVATE"
+    invoke(capsys, before, save(tmp_path, bad, data), "--batch", "--fail-on-loss", code=2)
+
+
+def test_older_package_still_compares_single_receipts(monkeypatch, capsys):
+    monkeypatch.delattr(example.receipt_coverage, "project_batch_coverage", raising=False)
+    assert "batch coverage" in invoke(capsys, BASELINE, CANDIDATE, "--batch", code=2)
+    assert invoke(capsys, BASELINE, CANDIDATE)["lost_completion"] == ["arxiv"]
