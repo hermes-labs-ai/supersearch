@@ -27,8 +27,10 @@ Check each source before citing it.
 
 Choose **Download full receipt** after each run. With the same original
 query, you can [compare the two files in your browser](https://hermes-labs-ai.github.io/supersearch/compare.html)
-to see which providers finished and how many URLs changed. The page also
-[works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
+to see which providers finished. Choose **Show titles and URLs** to see
+which queries returned each changed result, then
+[save selected references as CSL JSON](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#review-changed-results-and-save-references).
+The comparison also [works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
 
 | Task | Start here |
 | --- | --- |
