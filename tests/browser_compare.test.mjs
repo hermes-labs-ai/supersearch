@@ -7,8 +7,8 @@ import { runInNewContext } from "node:vm";
 
 const html = readFileSync(new URL("../public-demo/compare.html", import.meta.url), "utf8");
 const [, script] = html.match(/<script id="comparison">([\s\S]*?)<\/script>/);
-const { compareRuns, changedRows, readingList } = runInNewContext(
-  script + "\n({ compareRuns, changedRows, readingList })",
+const { compareRuns, changedRows, readingList, inspectRun, reviewRows, matches } = runInNewContext(
+  script + "\n({ compareRuns, changedRows, readingList, inspectRun, reviewRows, matches })",
   { URL, TextEncoder, crypto: webcrypto },
 );
 
@@ -189,12 +189,17 @@ test("local review attributes changed URLs by query text and keeps reports priva
   assert.doesNotMatch(JSON.stringify(report), /example\.org|Candidate/);
 });
 
-test("omissions mark only the affected side even if both runs report ok", () => {
+function truncatedRun() {
   const after = withHits([], ["added"]);
   const receipt = after.receipts[0];
   after.execution.result_observation_count = receipt.result_count = 2;
   after.query_plan[0].sources[0].result_count = receipt.sources[0].result_count = 2;
   receipt.demo_response_limits.truncated_fields = ["results[1].url_dropped"];
+  return after;
+}
+
+test("omissions mark only the affected side even if both runs report ok", () => {
+  const after = truncatedRun();
   const before = run();
   assert.equal(compare(before, after).limited, true);
   const review = changedRows(before, after);
@@ -334,4 +339,57 @@ test("reject unrelated CLI queries and inconsistent nested counts, URLs and prov
     change(after);
     assert.throws(() => compareRuns(cli(), after), error => !error.message.includes("PRIVATE"));
   }
+});
+
+test("one saved search keeps result order and titles local while reporting provider counts", () => {
+  const parallel = recorded("parallel"), serial = recorded("serial");
+  const rows = structuredClone(reviewRows(parallel));
+  assert.deepEqual(rows.map(r => [r.url, r.title]), parallel.results.map(r => [r.url, r.title]));
+  const papers = rows.filter(r => matches(r, "q0", "arxiv"));
+  assert.equal(papers.length, 3);
+  assert.ok(papers.every(r => !r.incomplete && r.sources.join() === "arxiv"));
+  const earlier = reviewRows(serial);
+  assert.equal(earlier.length, 9);
+  assert.ok(earlier.every(r => r.incomplete && !matches(r, "", "arxiv")));
+  const report = structuredClone(inspectRun(serial));
+  assert.doesNotMatch(JSON.stringify(report), /SQLite|https:|ConnectTimeout/);
+  assert.deepEqual(report.queries[0].providers.find(p => p.name === "arxiv"),
+    { name: "arxiv", status: "failed", hits: 0 });
+});
+
+test("combined filters must match the same observation of a fused URL", () => {
+  const data = batch(), second = data.queries[1].receipt;
+  second.sources[0].name = "hn";
+  second.results[0].sources = ["hn"];
+  data.results[0].sources = ["ddg", "hn"];
+  data.results[0].observations[1].sources = ["hn"];
+  const report = structuredClone(inspectRun(data));
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE/);
+  assert.deepEqual(report.queries[2], { id: 3, status: "not_started", providers: [] });
+  const rows = structuredClone(reviewRows(data));
+  assert.equal(rows.length, 1);
+  const [row] = rows;
+  assert.deepEqual(row.lenses, [1, 2]);
+  assert.deepEqual(row.observations, [{ id: 1, sources: ["ddg"] }, { id: 2, sources: ["hn"] }]);
+  for (const pair of [["", ""], ["", "hn"], ["1", ""], ["1", "ddg"], ["2", "hn"]]) {
+    assert.ok(matches(row, ...pair));
+  }
+  for (const pair of [["1", "hn"], ["2", "ddg"], ["3", ""], ["", "github"]]) {
+    assert.equal(matches(row, ...pair), false);
+  }
+});
+
+test("single-file review distinguishes empty searches from truncated browser exports", () => {
+  const empty = cli();
+  empty.sources[0].result_count = 0;
+  Object.assign(empty, { status: "no_results", results: [], result_count: 0 });
+  const dropped = run({ dropped: true });
+  assert.equal(inspectRun(empty).summary.limited, false);
+  assert.equal(inspectRun(dropped).summary.limited, true);
+  for (const file of [empty, dropped]) assert.equal(reviewRows(file).length, 0);
+  const retained = truncatedRun();
+  retained.results[0].default_visible = false;
+  const [row] = reviewRows(retained);
+  assert.ok(row.lower && row.incomplete && matches(row, "q0", "ddg"));
+  assert.doesNotMatch(JSON.stringify(inspectRun(retained)), /PRIVATE/);
 });

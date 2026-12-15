@@ -25,13 +25,13 @@ You can share your edited queries or pin results and [export a reading list
 for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
 Check each source before citing it.
 
-Choose **Download full receipt** after each run. With the same original
-query, you can [compare the two files in your browser](https://hermes-labs-ai.github.io/supersearch/compare.html)
-to see which providers finished. Choose **Show titles and URLs** to see
-which queries returned each changed result, then
-[save selected references as CSL JSON](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#review-changed-results-and-save-references).
-You can also open the JSON output of `supersearch search` or `supersearch batch`
-in the same page. The comparison [works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
+Choose **Download full receipt** or save JSON from `supersearch search`
+or `supersearch batch`. [Open a saved search locally](https://hermes-labs-ai.github.io/supersearch/compare.html)
+to see which providers answered. Choose **Show titles and URLs** to filter
+by query and provider, then
+[save selected references as CSL JSON](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#build-a-reading-list-from-one-file).
+Add a second file with the same first query to compare coverage and changed URLs.
+The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
 
 | Task | Start here |
 | --- | --- |
