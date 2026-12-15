@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Compare saved browser searches · SuperSearch</title>
+<title>Compare saved searches · SuperSearch</title>
 <style>
 :root { --ink:#10231f; --paper:#f5f1e6; --card:#fffef8; --green:#09684f; --red:#a53521; --line:#c9c7b7; --muted:#515d54; }
 * { box-sizing:border-box }
@@ -71,10 +71,10 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
 <header><span>Hermes Labs / SuperSearch</span><a href="compare.html" download="compare.html">Save offline copy ↓</a></header>
 <main>
   <h1>What changed <em>between searches?</em></h1>
-  <p class="intro">Choose two files from <a href="https://hermes-labs.ai/supersearch">SuperSearch</a> using <strong>Download full receipt</strong>. Start with the same original query in Quick or Coverage mode. Your files stay in this tab.</p>
+  <p class="intro">Choose two JSON files with the same first query. Use <strong>Download full receipt</strong> in <a href="https://hermes-labs.ai/supersearch">SuperSearch</a> or save the output of <code>supersearch search</code> or <code>batch</code>. Your files stay in this tab.</p>
   <div class="files">
-    <label>01 / Earlier run<strong>Choose JSON file</strong><input type="file" id="earlier" accept=".json,application/json" aria-label="Earlier full browser receipt"></label>
-    <label>02 / Later run<strong>Choose JSON file</strong><input type="file" id="later" accept=".json,application/json" aria-label="Later full browser receipt"></label>
+    <label>01 / Earlier run<strong>Choose JSON file</strong><input type="file" id="earlier" accept=".json,application/json" aria-label="Earlier full search or batch receipt"></label>
+    <label>02 / Later run<strong>Choose JSON file</strong><input type="file" id="later" accept=".json,application/json" aria-label="Later full search or batch receipt"></label>
   </div>
   <div class="bar">
     <div class="tools"><button id="swap" disabled>Swap runs</button><button id="clear">Clear</button></div>
@@ -96,7 +96,7 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
       </div>
       <p class="note">Reveal local details to see which queries returned each URL. The page never opens these links.</p>
       <div id="private" hidden>
-        <p class="note">A shared query ran in both searches. An added or removed query ran in just one. The labels show where results appeared. They cannot explain the change.</p>
+        <p class="note">A shared query appears in both plans. An added or removed query appears in just one. The labels show where results appeared. They cannot explain the change.</p>
         <ul id="changed"></ul>
         <div class="tools">
           <button id="save-list" disabled>Save selected as CSL JSON ↓</button>
@@ -109,28 +109,34 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
       <thead><tr><th>Provider</th><th>Earlier</th><th>Later</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-    <p class="note">A provider that found zero results still completed its search. A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</p>
-    <p class="note">The saved report includes query IDs, provider states and counts. It omits query text, labels, URLs, titles, snippets and filenames.</p>
+    <p class="note">A clean response with zero hits counts as completed. A degraded provider returned hits with a warning. A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</p>
+    <p class="note">Different settings, source implementations or time limits can change the results. The saved report includes query IDs, provider states and counts. It omits query text, labels, URLs, titles, snippets and filenames.</p>
   </section>
 </main>
-<footer><span>Files are processed locally. Closing this tab clears the comparison.</span><a href="https://hermes-labs-ai.github.io/supersearch/#cli">Compare CLI receipts instead →</a></footer>
+<footer><span>Files are processed locally. Closing this tab clears the comparison.</span><a href="https://hermes-labs-ai.github.io/supersearch/#cli">Automate comparison with Python →</a></footer>
 <script id="comparison">
 "use strict";
-const names = {ddg: "DuckDuckGo", github: "GitHub", hn: "Hacker News", arxiv: "arXiv"};
-const completed = status => status === "ok" || status === "no_results";
+const browserNames = {ddg: "DuckDuckGo", github: "GitHub", hn: "Hacker News", arxiv: "arXiv"};
+const names = {
+  ...browserNames, semantic_scholar: "Semantic Scholar", twitter: "Twitter", x: "X",
+  searxng: "SearXNG", marginalia: "Marginalia", wiby: "Wiby", qwant: "Qwant", ecosia: "Ecosia",
+  startpage: "Startpage", eurlex: "EUR-Lex", lexology: "Lexology", ssrn: "SSRN",
+  github_deep: "GitHub Deep", opencorp: "OpenCorporates", edgar: "SEC EDGAR"
+};
+const completed = status => status === "completed" || status === "ok" || status === "no_results";
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const sameSet = (array, set) => Array.isArray(array) && array.length === set.size &&
   new Set(array).size === set.size && array.every(value => set.has(value));
 
 function check(condition) {
-  if (!condition) throw new Error("Invalid browser receipt");
+  if (!condition) throw new Error("Invalid search receipt");
 }
 
 function providers(rows) {
   check(Array.isArray(rows) && rows.length > 0 && rows.length <= 4);
   const map = new Map();
   for (const {name, status, result_count: hits} of rows) {
-    check(typeof name === "string" && Object.hasOwn(names, name) && !map.has(name));
+    check(typeof name === "string" && Object.hasOwn(browserNames, name) && !map.has(name));
     check(["ok", "no_results", "failed", "timed_out", "busy", "unknown", "not_run"].includes(status));
     check(count(hits) && (status === "ok" ? hits > 0 : hits === 0));
     map.set(name, {status, hits});
@@ -138,8 +144,102 @@ function providers(rows) {
   return map;
 }
 
-// The browser keeps the full plan, but only attaches receipts to executed queries.
+// CLI receipts use a different provider vocabulary. Keep the browser's four
+// provider allowlist and never copy a file-supplied label into the report.
 function readRun(run) {
+  if (run.schema_version === "supersearch.search.v1") return readCli(run, false);
+  if (run.schema_version === "supersearch.batch.v1") return readCli(run, true);
+  return readBrowser(run);
+}
+
+const deadline = seconds => Number.isFinite(seconds) && seconds > 0 && seconds <= 3600;
+const outcome = (hits, clean) => hits ? (clean ? "ok" : "partial") :
+  (clean ? "no_results" : "unavailable");
+
+function readSearch(receipt, id, merged) {
+  const {query, execution, status, results, sources} = receipt;
+  check(receipt.schema_version === "supersearch.search.v1" && typeof query === "string" && query.trim());
+  check(["parallel", "serial"].includes(execution?.mode) && deadline(execution.deadline_seconds) &&
+        typeof execution.deadline_enforced === "boolean");
+  check(Array.isArray(results) && results.length === receipt.result_count);
+  check(Array.isArray(sources) && sources.length);
+  const states = new Map(), remaining = new Map();
+  for (const {name, status, result_count: hits} of sources) {
+    check(typeof name === "string" && Object.hasOwn(names, name) && !states.has(name));
+    check(["completed", "degraded", "failed", "timed_out"].includes(status));
+    check(count(hits) && (status === "completed" || (status === "degraded" ? hits > 0 : hits === 0)));
+    states.set(name, {status, hits});
+    remaining.set(name, hits);
+  }
+  check(status === outcome(results.length, sources.every(s => s.status === "completed")));
+  for (const {url, sources, rank} of results) {
+    check(typeof url === "string" && url.trim() && count(rank) && rank > 0);
+    check(Array.isArray(sources) && sources.length && new Set(sources).size === sources.length);
+    if (!merged.has(url)) merged.set(url, {sources: new Set(), observations: new Map()});
+    const match = merged.get(url);
+    check(!match.observations.has(id));
+    match.observations.set(id, {rank, sources: new Set(sources)});
+    for (const name of sources) {
+      check(remaining.get(name) > 0);
+      remaining.set(name, remaining.get(name) - 1);
+      match.sources.add(name);
+    }
+  }
+  return {id, status, sources: states};
+}
+
+function readCli(run, batch) {
+  const {status, results} = run;
+  const queries = new Map(), merged = new Map(), urls = new Set();
+  if (batch) {
+    check(deadline(run.deadline_seconds) && Array.isArray(run.queries) &&
+          run.queries.length >= 1 && run.queries.length <= 32);
+    const seen = new Set();
+    for (const [index, {id, query, status, receipt}] of run.queries.entries()) {
+      check(id === index + 1 && typeof query === "string" && query.trim() && !seen.has(query.trim()));
+      seen.add(query.trim());
+      if (["not_started", "failed", "timed_out"].includes(status)) {
+        check(receipt === null);
+        queries.set(query, {id, status, sources: new Map()});
+      } else {
+        check(receipt?.query === query && receipt.status === status);
+        queries.set(query, readSearch(receipt, id, merged));
+      }
+    }
+    check(status === outcome(merged.size, run.queries.every(q => completed(q.status))));
+  } else {
+    queries.set(run.query, readSearch(run, "q0", merged));
+  }
+
+  // Verify the fused rows against the individual queries before showing the
+  // provenance or letting the user save a reference.
+  check(Array.isArray(results) && results.length === run.result_count && results.length === merged.size);
+  const rows = results.map(({url, title, sources, observations}) => {
+    const match = merged.get(url);
+    check(match && !urls.has(url) && sameSet(sources, match.sources));
+    urls.add(url);
+    if (batch) {
+      check(Array.isArray(observations) && sameSet(observations.map(o => o.query_id), match.observations));
+      for (const {query_id, rank, sources} of observations) {
+        const expected = match.observations.get(query_id);
+        check(rank === expected.rank && sameSet(sources, expected.sources));
+      }
+    }
+    return {url, title, sources, lenses: [...match.observations.keys()]};
+  });
+  const summary = {mode: batch ? "batch" : "search", status, queries: queries.size, urls: urls.size, limited: false};
+  if (batch) {
+    summary.deadline = run.deadline_seconds;
+  } else {
+    summary.execution = run.execution.mode;
+    summary.deadline = run.execution.deadline_seconds;
+    summary.enforced = run.execution.deadline_enforced;
+  }
+  return {summary, query: queries.keys().next().value, queries, urls, results: rows, limited: false};
+}
+
+// The browser keeps the full plan, but only attaches receipts to executed queries.
+function readBrowser(run) {
   check(run.schema_version === "hermes.supersearch.demo.search.v1" && run.no_llm === true);
   const schema = "hermes.supersearch.internal-retrieval.v1";
   check(run.implementation?.receipt_schema === schema &&
@@ -220,12 +320,15 @@ function readRun(run) {
     check(match && !urls.has(row.url) && sameSet(row.lenses, match.lenses) && sameSet(row.sources, match.sources));
     urls.add(row.url);
   }
-  return {summary: {mode, status: expected, queries: plan.length, urls: urls.size, limited}, queries, urls, limited};
+  const summary = {mode, status: expected, queries: plan.length, urls: urls.size, limited};
+  if (deadline(execution.run_deadline_seconds)) summary.deadline = execution.run_deadline_seconds;
+  if (deadline(execution.per_query_deadline_seconds)) summary.perQuery = execution.per_query_deadline_seconds;
+  return {summary, query: run.query, queries, urls, limited, results};
 }
 
 function compareRuns(before, after) {
   const a = readRun(before), b = readRun(after);
-  if (before.query !== after.query) throw new Error("Different original queries");
+  if (a.query !== b.query) throw new Error("Different original queries");
   const losses = [], queries = [];
   for (const text of new Set([...a.queries.keys(), ...b.queries.keys()])) {
     const left = a.queries.get(text), right = b.queries.get(text);
@@ -250,15 +353,17 @@ function compareRuns(before, after) {
   };
 }
 
-// Both runs have passed readRun. Keep all raw result data out of compareRuns.
+// Keep raw result data out of the coverage report.
 function changedRows(before, after) {
+  const a = readRun(before), b = readRun(after);
+  check(a.query === b.query);
   function uniqueTo(run, other, direction) {
-    const otherUrls = new Set(other.results.map(row => row.url));
-    const otherQueries = new Set(other.query_plan.map(item => item.query));
-    const shared = new Set(run.query_plan.filter(item => otherQueries.has(item.query)).map(item => item.id));
-    const incomplete = run.status !== "ok" ||
-      run.receipts.some(receipt => receipt.results.length < receipt.result_count);
-    return run.results.filter(row => !otherUrls.has(row.url)).map(row => {
+    const shared = new Set();
+    for (const [text, {id}] of run.queries) {
+      if (other.queries.has(text)) shared.add(id);
+    }
+    const incomplete = run.summary.status !== "ok" || run.limited;
+    return run.results.filter(row => !other.urls.has(row.url)).map(row => {
       const common = row.lenses.filter(id => shared.has(id)).length;
       return {
         direction, origin: !common ? "different" : common === row.lenses.length ? "shared" : "mixed",
@@ -267,7 +372,7 @@ function changedRows(before, after) {
       };
     });
   }
-  return [...uniqueTo(after, before, "added"), ...uniqueTo(before, after, "removed")];
+  return [...uniqueTo(b, a, "added"), ...uniqueTo(a, b, "removed")];
 }
 
 function referenceUrl(raw) {
@@ -314,22 +419,37 @@ function say(text, error = false) {
   get("message").classList.toggle("error", error);
 }
 function describe(run) {
-  return (run.mode === "quick" ? "Quick" : "Coverage") + " · " +
+  const label = {quick: "Web Quick", coverage: "Web Coverage", search: "CLI " + run.execution, batch: "CLI batch"};
+  return label[run.mode] + " · " +
     run.queries + (run.queries === 1 ? " query" : " queries") + " · " + run.status.replaceAll("_", " ");
+}
+function settings(run) {
+  if (!run.deadline) return describe(run);
+  const limit = run.enforced === false ? "no enforced deadline" : run.deadline + "s limit";
+  return describe(run) + " · " + limit + (run.perQuery ? " · " + run.perQuery + "s per query" : "");
 }
 function queryTitle(row) {
   if (!row.beforeId) return row.afterId + " · Added query";
   if (!row.afterId) return row.beforeId + " · Removed query";
-  if (row.beforeId !== row.afterId) return row.beforeId + " → " + row.afterId + " · Reordered";
-  return row.beforeId + (row.beforeId === "q0" ? " · Original query" : "");
+  if (row.beforeId !== row.afterId) {
+    const label = typeof row.beforeId === typeof row.afterId ? "Reordered" : "Same query";
+    return row.beforeId + " → " + row.afterId + " · " + label;
+  }
+  return row.beforeId + (row.beforeId === "q0" || row.beforeId === 1 ? " · First query" : "");
 }
-function state(source, inPlan) {
-  if (!source) return inPlan ? "Omitted" : "—";
-  if (completed(source.status)) return source.hits + (source.hits === 1 ? " hit" : " hits");
+function state(source, queryStatus) {
+  if (!source) {
+    if (!queryStatus) return "—";
+    if (["not_started", "failed", "timed_out"].includes(queryStatus)) return "No receipt";
+    return "Omitted";
+  }
+  const hits = source.hits + (source.hits === 1 ? " hit" : " hits");
+  if (completed(source.status)) return hits;
+  if (source.status === "degraded") return hits + " · Degraded";
   return source.status.replaceAll("_", " ");
 }
 function draw(result) {
-  get("kind").textContent = example ? "Synthetic example" : "Browser comparison";
+  get("kind").textContent = example ? "Synthetic example" : "Saved searches";
   const lost = result.losses.length;
   const removed = result.queries.filter(row => !row.afterId).length;
   const comparable = result.queries.some(row => row.afterId &&
@@ -340,7 +460,7 @@ function draw(result) {
     lost + " provider losses on shared queries";
   get("headline").textContent = title;
   get("headline").classList.toggle("loss", lost > 0);
-  get("runs").textContent = describe(result.before) + " → " + describe(result.after) +
+  get("runs").textContent = settings(result.before) + " → " + settings(result.after) +
     (removed ? " · Removed queries: " + removed : "");
   get("warning").hidden = !result.limited;
   if (result.limited) {
@@ -355,7 +475,9 @@ function draw(result) {
     const header = document.createElement("th");
     header.colSpan = 3;
     header.textContent = queryTitle(row);
-    if (row.beforeStatus && row.afterStatus && row.beforeStatus !== row.afterStatus) {
+    if (!row.beforeStatus || !row.afterStatus || row.beforeStatus === row.afterStatus) {
+      header.textContent += " · " + (row.afterStatus || row.beforeStatus).replaceAll("_", " ");
+    } else {
       header.textContent += " · " + (row.beforeStatus + " → " + row.afterStatus).replaceAll("_", " ");
     }
     get("rows").insertRow().append(header);
@@ -363,8 +485,8 @@ function draw(result) {
       const tr = get("rows").insertRow();
       if (provider.lost) tr.className = "loss";
       tr.insertCell().textContent = names[provider.name];
-      tr.insertCell().textContent = state(provider.previous, row.beforeId);
-      tr.insertCell().textContent = state(provider.current, row.afterId) + (provider.lost ? " · Lost" : "");
+      tr.insertCell().textContent = state(provider.previous, row.beforeStatus);
+      tr.insertCell().textContent = state(provider.current, row.afterStatus) + (provider.lost ? " · Lost" : "");
     }
   }
   get("review").hidden = !result.urls.added && !result.urls.removed;
@@ -387,8 +509,8 @@ function update() {
     say(files.some(Boolean) ? "Choose the other receipt to compare." : "Choose two receipts or try the synthetic example.");
     return;
   }
-  if (files[0].run.query !== files[1].run.query) {
-    say("The original queries differ. Choose two runs with exactly the same original query.", true);
+  if (files[0].query !== files[1].query) {
+    say("The first queries differ. Choose two runs with exactly the same first query.", true);
     return;
   }
   report = {...compareRuns(files[0].run, files[1].run), example};
@@ -415,14 +537,15 @@ inputs.forEach((input, i) => input.addEventListener("change", async () => {
     if (file.size > 4 * 1024 * 1024) throw new Error();
     const run = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer()));
     if (revision !== revisions[i]) return;
-    files[i] = {run, summary: readRun(run).summary};
+    const {query, summary} = readRun(run);
+    files[i] = {run, query, summary};
     update();
   } catch {
     if (revision !== revisions[i]) return;
     files[i] = null;
     update();
     say("Cannot read the " + (i ? "later" : "earlier") +
-        " file. Choose an intact full browser receipt up to 4 MiB. CLI and reading list files use different formats.", true);
+        " file. Choose a full web, search or batch receipt up to 4 MiB. Summaries and reading lists cannot be compared.", true);
   }
 }));
 get("clear").onclick = reset;
@@ -549,7 +672,7 @@ function sample(includeHn) {
     planned_query_count:queries, query_count:queries, planned_source_request_count:requests,
     source_request_count:requests, result_observation_count:queries, unique_url_count:run.results.length
   };
-  return {run, summary:readRun(run).summary};
+  return {run, query, summary:readRun(run).summary};
 }
 get("example").onclick = () => {
   reset();

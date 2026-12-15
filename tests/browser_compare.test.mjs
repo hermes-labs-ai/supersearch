@@ -229,3 +229,109 @@ test("invalid selections cannot produce a partial reading list", async () => {
     await assert.rejects(readingList([pick, { ...pick, url }]));
   }
 });
+
+function recorded(mode) {
+  const path = "../product_evaluation/results/live-final/Q2." + mode + ".json";
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+}
+
+test("recorded CLI serial and parallel searches expose the three added arXiv papers locally", () => {
+  const serial = recorded("serial"), parallel = recorded("parallel");
+  const report = compare(serial, parallel);
+  assert.equal(report.before.mode, "search");
+  assert.equal(report.before.execution, "serial");
+  assert.equal(report.after.execution, "parallel");
+  assert.equal(report.before.enforced, false);
+  assert.equal(report.after.enforced, true);
+  assert.equal(report.after.deadline, 12);
+  assert.deepEqual(report.urls, { shared: 9, added: 3, removed: 0 });
+  assert.deepEqual(report.losses, []);
+  assert.deepEqual(compare(parallel, serial).losses, [{ id: "q0", name: "arxiv" }]);
+  assert.doesNotMatch(JSON.stringify(report), /SQLite|https:|ConnectTimeout/);
+  const rows = structuredClone(changedRows(serial, parallel));
+  assert.deepEqual(rows.map(row => row.url), parallel.results.slice(9).map(row => row.url));
+  assert.ok(rows.every(row => row.direction === "added" && row.sources.join() === "arxiv"));
+});
+
+function cli(query = "PRIVATE original") {
+  return {
+    ...recorded("parallel"), query, result_count: 1,
+    sources: [{ name: "ddg", status: "completed", result_count: 1, diagnostics: [] }],
+    results: [{ ...run().receipts[0].results[0], url: "https://example.org/PRIVATE-cli" }],
+  };
+}
+
+test("CLI providers keep completed zeroes, degraded hits and diagnostics separate", () => {
+  const names = [
+    "ddg", "hn", "github", "arxiv", "semantic_scholar", "twitter", "x", "searxng",
+    "marginalia", "wiby", "qwant", "ecosia", "startpage", "eurlex", "lexology",
+    "ssrn", "github_deep", "opencorp", "edgar",
+  ];
+  const after = cli();
+  after.sources = names.map(name => ({
+    name, status: "completed", result_count: Number(name === "ddg"), diagnostics: [],
+  }));
+  after.status = "partial";
+  Object.assign(after.sources[0], { status: "degraded", diagnostics: ["PRIVATE warning"] });
+  const report = compare(run(), after);
+  assert.deepEqual(report.losses, [{ id: "q0", name: "ddg" }]);
+  const providers = report.queries[0].providers;
+  assert.deepEqual(providers.map(p => p.name).sort(), names.sort());
+  assert.deepEqual(providers.find(p => p.name === "ddg").current, { status: "degraded", hits: 1 });
+  assert.equal(compare(after, run()).losses.length, names.length - 2);
+});
+
+// Two angles found the same URL. The batch deadline left the last one unstarted.
+function batch() {
+  const queries = ["PRIVATE original", ...lenses].map((query, i) => ({
+    id: i + 1, query, status: i === 2 ? "not_started" : "ok", receipt: i === 2 ? null : cli(query),
+  }));
+  const observations = [1, 2].map(query_id => ({ query_id, rank: 1, sources: ["ddg"] }));
+  return {
+    schema_version: "supersearch.batch.v1", deadline_seconds: 15, duration_ms: 15000,
+    status: "partial", queries, result_count: 1,
+    results: [{ ...queries[0].receipt.results[0], score: 2 / 61, observations }],
+  };
+}
+
+test("batch IDs survive matching reordered web queries and reviewing fused results", () => {
+  const before = run({ hn: null, lenses: [...lenses].reverse() }), after = batch();
+  const report = compare(before, after);
+  assert.equal(report.after.mode, "batch");
+  assert.equal(report.before.perQuery, 5);
+  assert.equal(report.before.deadline, 38);
+  assert.equal(report.after.deadline, 15);
+  assert.deepEqual(report.queries.map(q => [q.beforeId, q.afterId]), [["q0", 1], ["q1", 3], ["q2", 2]]);
+  assert.deepEqual(report.losses, [{ id: 3, name: "ddg" }]);
+  assert.deepEqual(compare(after, before).losses, []);
+  const [added] = structuredClone(changedRows(before, after));
+  assert.deepEqual(added.lenses, [1, 2]);
+  assert.equal(added.origin, "shared");
+  assert.equal(added.incomplete, true);
+  assert.equal(compare(cli(), after).urls.shared, 1);
+});
+
+test("reject unrelated CLI queries and inconsistent nested counts, URLs and provenance", () => {
+  for (const change of [
+    b => { b.schema_version = "supersearch.batch-coverage.v1"; },
+    b => { b.queries[0].query = b.queries[0].receipt.query = "PRIVATE different"; },
+    b => { b.queries[0].receipt.query = "PRIVATE mismatch"; },
+    b => { b.queries[0].receipt.schema_version = "supersearch.search.v2"; },
+    b => { b.queries[0].receipt.sources[0].result_count = 0; },
+    b => { b.queries[0].receipt.sources[0].status = "failed"; },
+    b => { b.queries[0].receipt.sources.push({ name: "PRIVATE provider", status: "completed", result_count: 0 }); },
+    b => { b.queries[0].receipt.execution.deadline_seconds = 0; },
+    b => { b.queries[0].receipt.result_count++; },
+    b => { b.queries[1].id = 1; },
+    b => { b.queries[2].receipt = cli(lenses[1]); },
+    b => { b.results[0].url += "/PRIVATE"; },
+    b => { b.results[0].observations.pop(); },
+    b => { b.results[0].observations[0].query_id = 2; },
+    b => { b.results[0].observations[0].rank++; },
+    b => { b.results[0].observations[0].sources = ["hn"]; },
+  ]) {
+    const after = batch();
+    change(after);
+    assert.throws(() => compareRuns(cli(), after), error => !error.message.includes("PRIVATE"));
+  }
+});
