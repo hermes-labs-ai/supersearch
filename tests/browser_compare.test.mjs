@@ -7,8 +7,13 @@ import { runInNewContext } from "node:vm";
 
 const html = readFileSync(new URL("../public-demo/compare.html", import.meta.url), "utf8");
 const [, script] = html.match(/<script id="comparison">([\s\S]*?)<\/script>/);
-const { compareRuns, changedRows, readingList, inspectRun, reviewRows, matches } = runInNewContext(
-  script + "\n({ compareRuns, changedRows, readingList, inspectRun, reviewRows, matches })",
+const {
+  compareRuns, changedRows, readingList, inspectRun, reviewRows, matches, libraryIndex, libraryMatch,
+} = runInNewContext(
+  script + `
+    ({ compareRuns, changedRows, readingList, inspectRun, reviewRows, matches,
+       libraryIndex, libraryMatch })
+  `,
   { URL, TextEncoder, crypto: webcrypto },
 );
 
@@ -392,4 +397,49 @@ test("single-file review distinguishes empty searches from truncated browser exp
   const [row] = reviewRows(retained);
   assert.ok(row.lower && row.incomplete && matches(row, "q0", "ddg"));
   assert.doesNotMatch(JSON.stringify(inspectRun(retained)), /PRIVATE/);
+});
+
+test("library matching normalizes web URLs while preserving queries and fragments", () => {
+  const link = "https://example.org/p?q=1#top";
+  const library = libraryIndex([
+    { URL: "HTTPS://EXAMPLE.ORG:443/p?q=1#top" }, { URL: link }, { URL: "HTTP://EXAMPLE.ORG:80" },
+    {}, { url: link }, { URL: [link] }, { URL: "file:///tmp" }, { URL: "/p" },
+    { URL: "https://u@example.org/" },
+  ]);
+  assert.deepEqual([...library.urls].sort(), ["http://example.org/", link]);
+  assert.equal(library.duplicates, 1);
+  assert.equal(library.skipped, 6);
+  for (const url of [link, "http://EXAMPLE.ORG:80"]) {
+    assert.equal(libraryMatch({ url }, library), "known");
+  }
+  for (const url of [link.split("#")[0], link.replace("?q=1", "?q=2"), "https://example.org/"]) {
+    assert.equal(libraryMatch({ url }, library), "new");
+  }
+  for (const url of ["", "/relative", "mailto:test@example.org", "https://example.org/bad path"]) {
+    assert.equal(libraryMatch({ url }, library), "unavailable");
+  }
+});
+
+test("invalid or unusable libraries fail without echoing records", () => {
+  const item = { URL: "https://example.org/PRIVATE" };
+  const invalid = [null, item, [], [{}], [{ URL: "PRIVATE" }], [item, null], [item, []], [item, "PRIVATE"]];
+  for (const data of invalid) {
+    assert.throws(() => libraryIndex(data), error => !error.message.includes("PRIVATE"));
+  }
+});
+
+test("URL-only matches keep library metadata out of reports and new references", async () => {
+  const runFile = withHits(lenses, ["known", "fresh", "known"]);
+  const rows = reviewRows(runFile);
+  const [known, fresh] = await readingList(rows);
+  const library = libraryIndex([{
+    ...fresh, URL: known.URL, sources: rows[1].sources, author: [{ literal: "PRIVATE author" }],
+  }]);
+  assert.equal(libraryMatch(rows[0], library), "known");
+  assert.equal(libraryMatch({ ...rows[1], id: fresh.id }, library), "new");
+  const exported = await readingList(rows.filter(row => libraryMatch(row, library) === "new"));
+  assert.deepEqual([...exported], [fresh]);
+  assert.equal(libraryMatch(rows[1], libraryIndex(exported)), "known");
+  assert.doesNotMatch(JSON.stringify([inspectRun(runFile), compare(run(), runFile)]),
+    /PRIVATE|example\.org|Candidate|ss-[0-9a-f]{32}/);
 });
