@@ -47,6 +47,10 @@ jobs:
       - name: Check reviewed public source boundary
         run: python scripts/export_public_candidate.py --check
 
+      - name: Test the offline browser comparison
+        if: matrix.python-version == '3.12'
+        run: node --test tests/browser_compare.test.mjs
+
       - name: Lint
         run: ruff check .
 

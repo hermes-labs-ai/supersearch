@@ -25,11 +25,17 @@ You can share your edited queries or pin results and [export a reading list
 for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
 Check each source before citing it.
 
+Choose **Download full receipt** after each run. With the same original
+query, you can [compare the two files in your browser](https://hermes-labs-ai.github.io/supersearch/compare.html)
+to see which providers finished and how many URLs changed. The page also
+[works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
+
 | Task | Start here |
 | --- | --- |
 | Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
 | Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
 | Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
+| Check two full receipts from the browser | [Compare Quick and Coverage runs locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |
 | Find a provider that dropped out of a scheduled search | [Compare two saved runs with Python alone](https://hermes-labs-ai.github.io/supersearch/#cli) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
 

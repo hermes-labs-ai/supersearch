@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Compare saved browser searches · SuperSearch</title>
+<style>
+:root { --ink:#10231f; --paper:#f5f1e6; --card:#fffef8; --green:#09684f; --red:#a53521; --line:#c9c7b7; --muted:#515d54; }
+* { box-sizing:border-box }
+body { margin:0 auto; width:min(1020px,92%); color:var(--ink); background:var(--paper); font:16px/1.5 system-ui,sans-serif }
+header, .bar, footer { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+header { padding:22px 0; border-bottom:1px solid var(--line) }
+header, .tag, label, .small, button { font:700 13px/1.5 ui-monospace,monospace }
+.tag, label, header { color:var(--green); letter-spacing:.06em; text-transform:uppercase }
+a { color:var(--green); text-underline-offset:3px }
+h1,h2,p { margin:0 }
+h1 { max-width:18ch; margin:36px 0 16px; font:700 clamp(42px,6vw,72px)/1 Georgia,serif; letter-spacing:-.04em }
+h1 em { color:var(--green) }
+.intro { max-width:70ch; line-height:1.65 }
+.files { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:24px 0 12px }
+label { position:relative; padding:18px 22px; border:1px solid var(--ink); background:var(--card) }
+input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+label:hover, label:focus-within { outline:3px solid var(--green); outline-offset:2px }
+label strong { display:block; font:700 22px/1.5 Georgia,serif; letter-spacing:0; text-transform:none; color:var(--ink) }
+label strong::after { content:" +"; float:right; color:var(--green) }
+label.loaded { background:#e2eee3 }
+label.loaded strong::after { content:" ✓" }
+button { padding:9px 14px; background:transparent; border:1px solid var(--green); color:var(--green); cursor:pointer }
+button:hover, #export { color:white; background:var(--green) }
+#export:hover { background:var(--ink) }
+.tools { display:flex; gap:8px; flex-wrap:wrap }
+button:disabled { opacity:.5; pointer-events:none }
+#message { margin:20px 0; font-weight:600 }
+.error,.loss { color:var(--red) }
+#output { margin-top:24px; padding:26px; border:1px solid var(--ink); box-shadow:5px 6px 0 #d9d3c1; background:var(--card) }
+h2 { font:700 clamp(28px,4vw,40px)/1.15 Georgia,serif; margin:12px 0 }
+#runs, .note, footer { color:var(--muted); font-size:14px }
+#warning { margin:14px 0; border-left:4px solid var(--red); background:#fff2e8; padding:12px }
+.stats { margin:22px 0; display:flex; background:var(--ink); color:white }
+.stats div { flex:1; text-align:center; padding:12px 0; font-size:14px }
+.stats div+div { border-left:1px solid #5e756b }
+.stats b { display:block; font:700 30px/1.2 Georgia,serif }
+table { width:100%; border-collapse:collapse; text-align:left; table-layout:fixed; margin-bottom:16px }
+th,td { border-bottom:1px solid var(--line); padding:10px 8px; overflow-wrap:anywhere }
+thead th { text-transform:uppercase; font:700 13px ui-monospace,monospace; letter-spacing:.06em }
+tbody th { padding:16px 8px 6px; color:var(--green); font-size:14px; background:#eff2e8 }
+tr.loss { background:#fff4ed; font-weight:bold }
+footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) }
+@media(max-width:650px){
+  .files { grid-template-columns:1fr; gap:10px }
+  label { padding:12px 16px }
+  #output { padding:14px }
+  th,td { padding:9px 3px; font-size:14px }
+  .stats div { font-size:12px }
+  thead th { font-size:11px }
+}
+</style>
+</head>
+<body>
+<header><span>Hermes Labs / SuperSearch</span><a href="compare.html" download="compare.html">Save offline copy ↓</a></header>
+<main>
+  <h1>What changed <em>between searches?</em></h1>
+  <p class="intro">Choose two files from <a href="https://hermes-labs.ai/supersearch">SuperSearch</a> using <strong>Download full receipt</strong>. Start with the same original query in Quick or Coverage mode. Your files stay in this tab.</p>
+  <div class="files">
+    <label>01 / Earlier run<strong>Choose JSON file</strong><input type="file" id="earlier" accept=".json,application/json" aria-label="Earlier full browser receipt"></label>
+    <label>02 / Later run<strong>Choose JSON file</strong><input type="file" id="later" accept=".json,application/json" aria-label="Later full browser receipt"></label>
+  </div>
+  <div class="bar">
+    <div class="tools"><button id="swap" disabled>Swap runs</button><button id="clear">Clear</button></div>
+    <button id="example">Try an example</button>
+  </div>
+  <p id="message" role="status" aria-live="polite"></p>
+  <section id="output" hidden aria-labelledby="headline">
+    <div class="bar"><span class="tag" id="kind"></span><button id="export">Save report ↓</button></div>
+    <h2 id="headline"></h2>
+    <p id="runs"></p>
+    <p id="warning" hidden></p>
+    <div class="stats" aria-label="Unique URLs">
+      <div><b id="shared"></b>Shared URLs</div><div><b id="added"></b>Added URLs</div><div><b id="removed"></b>Missing URLs</div>
+    </div>
+    <table aria-label="Provider results by query">
+      <thead><tr><th>Provider</th><th>Earlier</th><th>Later</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="note">A provider that found zero results still completed its search. A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</p>
+    <p class="note">The saved report includes query IDs, provider states and counts. It omits query text, labels, URLs, titles, snippets and filenames.</p>
+  </section>
+</main>
+<footer><span>Files are processed locally. Closing this tab clears the comparison.</span><a href="https://hermes-labs-ai.github.io/supersearch/#cli">Compare CLI receipts instead →</a></footer>
+<script id="comparison">
+"use strict";
+const names = {ddg: "DuckDuckGo", github: "GitHub", hn: "Hacker News", arxiv: "arXiv"};
+const completed = status => status === "ok" || status === "no_results";
+const count = n => Number.isSafeInteger(n) && n >= 0;
+const sameSet = (array, set) => Array.isArray(array) && array.length === set.size &&
+  new Set(array).size === set.size && array.every(value => set.has(value));
+
+function check(condition) {
+  if (!condition) throw new Error("Invalid browser receipt");
+}
+
+function providers(rows) {
+  check(Array.isArray(rows) && rows.length > 0 && rows.length <= 4);
+  const map = new Map();
+  for (const {name, status, result_count: hits} of rows) {
+    check(typeof name === "string" && Object.hasOwn(names, name) && !map.has(name));
+    check(["ok", "no_results", "failed", "timed_out", "busy", "unknown", "not_run"].includes(status));
+    check(count(hits) && (status === "ok" ? hits > 0 : hits === 0));
+    map.set(name, {status, hits});
+  }
+  return map;
+}
+
+// The browser keeps the full plan, but only attaches receipts to executed queries.
+function readRun(run) {
+  check(run.schema_version === "hermes.supersearch.demo.search.v1" && run.no_llm === true);
+  const schema = "hermes.supersearch.internal-retrieval.v1";
+  check(run.implementation?.receipt_schema === schema &&
+        run.implementation.distribution === "hermes-supersearch-internal-retrieval-subset");
+  const {query_plan: plan, execution, receipts, mode, results} = run;
+  check(Array.isArray(plan) && Array.isArray(receipts) && Array.isArray(results));
+  check((mode === "quick" && plan.length === 1) ||
+        (mode === "coverage" && plan.length >= 3 && plan.length <= 6));
+  check(plan[0].query === run.query);
+  const queries = new Map(), merged = new Map();
+  let limited = false, requests = 0, planned = 0, observations = 0;
+  const statuses = [];
+  for (const [index, item] of plan.entries()) {
+    const {id, query, status} = item;
+    check(id === "q" + index && typeof query === "string" && query.trim() && !queries.has(query));
+    const sources = providers(item.sources);
+    planned += sources.size;
+    queries.set(query, {id, status, sources});
+    if (status === "not_run" || status === "failed") {
+      check(index > 0 && (status === "not_run" || index === statuses.length));
+      for (const source of sources.values()) {
+        check(source.status === (status === "failed" ? "unknown" : "not_run"));
+      }
+      continue;
+    }
+    const receipt = receipts[index];
+    check(index === statuses.length && receipt?.schema_version === schema &&
+          receipt.query === query && receipt.status === status && Array.isArray(receipt.results));
+    const actual = providers(receipt.sources);
+    check(actual.size === sources.size);
+    for (const [name, source] of actual) {
+      check(source.status !== "not_run" && source.status === sources.get(name)?.status &&
+            source.hits === sources.get(name).hits);
+    }
+    const n = receipt.result_count;
+    const clean = [...sources.values()].every(source => completed(source.status));
+    check(count(n) && n >= receipt.results.length &&
+          status === (n ? (clean ? "ok" : "partial") : (clean ? "no_results" : "unavailable")));
+    const flags = receipt.demo_response_limits?.truncated_fields ?? [];
+    check(Array.isArray(flags) && flags.every(flag => typeof flag === "string"));
+    const missing = flags.some(flag => flag === "results_count" || flag.endsWith(".url_dropped"));
+    check(missing === (n > receipt.results.length));
+    limited ||= missing;
+    const urls = new Set();
+    let hits = 0;
+    for (const source of actual.values()) hits += source.hits;
+    check(count(hits));
+    for (const row of receipt.results) {
+      check(typeof row.url === "string" && row.url.trim() && !urls.has(row.url));
+      check(Array.isArray(row.sources) && row.sources.length && new Set(row.sources).size === row.sources.length);
+      urls.add(row.url);
+      if (!merged.has(row.url)) merged.set(row.url, {sources: new Set(), lenses: new Set()});
+      const match = merged.get(row.url);
+      match.lenses.add(id);
+      for (const name of row.sources) {
+        check(actual.has(name) && --actual.get(name).hits >= 0);
+        hits--;
+        match.sources.add(name);
+      }
+    }
+    check(n - urls.size <= hits);
+    statuses.push(status);
+    requests += sources.size;
+    observations += n;
+  }
+  check(statuses.length > 0 && statuses.length === receipts.length);
+  check(count(observations));
+  const expected = statuses.every(s => s === "unavailable") ? "unavailable" :
+    statuses.length < plan.length || statuses.some(s => !completed(s)) ? "partial" :
+    results.length ? "ok" : "no_results";
+  check(run.status === expected && execution.query_count === statuses.length &&
+        execution.planned_query_count === plan.length && execution.source_request_count === requests &&
+        execution.planned_source_request_count === planned && execution.result_observation_count === observations &&
+        execution.unique_url_count === merged.size && results.length === merged.size);
+  const urls = new Set();
+  for (const row of results) {
+    const match = merged.get(row.url);
+    check(match && !urls.has(row.url) && sameSet(row.lenses, match.lenses) && sameSet(row.sources, match.sources));
+    urls.add(row.url);
+  }
+  return {summary: {mode, status: expected, queries: plan.length, urls: urls.size, limited}, queries, urls, limited};
+}
+
+function compareRuns(before, after) {
+  const a = readRun(before), b = readRun(after);
+  if (before.query !== after.query) throw new Error("Different original queries");
+  const losses = [], queries = [];
+  for (const text of new Set([...a.queries.keys(), ...b.queries.keys()])) {
+    const left = a.queries.get(text), right = b.queries.get(text);
+    const providers = [];
+    for (const name of Object.keys(names)) {
+      const previous = left?.sources.get(name) ?? null;
+      const current = right?.sources.get(name) ?? null;
+      if (!previous && !current) continue;
+      const lost = !!right && completed(previous?.status) && !completed(current?.status);
+      if (lost) losses.push({id: right.id, name});
+      providers.push({name, previous, current, lost});
+    }
+    queries.push({
+      beforeId: left?.id ?? null, afterId: right?.id ?? null,
+      beforeStatus: left?.status ?? null, afterStatus: right?.status ?? null, providers
+    });
+  }
+  const shared = [...a.urls].filter(url => b.urls.has(url)).length;
+  return {
+    before: a.summary, after: b.summary, limited: a.limited || b.limited, losses, queries,
+    urls: {shared, added: b.urls.size - shared, removed: a.urls.size - shared}
+  };
+}
+</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const inputs = [get("earlier"), get("later")];
+const files = [null, null];
+const revisions = [0, 0];
+let example = false, report = null;
+
+function say(text, error = false) {
+  get("message").textContent = text;
+  get("message").classList.toggle("error", error);
+}
+function describe(run) {
+  return (run.mode === "quick" ? "Quick" : "Coverage") + " · " +
+    run.queries + (run.queries === 1 ? " query" : " queries") + " · " + run.status.replaceAll("_", " ");
+}
+function queryTitle(row) {
+  if (!row.beforeId) return row.afterId + " · Added query";
+  if (!row.afterId) return row.beforeId + " · Removed query";
+  if (row.beforeId !== row.afterId) return row.beforeId + " → " + row.afterId + " · Reordered";
+  return row.beforeId + (row.beforeId === "q0" ? " · Original query" : "");
+}
+function state(source, inPlan) {
+  if (!source) return inPlan ? "Omitted" : "—";
+  if (completed(source.status)) return source.hits + (source.hits === 1 ? " hit" : " hits");
+  return source.status.replaceAll("_", " ");
+}
+function draw(result) {
+  get("kind").textContent = example ? "Synthetic example" : "Browser comparison";
+  const lost = result.losses.length;
+  const removed = result.queries.filter(row => !row.afterId).length;
+  const comparable = result.queries.some(row => row.afterId &&
+    row.providers.some(p => completed(p.previous?.status)));
+  const title = !comparable ? "No earlier completions on shared queries" :
+    lost === 0 ? "No provider losses on shared queries" :
+    lost === 1 ? names[result.losses[0].name] + " coverage lost on " + result.losses[0].id :
+    lost + " provider losses on shared queries";
+  get("headline").textContent = title;
+  get("headline").classList.toggle("loss", lost > 0);
+  get("runs").textContent = describe(result.before) + " → " + describe(result.after) +
+    (removed ? " · Removed queries: " + removed : "");
+  get("warning").hidden = !result.limited;
+  if (result.limited) {
+    const which = result.before.limited && result.after.limited ? "Both exports" :
+      result.before.limited ? "The earlier export" : "The later export";
+    get("warning").textContent = which + " omitted results. Counts cover only retained URLs. " +
+      "Differences may reflect the export limit.";
+  }
+  for (const key of ["shared", "added", "removed"]) get(key).textContent = result.urls[key];
+  get("rows").replaceChildren();
+  for (const row of result.queries) {
+    const header = document.createElement("th");
+    header.colSpan = 3;
+    header.textContent = queryTitle(row);
+    if (row.beforeStatus && row.afterStatus && row.beforeStatus !== row.afterStatus) {
+      header.textContent += " · " + (row.beforeStatus + " → " + row.afterStatus).replaceAll("_", " ");
+    }
+    get("rows").insertRow().append(header);
+    for (const provider of row.providers) {
+      const tr = get("rows").insertRow();
+      if (provider.lost) tr.className = "loss";
+      tr.insertCell().textContent = names[provider.name];
+      tr.insertCell().textContent = state(provider.previous, row.beforeId);
+      tr.insertCell().textContent = state(provider.current, row.afterId) + (provider.lost ? " · Lost" : "");
+    }
+  }
+  get("output").hidden = false;
+  say(example ? "Example only. Both searches returned the same URL. Swap the runs to check the reverse direction." :
+    "Comparison ready. Select either run to replace its file.");
+}
+function update() {
+  report = null;
+  get("output").hidden = true;
+  get("rows").replaceChildren();
+  get("swap").disabled = !files.every(Boolean);
+  inputs.forEach((input, i) => {
+    input.parentElement.classList.toggle("loaded", !!files[i]);
+    input.previousElementSibling.textContent = files[i] ?
+      (example ? "Example · " : "") + describe(files[i].summary) : "Choose JSON file";
+  });
+  if (!files.every(Boolean)) {
+    say(files.some(Boolean) ? "Choose the other receipt to compare." : "Choose two receipts or try the synthetic example.");
+    return;
+  }
+  if (files[0].run.query !== files[1].run.query) {
+    say("The original queries differ. Choose two runs with exactly the same original query.", true);
+    return;
+  }
+  report = {...compareRuns(files[0].run, files[1].run), example};
+  draw(report);
+}
+function reset() {
+  example = false;
+  inputs.forEach((input, i) => {
+    revisions[i]++;
+    files[i] = null;
+    input.value = "";
+  });
+  update();
+}
+inputs.forEach((input, i) => input.addEventListener("change", async () => {
+  const file = input.files[0];
+  if (!file) return;
+  if (example) reset();
+  input.value = "";
+  const revision = ++revisions[i];
+  files[i] = null;
+  update();
+  try {
+    if (file.size > 4 * 1024 * 1024) throw new Error();
+    const run = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer()));
+    if (revision !== revisions[i]) return;
+    files[i] = {run, summary: readRun(run).summary};
+    update();
+  } catch {
+    if (revision !== revisions[i]) return;
+    files[i] = null;
+    update();
+    say("Cannot read the " + (i ? "later" : "earlier") +
+        " file. Choose an intact full browser receipt up to 4 MiB. CLI and reading list files use different formats.", true);
+  }
+}));
+get("clear").onclick = reset;
+get("swap").onclick = () => { files.reverse(); update(); };
+get("export").onclick = () => {
+  if (!report) return;
+  const anchor = document.createElement("a");
+  anchor.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type:"application/json"}));
+  anchor.download = example ? "supersearch-example.json" : "supersearch-comparison.json";
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+};
+
+function sample(includeHn) {
+  const query = "Example", status = "ok", url = "https://example.org/";
+  const sources = [{name:"github", status, result_count:1}];
+  if (includeHn) sources.push({name:"hn", status:"no_results", result_count:0});
+  const schema = "hermes.supersearch.internal-retrieval.v1";
+  const result = {url, sources:["github"]};
+  const run = {
+    schema_version:"hermes.supersearch.demo.search.v1", mode:"quick", no_llm:true, query, status,
+    implementation:{receipt_schema:schema, distribution:"hermes-supersearch-internal-retrieval-subset"},
+    execution:{planned_query_count:1, query_count:1, planned_source_request_count:sources.length,
+      source_request_count:sources.length, result_observation_count:1, unique_url_count:1},
+    query_plan:[{id:"q0", query, status, sources}],
+    receipts:[{schema_version:schema, query, status, sources, result_count:1, results:[result]}],
+    results:[{...result, lenses:["q0"]}]
+  };
+  return {run, summary:readRun(run).summary};
+}
+get("example").onclick = () => {
+  reset();
+  example = true;
+  files[0] = sample(true);
+  files[1] = sample(false);
+  update();
+};
+if (location.protocol === "file:") document.querySelector("header a").hidden = true;
+reset();
+</script>
+</body>
+</html>

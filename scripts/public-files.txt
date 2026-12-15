@@ -78,6 +78,7 @@ product_evaluation/results/live-final/Q3.serial.json
 product_evaluation/results/live-final/Q3.serial.stderr.txt
 product_evaluation/run_host_trials.py
 product_evaluation/run_live_pack.py
+public-demo/compare.html
 public-demo/index.html
 pyproject.toml
 scripts/demo_research.sh
@@ -138,6 +139,7 @@ src/supersearch/verify/nli.py
 src/supersearch/verify/pipeline.py
 src/supersearch/verify/retrieval.py
 tests/__init__.py
+tests/browser_compare.test.mjs
 tests/conftest.py
 tests/test_agent_plugin.py
 tests/test_antidetect.py
