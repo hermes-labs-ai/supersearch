@@ -76,8 +76,38 @@ attributions. For full receipt validation, also check the
    **Save selected as CSL JSON** includes the selected titles and URLs for
    import into Zotero or Pandoc. Check each source before citing it.
 
-Hiding the list or changing files clears the selection. Save your list before
+Hiding the list or changing search receipts clears the selection. Save your list before
 adding a second receipt.
+
+### Check a reading list for existing URLs
+
+Use a previous SuperSearch reading list or a CSL JSON bibliography from
+your reference manager. Open a receipt and choose **Show titles and URLs**.
+Then choose **Open CSL JSON**. With two runs, the check covers the changed
+results shown in the comparison.
+
+For a reproducible example, use the [serial recording](https://hermes-labs-ai.github.io/supersearch/Q2.serial.json)
+as the first and only run. Select all nine results and save them as CSL JSON.
+Replace that receipt with the [parallel recording](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json).
+Reveal its results, open your saved list and choose **No URL match**.
+The nine matching URLs drop out, leaving three arXiv papers to review.
+
+- Choose **Matching URL** to check matches. Filters keep your selections.
+  **Selected only** shows all selected results across filters.
+- **Save unmatched selections** creates a separate CSL JSON file using only
+  selected results with eligible URLs absent from the loaded list.
+  **Save selected as CSL JSON** still saves all selections. Neither action
+  copies metadata from the imported file or updates that file.
+- **Remove list** keeps your selections. Replacing the list removes the old
+  comparison even if the new file is invalid. Hiding results or changing runs
+  clears both the comparison and selections. **Save report** omits library data.
+
+Use a UTF-8 JSON array of records up to 4 MiB. At least one record needs a
+usable HTTP or HTTPS `URL` field. The page counts duplicate URLs and skips
+records without usable URLs. It uses the same browser URL normalization as
+the export. A different query string, fragment or mirror can make the same
+work appear under another URL. Check the paper itself before adding a citation.
+Titles, authors, DOIs and citation keys do not determine a match.
 
 ### Compare browser exports
 
@@ -142,7 +172,7 @@ uses the same URL-based IDs as the browser search. When selected URLs
 normalize to the same address, only the first selection is exported.
 Check the page metadata before citing a result.
 
-Hiding the list, swapping runs, clearing or replacing a file clears your
+Hiding the list, swapping runs, clearing or replacing a search receipt clears your
 selections. **Save report** continues to omit titles and URLs even while
 the local list is visible.
 
