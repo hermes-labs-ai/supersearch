@@ -202,6 +202,13 @@
           <p>Look for <code>"lost_completion": ["arxiv"]</code>. The serial run lost three URLs. Reverse the files to see the recovery.</p>
           <p>To review the three papers, <a href="compare.html">open Q2.parallel.json in your browser</a>, choose <strong>Show titles and URLs</strong> and filter by arXiv. Save selected references as CSL JSON, or add the serial file to compare runs.</p>
           <p>Already saved a reading list? Choose <strong>Open CSL JSON</strong> in the revealed results, then <strong>No URL match</strong>. Select what to read next and save just those additions. <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#check-a-reading-list-for-existing-urls">Try the recorded example</a>.</p>
+          <details id="reading-list-cli">
+            <summary>Automate a reading list with Node.js</summary>
+            <p>Save the two recordings above and <a href="reading-list.mjs" download>download reading-list.mjs</a>. <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list">Verify its checksum</a> before running it with Node.js 22 or newer. Use a fresh directory.</p>
+            <pre><code>node reading-list.mjs Q2.serial.json --csl earlier.json &amp;&amp;
+  node reading-list.mjs Q2.parallel.json --library earlier.json --csl additions.json</code></pre>
+            <p>The first run had partial coverage. The second matches nine saved URLs and writes three papers to <code>additions.json</code>. Omit <code>--csl</code> and its filename for a counts-only preview. Check each paper before citing it.</p>
+          </details>
           <p>For scheduled searches, <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-a-saved-batch">check every query in a batch</a>.</p>
           <details>
           <summary>Inspect each receipt with the installed CLI</summary>

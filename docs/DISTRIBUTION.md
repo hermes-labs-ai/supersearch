@@ -51,6 +51,25 @@ Use `--report` to save the artifact hashes, import origins, receipts and
 control outcomes. These checks do not measure live search availability or
 relevance.
 
+## Rebuild the reading list command
+
+Use the repository checkout at the commit matching the
+[reading list digest](AGENT-INTEGRATION.md#automate-a-reading-list).
+Choose a new directory. The build uses the Python standard library.
+Running the download only requires Node.js.
+
+```sh
+python3 -I -S scripts/build_reading_list.py offline
+node offline/reading-list.mjs --help
+node --test tests/browser_compare.test.mjs tests/reading_list.test.mjs
+```
+
+The builder embeds the exact comparison script from `public-demo/compare.html`
+in `scripts/reading_list_cli.mjs` and appends the license. Keep LF line endings.
+After changing the shared logic, adapter or license, review the rebuilt bytes
+and update the guide's pinned digest. The Pages build checks that digest and
+replays the recorded SQLite example before deploying.
+
 ## Rebuild the portable comparison
 
 From the same commit as the [pinned digest](AGENT-INTEGRATION.md#verify-the-portable-comparison),

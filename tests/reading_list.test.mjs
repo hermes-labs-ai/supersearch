@@ -1,0 +1,154 @@
+// Exercise the actual portable download outside the checkout, with saved files only.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { after, before } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const work = mkdtempSync(join(tmpdir(), "reading-list-"));
+const build = join(root, "scripts/build_reading_list.py");
+const app = join(work, "download", "reading-list.mjs");
+const recorded = mode => join(root, "product_evaluation/results/live-final", `Q2.${mode}.json`);
+const serial = recorded("serial"), parallel = recorded("parallel");
+const read = name => JSON.parse(readFileSync(join(work, name), "utf8"));
+const save = (name, data) => writeFileSync(join(work, name), JSON.stringify(data));
+const options = { cwd: work, encoding: "utf8", timeout: 15000 };
+
+after(() => rmSync(work, { recursive: true }));
+before(() => execFileSync("python3", ["-I", "-S", build, "download"], options));
+
+function invoke(code, ...args) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [app, ...args], options);
+  assert.equal(status, code, stderr);
+  assert.doesNotMatch(stdout + stderr, /PRIVATE|SQLite|https?:\/\/|ConnectTimeout|\.mjs:\d/);
+  if (code === 2) {
+    assert.equal(stdout, "");
+    assert.ok(stderr.trim());
+    return;
+  }
+  assert.equal(stderr, "");
+  return JSON.parse(stdout);
+}
+
+test("the SQLite serial list excludes nine known URLs from the parallel run", () => {
+  const first = invoke(0, serial, "--csl", "earlier.json");
+  assert.equal(first.status, "partial");
+  assert.equal(first.candidates, 9);
+  const earlier = read("earlier.json");
+  assert.equal(earlier.length, 9);
+  assert.ok(earlier.every(item => /incomplete/i.test(item.note)));
+  const result = invoke(0, parallel, "--library", "earlier.json", "--csl", "new papers.json");
+  assert.deepEqual(result, {
+    mode: "search", status: "ok", limited: false, results: 12, filtered: 12, unusable: 0,
+    matched: 9, duplicates: 0, candidates: 3, library: { urls: 9, skipped: 0, duplicates: 0 },
+    csl_written: true,
+  });
+  const papers = read("new papers.json");
+  if (process.platform !== "win32") {
+    assert.equal(statSync(join(work, "new papers.json")).mode & 0o077, 0);
+  }
+  const receipt = JSON.parse(readFileSync(parallel, "utf8"));
+  assert.deepEqual(papers.map(p => p.URL), receipt.results.slice(9).map(r => r.url));
+  assert.deepEqual(read("earlier.json"), earlier);
+  const preview = invoke(0, parallel, "--query", "q0", "--provider", "arxiv");
+  assert.deepEqual(preview, { ...result, filtered: 3, library: null, matched: 0, csl_written: false });
+});
+
+function search(urls, name = "ddg") {
+  const results = urls.map((url, i) => ({ rank: i + 1, url, title: "PRIVATE title", sources: [name] }));
+  return {
+    schema_version: "supersearch.search.v1", query: "PRIVATE " + name, status: urls.length ? "ok" : "no_results",
+    execution: { mode: "parallel", deadline_seconds: 5, deadline_enforced: true },
+    sources: [{ name, result_count: urls.length, status: "completed", diagnostics: [] }],
+    results, result_count: results.length,
+  };
+}
+
+test("unusable URLs and normalized duplicates count separately from library matches", () => {
+  const url = "https://example.org/PRIVATE";
+  save("urls.json", search([url, "HTTPS://EXAMPLE.ORG:443/PRIVATE", "/PRIVATE", url + "#part"]));
+  save("refs.json", [{ URL: url }, { URL: url }, { title: "PRIVATE" }]);
+  assert.deepEqual(invoke(0, "urls.json", "--library", "refs.json", "--csl", "filtered.json"), {
+    mode: "search", status: "ok", limited: false, results: 4, filtered: 4, unusable: 1,
+    matched: 1, duplicates: 1, candidates: 1, library: { urls: 1, skipped: 1, duplicates: 1 },
+    csl_written: true,
+  });
+  assert.deepEqual(read("filtered.json").map(item => item.URL), [url + "#part"]);
+});
+
+test("batch query and provider filters must match the same observation", () => {
+  const url = "https://example.org/PRIVATE";
+  const queries = ["ddg", "hn"].map((name, i) => {
+    const receipt = search([url], name);
+    return { id: i + 1, query: receipt.query, status: "ok", receipt };
+  });
+  const observations = queries.map(({ id, receipt }) =>
+    ({ query_id: id, rank: 1, sources: receipt.results[0].sources }));
+  save("batch.json", {
+    schema_version: "supersearch.batch.v1", deadline_seconds: 10, queries, status: "ok",
+    result_count: 1, results: [{ url, sources: ["ddg", "hn"], observations }],
+  });
+  assert.equal(invoke(0, "batch.json", "--query", "1", "--provider", "hn").candidates, 0);
+  assert.equal(invoke(0, "batch.json", "--query", "2", "--provider", "hn").candidates, 1);
+});
+
+test("a truncated web export keeps its usable result and marks the reference incomplete", () => {
+  const query = "PRIVATE", schema = "hermes.supersearch.internal-retrieval.v1";
+  const sources = [{ name: "hn", status: "ok", result_count: 2 }];
+  const hit = { rank: 1, url: "https://example.org/PRIVATE", title: query, sources: ["hn"] };
+  save("web.json", {
+    schema_version: "hermes.supersearch.demo.search.v1", mode: "quick", no_llm: true, query, status: "ok",
+    implementation: { receipt_schema: schema, distribution: "hermes-supersearch-internal-retrieval-subset" },
+    query_plan: [{ id: "q0", query, status: "ok", sources }],
+    receipts: [{ schema_version: schema, query, status: "ok", sources, result_count: 2, results: [hit],
+      demo_response_limits: { truncated_fields: ["results[1].url_dropped"] } }],
+    results: [{ ...hit, lenses: ["q0"] }],
+    execution: { query_count: 1, planned_query_count: 1, source_request_count: 1,
+      planned_source_request_count: 1, result_observation_count: 2, unique_url_count: 1 },
+  });
+  const result = invoke(0, "web.json", "--csl", "web-list.json");
+  assert.equal(result.limited, true);
+  assert.equal(result.results, 1);
+  assert.match(read("web-list.json")[0].note, /incomplete/i);
+});
+
+test("a clean empty search can export an empty list while unavailable retrieval writes nothing", () => {
+  const data = search([]);
+  save("empty.json", data);
+  assert.equal(invoke(0, "empty.json", "--csl", "empty-list.json").status, "no_results");
+  assert.deepEqual(read("empty-list.json"), []);
+  data.status = "unavailable";
+  data.sources[0].status = "failed";
+  save("failed.json", data);
+  const result = invoke(3, "failed.json", "--csl", "failed-list.json");
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.csl_written, false);
+  assert.equal(existsSync(join(work, "failed-list.json")), false);
+});
+
+test("offline help describes all filters and file options", () => {
+  const help = spawnSync(process.execPath, [app, "--help"], options);
+  assert.equal(help.status, 0);
+  for (const flag of ["--library", "--query", "--provider", "--csl"]) assert.ok(help.stdout.includes(flag));
+});
+
+test("invalid input never echoes file contents or overwrites output", () => {
+  writeFileSync(join(work, "PRIVATE.json"), "PRIVATE malformed");
+  save("large-library.json", [{ URL: "https://example.org/", title: "x".repeat(4 * 1024 * 1024) }]);
+  writeFileSync(join(work, "large.json"), " ".repeat(4 * 1024 * 1024) + readFileSync(parallel, "utf8"));
+  save("bad.json", { ...search([]), result_count: 1 });
+  for (const args of [
+    ["PRIVATE.json"], ["large.json"], ["bad.json"], [parallel, "--library", "bad.json"],
+    [parallel, "--library", "large-library.json"], [parallel, "--query", "q0", "--query", "q0"],
+    [parallel, "--query", "PRIVATE"], [parallel, "--provider", "PRIVATE"], [parallel, "--PRIVATE"],
+  ]) {
+    invoke(2, ...args, "--csl", "unused.json");
+    assert.equal(existsSync(join(work, "unused.json")), false);
+  }
+  invoke(2, parallel, "--csl");
+  invoke(2, parallel, "--csl", "PRIVATE.json");
+  assert.equal(readFileSync(join(work, "PRIVATE.json"), "utf8"), "PRIVATE malformed");
+});

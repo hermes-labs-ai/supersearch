@@ -6,6 +6,8 @@ on:
     paths:
       - "public-demo/**"
       - "scripts/build_compare.py"
+      - "scripts/build_reading_list.py"
+      - "scripts/reading_list_cli.mjs"
       - "examples/compare_receipts.py"
       - "src/supersearch/receipt_coverage.py"
       - "product_evaluation/results/live-final/Q2.*.json"
@@ -34,11 +36,18 @@ jobs:
         shell: bash
         run: |
           python3 -I -S scripts/build_compare.py public-demo
+          python3 -I -S scripts/build_reading_list.py public-demo
+          reading=$(cut -d ' ' -f 1 public-demo/reading-list.mjs.sha256)
+          grep -Fq "digest !== \"$reading\"" docs/AGENT-INTEGRATION.md
           cp product_evaluation/results/live-final/Q2.{parallel,serial}.json public-demo/
           digest=$(cut -d ' ' -f 1 public-demo/compare.pyz.sha256)
           grep -Fq "digest == \"$digest\"" docs/AGENT-INTEGRATION.md
           cd public-demo
-          sha256sum --check compare.pyz.sha256
+          sha256sum --check compare.pyz.sha256 reading-list.mjs.sha256
+          node reading-list.mjs Q2.serial.json --csl "$RUNNER_TEMP/earlier.json" |
+            jq -e '.status == "partial" and .candidates == 9 and .csl_written'
+          node reading-list.mjs Q2.parallel.json --library "$RUNNER_TEMP/earlier.json" |
+            jq -e '.matched == 9 and .candidates == 3 and (.csl_written | not)'
           python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json | jq -e '.lost_completion == ["arxiv"]'
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
