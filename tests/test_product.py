@@ -395,3 +395,80 @@ def test_receipt_coverage_rejects_invalid_input_without_echo(override, monkeypat
     output = capsys.readouterr()
     assert output.out == ""
     assert output.err == "Unable to project coverage from the supplied search receipt.\n"
+
+@pytest.mark.parametrize(
+    ("state", "count", "attributions"),
+    [
+        ("failed", 1, []),
+        ("timed_out", 1, []),
+        ("degraded", 0, []),
+        ("completed", 0, [["hn"]]),
+        ("completed", 1, [["hn"], ["hn"]]),
+        ("completed", 1, [["private source"]]),
+        ("completed", 1, [["github"]]),  # registered, but absent from the receipt
+        ("completed", 1, [["hn", "hn"]]),
+        ("completed", 1, [[["private source"]]]),
+        ("completed", 1, [[]]),
+        ("completed", 1, [None]),
+        ("completed", 1, ["hn"]),
+    ],
+)
+@pytest.mark.parametrize("batch", [False, True])
+def test_coverage_rejects_contradictions_without_echo(
+    state, count, attributions, batch, monkeypatch, capsys
+):
+    from supersearch.receipt_coverage import main
+
+    results = [
+        {"url": f"https://private.invalid/{i}", "sources": names}
+        for i, names in enumerate(attributions)
+    ]
+    status = product._receipt_status(len(results), state != "completed")
+    receipt = {
+        "schema_version": product.SCHEMA_VERSION,
+        "query": "private query",
+        "status": status,
+        "result_count": len(results),
+        "results": results,
+        "sources": [{"name": "hn", "status": state, "result_count": count}],
+    }
+    if batch:
+        receipt = {
+            "schema_version": "supersearch.batch.v1",
+            "status": status,
+            "queries": [{"id": 1, "query": "private query", "status": status, "receipt": receipt}],
+            "result_count": len(results),
+            "results": results,
+        }
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(receipt)))
+    assert main(["--batch", "-"] if batch else ["-"]) == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert output.err == "Unable to project coverage from the supplied search receipt.\n"
+
+
+def test_coverage_accounts_for_each_attribution_before_deduplication():
+    from supersearch.receipt_coverage import project_coverage
+
+    receipt = {
+        "schema_version": product.SCHEMA_VERSION,
+        "status": "ok",
+        "result_count": 2,
+        "results": [{"sources": ["hn", "github"]}, {"sources": ["github"]}],
+        "sources": [
+            {"name": "hn", "status": "completed", "result_count": 2},
+            {"name": "github", "status": "completed", "result_count": 2},
+        ],
+    }
+    assert project_coverage(receipt)["sources"] == receipt["sources"]
+    # Aggregate hits still outnumber URLs, but GitHub could not supply both.
+    receipt["sources"][1]["result_count"] = 1
+    with pytest.raises(ValueError):
+        project_coverage(receipt)
+
+    # A placeholder with no provenance still needs one unclaimed hit.
+    receipt["results"][1] = {}
+    assert project_coverage(receipt)["result_count"] == 2
+    receipt["sources"][0]["result_count"] = 1
+    with pytest.raises(ValueError):
+        project_coverage(receipt)

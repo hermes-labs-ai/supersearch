@@ -34,6 +34,26 @@ Read only successful `supersearch.coverage.v1` output. Check each provider's
 status and result count. A completed provider can return zero matches.
 Use the original receipt for URLs and diagnostics.
 
+Even on success, treat contradictory counts as invalid coverage. The 0.13.2
+CLI can accept them. Failed or timed-out providers must have zero hits.
+Degraded providers must have at least one. The sum of provider hit counts can
+exceed the number of distinct results because multiple providers can find
+the same URL.
+
+For two saved runs of the same query, check for a trusted local SuperSearch
+checkout containing the [comparison example](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs)
+and a Python environment with SuperSearch installed. From that checkout,
+pass the two original receipt paths in baseline then candidate order.
+
+```sh
+python -I examples/compare_receipts.py baseline.json candidate.json
+```
+
+Report `lost_completion` even when both runs say `ok`. Check
+`changed_settings` before interpreting the difference. If prerequisites
+are missing or the command fails, report that comparison is unavailable.
+Keep both files local and never retry as a live query.
+
 For a live search with several formulations, supply each one explicitly:
 
 ```sh
