@@ -84,3 +84,45 @@ jobs:
 
       - name: Verify installed wheel and sdist behavior (offline)
         run: python scripts/check_installed.py dist/*.whl dist/*.tar.gz
+
+  coverage-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Detect the recorded arXiv outage
+        id: loss
+        continue-on-error: true
+        uses: ./
+        with:
+          receipts: |
+            product_evaluation/results/live-final/Q2.parallel.json
+            product_evaluation/results/live-final/Q2.serial.json
+
+      - name: Replay recovery without forgetting the outage
+        id: recovery
+        uses: ./
+        with:
+          receipts: |
+            product_evaluation/results/live-final/Q2.parallel.json
+            product_evaluation/results/live-final/Q2.serial.json
+            product_evaluation/results/live-final/Q2.parallel.json
+
+      - name: Check both outcomes and coverage counts
+        env:
+          LOSS: ${{ toJSON(steps.loss) }}
+          RECOVERY: ${{ toJSON(steps.recovery) }}
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          function counts(step, outcome) {
+            const { outputs, outcome: actual } = JSON.parse(step);
+            assert.equal(actual, outcome);
+            return ['runs', 'tracked', 'affected-runs', 'latest-losses', 'latest-recoveries',
+                    'latest-affected'].map(key => outputs[key]);
+          }
+          assert.deepEqual(counts(process.env.LOSS, 'failure'), ['2', '4', '1', '1', '0', 'true']);
+          assert.deepEqual(counts(process.env.RECOVERY, 'success'), ['3', '4', '1', '0', '1', 'false']);
+          JS

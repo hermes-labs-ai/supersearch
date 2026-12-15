@@ -1,0 +1,33 @@
+name: SuperSearch coverage
+description: Check saved search receipts for lost provider coverage without running a search.
+inputs:
+  receipts:
+    description: One workspace-relative JSON file per line, complete baseline first and latest last (2–32 files).
+    required: true
+outputs:
+  runs:
+    description: Number of receipts checked, including the baseline.
+    value: ${{ steps.compare.outputs.runs }}
+  tracked:
+    description: Number of baseline query and provider pairs.
+    value: ${{ steps.compare.outputs.tracked }}
+  affected-runs:
+    description: Number of runs with incomplete coverage or dropped results.
+    value: ${{ steps.compare.outputs.affected-runs }}
+  latest-losses:
+    description: Number of baseline pairs missing or incomplete in the latest run.
+    value: ${{ steps.compare.outputs.latest-losses }}
+  latest-recoveries:
+    description: Number of baseline pairs that completed again in the latest run.
+    value: ${{ steps.compare.outputs.latest-recoveries }}
+  latest-affected:
+    description: True if the latest run lost coverage, was incomplete or dropped results.
+    value: ${{ steps.compare.outputs.latest-affected }}
+runs:
+  using: composite
+  steps:
+    - id: compare
+      shell: bash
+      env:
+        RECEIPTS: ${{ inputs.receipts }}
+      run: python3 -I -S "$GITHUB_ACTION_PATH/scripts/coverage_action.py"
