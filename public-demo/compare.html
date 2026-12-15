@@ -369,7 +369,7 @@ function draw(result) {
   }
   get("review").hidden = !result.urls.added && !result.urls.removed;
   get("output").hidden = false;
-  say(example ? "Synthetic example. The original query kept its URL but lost Hacker News. Two added queries each found another URL." :
+  say(example ? "Synthetic example. Both runs share the original URL. Only Quick checked Hacker News. Coverage ran two extra queries." :
     "Comparison ready. Select either run to replace its file.");
 }
 function update() {
