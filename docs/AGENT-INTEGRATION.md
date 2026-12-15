@@ -109,6 +109,66 @@ the export. A different query string, fragment or mirror can make the same
 work appear under another URL. Check the paper itself before adding a citation.
 Titles, authors, DOIs and citation keys do not determine a match.
 
+### Automate a reading list
+
+[Download reading-list.mjs](https://hermes-labs-ai.github.io/supersearch/reading-list.mjs)
+into a fresh folder. This standalone Node.js command embeds the browser's
+receipt checks and CSL exporter. Use Node.js 22 or newer. Once downloaded,
+it runs offline without npm packages, Python, provider keys or a model.
+
+Check the download against the reviewed SHA-256 before running it. In a
+POSIX shell, stop if this command fails.
+
+```sh
+node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
+const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
+if (digest !== "104b1988032335e706f85de7b3f913466008717dcc43a771babab666579fb96e") throw Error("Checksum mismatch")
+console.log("Verified", digest)'
+```
+
+Save the [serial](https://hermes-labs-ai.github.io/supersearch/Q2.serial.json)
+and [parallel](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json)
+SQLite recordings beside the verified command. Try the counts first, then
+make a bibliography and collect only the additions.
+
+```sh
+node reading-list.mjs Q2.parallel.json --provider arxiv &&
+  node reading-list.mjs Q2.serial.json --csl earlier.json &&
+  node reading-list.mjs Q2.parallel.json --library earlier.json --csl additions.json
+```
+
+The first command reports three candidates without writing a file. The
+serial search has partial coverage. Its nine references carry a warning.
+The last command matches those nine URLs and writes the three remaining
+arXiv references to `additions.json`. Review their metadata before citing them.
+
+For your own saved web, search or batch receipt, run `node reading-list.mjs RECEIPT`.
+Add any of the following options after the file.
+
+| Option | Effect |
+| --- | --- |
+| `--query ID` | Use `q0` for a single search, `q0`, `q1`, … for web queries, or the one-based query number in a batch. |
+| `--provider NAME` | Select a key present in the receipt, such as `github` or `arxiv`. Both filters must match the same observation. |
+| `--library FILE` | Exclude normalized URLs already in a [CSL JSON list](#check-a-reading-list-for-existing-urls). |
+| `--csl NEW_FILE` | Write the remaining titles and URLs as CSL JSON. Use a fresh filename. Existing files are never replaced. |
+
+Inputs must be regular UTF-8 JSON files of at most 4 MiB each. The JSON summary
+on stdout contains counts, status, mode, a truncation flag (`limited`) and
+`csl_written`. It omits titles, URLs, queries and filenames. Of the `filtered`
+rows, `unusable` counts rejected URLs, `duplicates` counts repeats after
+normalization, `matched` counts unique library matches and `candidates` counts
+the remaining unique URLs. The first eligible result supplies each reference.
+
+Exit 0 means the review ran. Check `status` and `limited` before interpreting
+an empty selection. A valid review with no candidates writes `[]` if requested.
+Partial or truncated runs can omit relevant results. Exit 3 means retrieval
+was unavailable and only the summary was produced. Exit 2 means an input,
+filter or output error. Use a file only after a successful run with
+`csl_written` true. The command never performs a live search.
+
+For repeated runs keep the verified file and digest together. To rebuild it
+from the matching commit, see [distribution](DISTRIBUTION.md#rebuild-the-reading-list-command).
+
 ### Compare browser exports
 
 Open [Review saved searches](https://hermes-labs-ai.github.io/supersearch/compare.html).

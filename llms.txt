@@ -34,6 +34,12 @@ Use `supersearch@supersearch` for live public searches. For a saved run, use
 summary and expected source names. Keep the full receipt local.
 [Install or switch plugins](https://github.com/hermes-labs-ai/supersearch#choose-a-claude-code-plugin).
 
+For a bibliography, use the [verified offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list)
+with a full local receipt. Preview counts before writing selected URLs and
+titles. Use `--library` to exclude previously collected URLs and `--csl` with
+a fresh filename to save the remainder. Check status and truncation before
+treating a zero count as a clean result. Keep the full input and output local.
+
 For several search angles in 0.13.0 and later:
 
     supersearch batch "first angle" "second angle" --deadline 12

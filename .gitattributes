@@ -4,3 +4,7 @@ evidence_showcase/bundles/*/snapshots/** binary
 /LICENSE text eol=lf
 /examples/compare_receipts.py text eol=lf
 /src/supersearch/receipt_coverage.py text eol=lf
+
+# Portable reading list embeds the browser comparison and Node adapter.
+/public-demo/compare.html text eol=lf
+/scripts/reading_list_cli.mjs text eol=lf
