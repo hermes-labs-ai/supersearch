@@ -222,5 +222,8 @@ def test_install_examples_stop_before_using_an_incompatible_cli():
             f"  {guard}\n"
             "  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/"
             "v0.13.0/product_evaluation/results/live-final/Q2.serial.json "
+            "| supersearch receipt-coverage - &&\n"
+            "  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/"
+            "v0.13.0/product_evaluation/results/live-final/Q2.parallel.json "
             "| supersearch receipt-coverage -"
         ) in page

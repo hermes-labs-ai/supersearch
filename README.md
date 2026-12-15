@@ -124,6 +124,10 @@ The recorded receipt was captured with SuperSearch 0.11.0. It has status
 results each. arXiv failed. The original receipt's `results[].sources` shows
 which providers returned each URL.
 
+[Compare the two recorded searches](https://hermes-labs-ai.github.io/supersearch/#compare).
+The parallel run returned the same nine URLs plus three arXiv papers.
+Read the titles and decide which ones help you choose a SQLite extension.
+
 Inspect availability and a few results from the original receipt:
 
 ```bash
