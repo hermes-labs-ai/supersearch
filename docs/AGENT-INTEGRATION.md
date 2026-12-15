@@ -63,23 +63,35 @@ attributions. For full receipt validation, also check the
 ### Compare browser exports
 
 After a Quick or Coverage search on [SuperSearch](https://hermes-labs.ai/supersearch),
-choose **Download full receipt** and save the file under a distinct name.
-Run the same original query again and save that receipt too.
+choose **Download full receipt**. You can also use the JSON output of
+`supersearch search` or `supersearch batch`. Save each run under a distinct name.
+To try it without running a search, save the recorded
+[serial](https://hermes-labs-ai.github.io/supersearch/Q2.serial.json) and
+[parallel](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json)
+searches. Open them in that order to review three added arXiv papers.
 
-1. Open [Compare browser searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
+1. Open [Compare saved searches](https://hermes-labs-ai.github.io/supersearch/compare.html).
    For offline use, choose **Save offline copy** and open the downloaded HTML.
 2. Select the earlier and later files. **Try an example** uses synthetic data
    to show how a provider can disappear even when both runs report `ok`.
-3. Check the original query (`q0`) and any additional queries. **Save report**
+3. Check the first query (`q0` for web and single searches, `1` for batches)
+   and any additional queries. **Save report**
    writes a local JSON summary with provider names, states, counts and query IDs.
    Review the summary before sharing. Keep the originals private.
 
-The page reads full `hermes.supersearch.demo.search.v1` exports up to 4 MiB each.
-It compares the fields it uses for coverage. It does not upload files, rerun
-searches or check the accuracy of individual results. The Python comparison
-below accepts CLI receipts, which have a different format.
+The page accepts full `hermes.supersearch.demo.search.v1`, `supersearch.search.v1`
+and `supersearch.batch.v1` files up to 4 MiB each. Summaries and reading lists
+lack the original evidence. The page checks coverage and URL attribution,
+including batch observations. It does not upload files, rerun searches or
+check whether the results are accurate.
 
-The original query must match exactly. Additional queries match by exact
+You can mix formats when the first query matches exactly. Review the run
+modes and deadlines. The web and Python tools use different implementations,
+and a provider name alone does not guarantee identical behavior. For a
+scheduled check that requires the same queries in the same order, use the
+[Python batch comparison](#compare-a-saved-batch).
+
+Additional queries match by exact
 text, even after reordering or relabeling. A provider that completed with
 zero hits counts as completed. The page flags a loss if that provider is
 missing or incomplete on the same query later. Removing a whole query

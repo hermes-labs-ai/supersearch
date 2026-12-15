@@ -30,14 +30,15 @@ query, you can [compare the two files in your browser](https://hermes-labs-ai.gi
 to see which providers finished. Choose **Show titles and URLs** to see
 which queries returned each changed result, then
 [save selected references as CSL JSON](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#review-changed-results-and-save-references).
-The comparison also [works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
+You can also open the JSON output of `supersearch search` or `supersearch batch`
+in the same page. The comparison [works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
 
 | Task | Start here |
 | --- | --- |
 | Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
 | Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
 | Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
-| Check two full receipts from the browser | [Compare Quick and Coverage runs locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |
+| Review changed URLs in two full receipts | [Compare web, CLI and batch searches locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |
 | Find a provider that dropped out of a scheduled search | [Compare two saved runs with Python alone](https://hermes-labs-ai.github.io/supersearch/#cli) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
 
