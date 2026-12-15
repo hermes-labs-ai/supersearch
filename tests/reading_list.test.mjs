@@ -79,6 +79,47 @@ test("unusable URLs and normalized duplicates count separately from library matc
   assert.deepEqual(read("filtered.json").map(item => item.URL), [url + "#part"]);
 });
 
+test("multiple libraries exclude the union of normalized URLs, including across exports", () => {
+  const base = "https://example.org/PRIVATE";
+  save("union.json", search([base, base + "/other", base + "#new"]));
+  save("one.json", [{ URL: base }, { title: "PRIVATE" }]);
+  save("two.json", [{ URL: "HTTPS://EXAMPLE.ORG:443/PRIVATE" }, { URL: base + "/other" }]);
+  save("none.json", []);
+  const empty = invoke(0, "union.json", "--library", "none.json");
+  assert.deepEqual(empty, {
+    ...invoke(0, "union.json"), library: { urls: 0, skipped: 0, duplicates: 0 },
+  });
+  const result = invoke(0, "union.json", "--library", "one.json", "--library", "none.json",
+    "--library", "two.json", "--csl", "delta.json");
+  assert.deepEqual(result, {
+    ...empty, matched: 2, candidates: 1, library: { urls: 2, skipped: 1, duplicates: 1 },
+    csl_written: true,
+  });
+  assert.deepEqual(read("delta.json").map(item => item.URL), [base + "#new"]);
+});
+
+test("a malformed final library prevents export even after a valid input", () => {
+  save("first.json", [{ URL: "https://example.org/PRIVATE" }]);
+  save("last.json", [{ URL: "https://example.org/PRIVATE" }, null]);
+  invoke(2, parallel, "--library", "first.json", "--library", "last.json", "--csl", "partial.json");
+  assert.equal(existsSync(join(work, "partial.json")), false);
+});
+
+test("library limits include 32 files and 16 MiB independently of the receipt", () => {
+  const files = Array.from({ length: 33 }, (_, i) => `list-${i}.json`);
+  const flags = n => files.slice(0, n).flatMap(name => ["--library", name]);
+  for (const file of files) save(file, []);
+  assert.equal(invoke(0, parallel, ...flags(32)).candidates, 12);
+  invoke(2, parallel, ...flags(33));
+
+  const full = "[]".padEnd(4 * 1024 * 1024);
+  for (const file of files.slice(0, 4)) writeFileSync(join(work, file), full);
+  assert.equal(invoke(0, parallel, ...flags(4)).candidates, 12);
+  // Removing one byte and adding the next [] exceeds the combined limit by one.
+  writeFileSync(join(work, files[3]), full.slice(0, -1));
+  invoke(2, parallel, ...flags(5));
+});
+
 test("batch query and provider filters must match the same observation", () => {
   const url = "https://example.org/PRIVATE";
   const queries = ["ddg", "hn"].map((name, i) => {

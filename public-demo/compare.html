@@ -115,11 +115,11 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
           <div class="bar">
             <strong>Already in your library?</strong>
             <div class="tools">
-              <label class="picker"><span id="library-prompt">Open CSL JSON</span><input id="library" type="file" accept=".json,application/json" aria-describedby="library-help"></label>
+              <label class="picker"><span id="library-prompt">Open CSL JSON</span><input id="library" type="file" multiple accept=".json,application/json" aria-describedby="library-help"></label>
               <button id="library-clear" hidden>Remove list</button>
             </div>
           </div>
-          <p class="note" id="library-help">Open a saved reading list or CSL JSON export up to 4 MiB. Matching uses URLs only. Your file stays unchanged.</p>
+          <p class="note" id="library-help">Select your original list and any later additions together. Choose up to 32 CSL JSON files, 4 MiB each and 16 MiB total. Only URLs are compared. Your files stay unchanged.</p>
           <p class="note" id="library-status" role="status"></p>
         </div>
         <div id="filters">
@@ -455,20 +455,30 @@ function referenceUrl(raw) {
   }
 }
 
-// Use the same URL identity for library lookup and CSL export. Keep no metadata.
-function libraryIndex(data) {
-  check(Array.isArray(data) && data.length > 0);
-  const urls = new Set();
-  let skipped = 0, duplicates = 0;
+function libraryBudget(files) {
+  check(files > 0 && files <= 32);
+  let remaining = 16 * 1024 * 1024;
+  return size => {
+    check(size > 0 && size <= 4 * 1024 * 1024 && size <= remaining);
+    remaining -= size;
+  };
+}
+
+// Accumulate URLs in a fresh index for each selection. Keep no metadata.
+function libraryIndex(data, index = {urls: new Set(), skipped: 0, duplicates: 0}) {
+  check(Array.isArray(data));
+  let skipped = 0;
   for (const item of data) {
     check(item && typeof item === "object" && !Array.isArray(item));
     const url = typeof item.URL === "string" && referenceUrl(item.URL);
     if (!url) skipped++;
-    else if (urls.has(url)) duplicates++;
-    else urls.add(url);
+    else if (index.urls.has(url)) index.duplicates++;
+    else index.urls.add(url);
   }
-  check(urls.size > 0);
-  return {urls, skipped, duplicates};
+  // An empty export is valid. A nonempty file must supply a usable URL of its own.
+  check(!data.length || skipped < data.length);
+  index.skipped += skipped;
+  return index;
 }
 
 function libraryMatch(row, library) {
@@ -732,8 +742,8 @@ get("library-clear").onclick = () => {
 };
 
 get("library").onchange = async event => {
-  const file = event.target.files[0];
-  if (!file || get("private").hidden) return;
+  const files = Array.from(event.target.files);
+  if (!files.length || get("private").hidden) return;
   resetLibrary();
   selectionChanged();
   filterReview();
@@ -742,22 +752,29 @@ get("library").onchange = async event => {
   status.textContent = "Reading URLs locally…";
   get("library-clear").hidden = false;
   try {
-    if (file.size > 4 * 1024 * 1024) throw new Error();
-    const bytes = await file.arrayBuffer();
-    if (revision !== libraryRevision) return;
-    library = libraryIndex(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes)));
+    const reserve = libraryBudget(files.length);
+    for (const file of files) reserve(file.size);
+    const decoder = new TextDecoder("utf-8", {fatal:true});
+    let index;
+    for (const file of files) {
+      const bytes = await file.arrayBuffer();
+      if (revision !== libraryRevision) return;
+      index = libraryIndex(JSON.parse(decoder.decode(bytes)), index);
+    }
+    library = index;
   } catch {
     if (revision !== libraryRevision) return;
     get("library-clear").hidden = true;
     status.classList.add("error");
-    status.textContent = "No list loaded. Choose a CSL JSON array up to 4 MiB with at least one usable HTTP or HTTPS URL.";
+    status.textContent = "No list loaded. Check file sizes and formats. Each nonempty CSL JSON array needs a usable HTTP or HTTPS URL.";
     return;
   }
   const known = review.filter(row => libraryMatch(row, library) === "known").length;
   const fresh = review.filter(row => libraryMatch(row, library) === "new").length;
   const ignored = library.duplicates + library.skipped;
   const unavailable = review.length - known - fresh;
-  status.textContent = "Library · " + library.urls.size + (library.urls.size === 1 ? " unique URL" : " unique URLs") +
+  status.textContent = "Library · " + (files.length > 1 ? files.length + " files · " : "") +
+    library.urls.size + (library.urls.size === 1 ? " unique URL" : " unique URLs") +
     (ignored ? " · " + library.duplicates + " repeated · " + library.skipped + " without usable URLs" : "") +
     "\nResults · " + known + " matched · " + fresh + " unmatched" +
     (unavailable ? " · " + unavailable + " without usable URLs" : "");

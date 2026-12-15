@@ -46,8 +46,10 @@ jobs:
           sha256sum --check compare.pyz.sha256 reading-list.mjs.sha256
           node reading-list.mjs Q2.serial.json --csl "$RUNNER_TEMP/earlier.json" |
             jq -e '.status == "partial" and .candidates == 9 and .csl_written'
-          node reading-list.mjs Q2.parallel.json --library "$RUNNER_TEMP/earlier.json" |
-            jq -e '.matched == 9 and .candidates == 3 and (.csl_written | not)'
+          node reading-list.mjs Q2.parallel.json --library "$RUNNER_TEMP/earlier.json" --csl "$RUNNER_TEMP/additions.json" |
+            jq -e '.matched == 9 and .candidates == 3 and .csl_written'
+          node reading-list.mjs Q2.parallel.json --library "$RUNNER_TEMP/earlier.json" --library "$RUNNER_TEMP/additions.json" |
+            jq -e '.matched == 12 and .candidates == 0 and (.csl_written | not)'
           python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json | jq -e '.lost_completion == ["arxiv"]'
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
