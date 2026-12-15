@@ -41,8 +41,8 @@ python -m pip install hermes-supersearch==0.13.2
 supersearch --version
 ```
 
-The PyPI distribution is `hermes-supersearch`; the Python import and CLI command
-are both `supersearch`.
+The PyPI distribution is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/).
+The Python import and CLI command are both `supersearch`.
 
 [Run a live search](https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart).
 To try the receipt tools without contacting search providers,
@@ -70,7 +70,7 @@ supersearch search \
 The command saves a receipt even when retrieval is unavailable (exit `3`);
 invalid requests exit `2`. Inspect the saved receipt and source states before
 assuming an empty result means no matches. Full exit semantics are in the
-[agent integration guide](docs/AGENT-INTEGRATION.md#cli-contract).
+[agent integration guide](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#cli-contract).
 
 ### Inspect a search receipt
 
@@ -139,9 +139,9 @@ for result in receipt["results"][:3]:
 PY
 ```
 
-The [five-minute showcase](product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
+The [five-minute showcase](https://github.com/hermes-labs-ai/supersearch/blob/main/product_evaluation/FIVE-MINUTE-SHOWCASE.md) uses the
 same path and calls out what every field does and does not mean.
-The [0.12.0 live query report](product_evaluation/2026-12-05/REPORT.md) shows
+The [0.12.0 live query report](https://github.com/hermes-labs-ai/supersearch/blob/main/product_evaluation/2026-12-05/REPORT.md) shows
 how a failed provider and a completed provider with zero results appear in the
 same receipt, with commands to rerun the fixed comparison.
 
@@ -207,7 +207,7 @@ start a fresh session.
 
 The repository root is a portable [Agent Plugin](https://agent-plugins.org/) with
 a `plugin.json` manifest and the single skill
-[`skills/supersearch/SKILL.md`](skills/supersearch/SKILL.md). Skill installers
+[`skills/supersearch/SKILL.md`](https://github.com/hermes-labs-ai/supersearch/blob/main/skills/supersearch/SKILL.md). Skill installers
 can use that skill directly.
 
 **Opening a saved receipt?** Update the skill and CLI together. The 0.13.2
@@ -389,7 +389,7 @@ status. Its merged list groups identical URLs and records which queries and
 providers returned each. SuperSearch invokes no model here. The caller supplies
 the angles and uses the evidence to decide what to read next.
 
-See the [batch contract](docs/AGENT-INTEGRATION.md#search-several-angles) for
+See the [batch contract](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#search-several-angles) for
 timeouts, ranking, and the Python API.
 
 ## Python API
@@ -410,18 +410,18 @@ if receipt["status"] in {"ok", "partial"}:
 ```
 
 The JSON contract is documented in
-[`docs/search-receipt-v1.schema.json`](docs/search-receipt-v1.schema.json).
+[`docs/search-receipt-v1.schema.json`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/search-receipt-v1.schema.json).
 
 ### Integration examples
 
-- [Pydantic AI function tool](examples/pydantic-ai/README.md): an approved
+- [Pydantic AI function tool](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/pydantic-ai/README.md): an approved
   public query, source status, and offline synthetic tests.
-- [Known-item provenance](examples/known-item-provenance/README.md): an offline
+- [Known-item provenance](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/known-item-provenance/README.md): an offline
   fixture showing URL deduplication and contributing sources.
-- [Framework-neutral agent integration](docs/AGENT-INTEGRATION.md): CLI exit
+- [Framework-neutral agent integration](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md): CLI exit
   codes and Python receipt handling.
 
-The [Jupyter evidence example](examples/supersearch_evidence.ipynb) compares
+The [Jupyter evidence example](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/supersearch_evidence.ipynb) compares
 provenance and coverage across partial and unavailable searches with synthetic
 connectors. Install into an active Python environment. The notebook then runs offline.
 
@@ -458,8 +458,8 @@ receipt.
 
 DDGS itself can query several web backends. SuperSearch adds direct code,
 community, academic, regulatory, and company surfaces around that web layer.
-See [architecture](docs/ARCHITECTURE.md) and the inspected
-[capability map](docs/CAPABILITY-MAP.md).
+See [architecture](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/ARCHITECTURE.md) and the inspected
+[capability map](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/CAPABILITY-MAP.md).
 
 ## Core, optional, and experimental
 
@@ -488,7 +488,7 @@ SuperSearch does not claim that:
 
 Verify verdicts describe a relationship between a claim and named retrieved
 evidence. They are not general truth judgments. Read the
-[Verify receipt contract](docs/verify-receipt-v1.md).
+[Verify receipt contract](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/verify-receipt-v1.md).
 
 ## Network, privacy, freshness, and cost
 
@@ -502,7 +502,7 @@ but it still uses your network and compute. Optional services, credentials, or
 local models have their own costs. DDGS-backed queries may be served from a
 local JSON cache for up to 24 hours. Direct fan-out sources bypass that cache.
 Set `SUPERSEARCH_CACHE_DIR` to an isolated directory for a sandbox. See the
-[privacy and network model](docs/PRIVACY-COST.md) for on-disk retention, page
+[privacy and network model](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/PRIVACY-COST.md) for on-disk retention, page
 fetching, and optional model endpoints.
 
 ## Alternatives
@@ -516,7 +516,7 @@ SuperSearch is not a replacement for every search product:
 | managed search/extraction with accounts, quotas, and vendor infrastructure | Tavily, Exa, or Firecrawl |
 | local heterogeneous fan-out with one total deadline and source-state receipts | SuperSearch |
 
-The source-bound [comparison notes](docs/MARKET-NOTES.md) record official links,
+The source-bound [comparison notes](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/MARKET-NOTES.md) record official links,
 retrieval date, and dimensions. They make no cross-product ranking-quality or
 truth-accuracy claim.
 
@@ -544,15 +544,15 @@ semantics, and optional workflows. Live model tests remain opt-in.
 
 ## Project documents
 
-- [Agent integration](docs/AGENT-INTEGRATION.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Distribution plan](docs/DISTRIBUTION.md)
-- [Limitations](docs/LIMITATIONS.md)
-- [Privacy, network, and cost](docs/PRIVACY-COST.md)
+- [Agent integration](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md)
+- [Architecture](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/ARCHITECTURE.md)
+- [Distribution plan](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/DISTRIBUTION.md)
+- [Limitations](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/LIMITATIONS.md)
+- [Privacy, network, and cost](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/PRIVACY-COST.md)
 - [Privacy policy for the hosted SuperSearch demo](https://hermes-labs.ai/privacy)
-- [Roadmap](docs/ROADMAP.md)
-- [Product evaluation](product_evaluation/README.md)
-- [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [Apache-2.0 license](LICENSE)
+- [Roadmap](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/ROADMAP.md)
+- [Product evaluation](https://github.com/hermes-labs-ai/supersearch/blob/main/product_evaluation/README.md)
+- [Contributing](https://github.com/hermes-labs-ai/supersearch/blob/main/CONTRIBUTING.md), [security](https://github.com/hermes-labs-ai/supersearch/blob/main/SECURITY.md), and [Apache-2.0 license](https://github.com/hermes-labs-ai/supersearch/blob/main/LICENSE)
 
 For project support, [open a GitHub issue](https://github.com/hermes-labs-ai/supersearch/issues).
 
