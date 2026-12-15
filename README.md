@@ -43,6 +43,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Review changed URLs in two full receipts | [Compare web, CLI and batch searches locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |
 | Find a provider that dropped out of a scheduled search | [Compare two saved runs with Python alone](https://hermes-labs-ai.github.io/supersearch/#cli) |
 | Export references missing from a bibliography without another search | [Run the offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list) |
+| Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
 
 Install with Python 3.10 or newer and network access for live queries:

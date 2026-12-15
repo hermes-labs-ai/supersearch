@@ -28,6 +28,13 @@ To check for dropped providers across runs, use the
 [offline comparison example](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs)
 with two local receipts for the same query.
 
+For [recurring search results](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search),
+verify the standalone Node command first. Run
+`node reading-list.mjs latest.json --since earlier.json` offline.
+Exit 4 holds an export for coverage review. Keep both receipts and inspect
+`since.coverage_gaps`. A recovered source can return old pages. Never
+automatically retry with `--include-gaps`.
+
 In Claude Code, enable only one plugin for `/supersearch:supersearch`.
 Use `supersearch@supersearch` for live public searches. For a saved run, use
 `supersearch-coverage-review@anthropic-plugin-directory` with only a coverage

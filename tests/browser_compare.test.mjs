@@ -180,14 +180,15 @@ test("local review attributes changed URLs by query text and keeps reports priva
   assert.deepEqual(report.urls, { shared: 1, added: 3, removed: 2 });
   const rows = structuredClone(changedRows(before, after));
   const summary = rows.map(row => [
-    new URL(row.url).pathname.slice(1), row.direction, row.origin, row.lenses, row.lower,
+    new URL(row.url).pathname.slice(1), row.direction, row.origin,
+    row.lenses, row.lower, row.coverageGap,
   ]).sort();
   assert.deepEqual(summary, [
-    ["both", "added", "mixed", ["q3", "q4"], false],
-    ["first", "removed", "shared", ["q2", "q3"], false],
-    ["first/", "added", "shared", ["q1"], false],
-    ["gone", "removed", "different", ["q1"], false],
-    ["new", "added", "different", ["q2"], true],
+    ["both", "added", "mixed", ["q3", "q4"], false, false],
+    ["first", "removed", "shared", ["q2", "q3"], false, false],
+    ["first/", "added", "shared", ["q1"], false, false],
+    ["gone", "removed", "different", ["q1"], false, true],
+    ["new", "added", "different", ["q2"], true, true],
   ]);
   assert.ok(rows.every(row => !row.incomplete && row.sources.join() === "ddg"));
   assert.deepEqual(compare(before, after), report);
@@ -210,6 +211,10 @@ test("omissions mark only the affected side even if both runs report ok", () => 
   const review = changedRows(before, after);
   assert.equal(review.find(row => row.direction === "added").incomplete, true);
   assert.equal(review.find(row => row.direction === "removed").incomplete, false);
+  for (const rows of [review, changedRows(after, before)]) {
+    assert.equal(rows.find(row => row.url === before.results[0].url).coverageGap, true);
+    assert.equal(rows.find(row => row.url === after.results[0].url).coverageGap, false);
+  }
 });
 
 test("CSL export uses only selected URLs and matches stable browser reading list IDs", async () => {
@@ -261,6 +266,23 @@ test("recorded CLI serial and parallel searches expose the three added arXiv pap
   const rows = structuredClone(changedRows(serial, parallel));
   assert.deepEqual(rows.map(row => row.url), parallel.results.slice(9).map(row => row.url));
   assert.ok(rows.every(row => row.direction === "added" && row.sources.join() === "arxiv"));
+});
+
+test("recovered arXiv papers retain the opposite coverage caveat in CSL", async () => {
+  const serial = recorded("serial"), parallel = recorded("parallel");
+  for (const [before, after, side] of [
+    [serial, parallel, "Earlier"], [parallel, serial, "Later"],
+  ]) {
+    const rows = changedRows(before, after);
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every(row => row.coverageGap === true && !row.incomplete));
+    const entries = await readingList(rows);
+    assert.equal(entries.length, 3);
+    for (const entry of entries) {
+      assert.ok(entry.note.includes(side + " coverage gap."));
+      assert.doesNotMatch(entry.note, /incomplete/);
+    }
+  }
 });
 
 function cli(query = "PRIVATE original") {
@@ -362,12 +384,44 @@ test("one saved search keeps result order and titles local while reporting provi
     { name: "arxiv", status: "failed", hits: 0 });
 });
 
-test("combined filters must match the same observation of a fused URL", () => {
+test("reordered queries distinguish completed, skipped and unrelated failures", async () => {
+  const browser = withHits([...lenses].reverse(), ["root", "beta", "alpha"], "failed");
+  const rows = changedRows(batch(), browser).filter(row => row.direction === "added");
+  assert.deepEqual(Array.from(rows, row => [row.lenses[0], row.coverageGap]), [
+    ["q0", false], ["q1", true], ["q2", false],
+  ]);
+  const [root] = await readingList(rows);
+  assert.match(root.note, /incomplete/);
+  assert.doesNotMatch(root.note, /coverage gap/i);
+});
+
+function mixedBatch() {
   const data = batch(), second = data.queries[1].receipt;
   second.sources[0].name = "hn";
   second.results[0].sources = ["hn"];
   data.results[0].sources = ["ddg", "hn"];
   data.results[0].observations[1].sources = ["hn"];
+  return data;
+}
+
+test("a completed provider on the wrong query cannot explain a missing URL", () => {
+  const earlier = mixedBatch(), later = mixedBatch();
+  // Earlier searched HN on the root and DDG on alpha. Later did the opposite.
+  for (const [i, name] of ["hn", "ddg"].entries()) {
+    const receipt = earlier.queries[i].receipt;
+    receipt.sources[0].name = name;
+    receipt.results[0].sources = [name];
+    receipt.results[0].url = earlier.results[0].url = "https://example.org/old";
+    earlier.results[0].observations[i].sources = [name];
+  }
+  assert.deepEqual(Array.from(changedRows(earlier, later), r => r.coverageGap), [true, true]);
+  const extra = { name: "hn", status: "completed", result_count: 0, diagnostics: [] };
+  earlier.queries[1].receipt.sources.push(extra);
+  assert.deepEqual(Array.from(changedRows(earlier, later), r => r.coverageGap), [false, true]);
+});
+
+test("combined filters must match the same observation of a fused URL", () => {
+  const data = mixedBatch();
   const report = structuredClone(inspectRun(data));
   assert.doesNotMatch(JSON.stringify(report), /PRIVATE/);
   assert.deepEqual(report.queries[2], { id: 3, status: "not_started", providers: [] });

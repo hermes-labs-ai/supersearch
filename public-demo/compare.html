@@ -110,7 +110,7 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
       </div>
       <p class="note">Reveal local details to see which queries returned each URL. The page never opens these links.</p>
       <div id="private" hidden>
-        <p id="origins" class="note">A shared query appears in both plans. An added or removed query appears in just one. The labels show where results appeared. They cannot explain the change.</p>
+        <p id="origins" class="note">A shared query appears in both plans. A coverage gap means the other run dropped results or had no completed provider for this URL on the same query. A change alone cannot tell you when a page appeared or disappeared.</p>
         <div class="library">
           <div class="bar">
             <strong>Already in your library?</strong>
@@ -382,7 +382,10 @@ function inspectRun(raw) {
 }
 
 function reviewRows(raw) {
-  const run = readRun(raw);
+  return rowsForReview(readRun(raw));
+}
+
+function rowsForReview(run) {
   const incomplete = run.summary.status !== "ok" || run.limited;
   return run.results.map(({url, title, sources, lenses, observations, default_visible}) => ({
     url, title: typeof title === "string" ? title : "", sources, lenses, observations,
@@ -394,6 +397,21 @@ function matches(row, queryId, provider) {
   // The same URL can come from different providers on different queries.
   return row.observations.some(({id, sources}) =>
     (!queryId || String(id) === queryId) && (!provider || sources.includes(provider)));
+}
+
+// Query IDs can change between runs. Compare the provider on the same query
+// text, and only use observations that survive both current filters.
+function coverageGapFor(run, other, queryId, provider) {
+  const previous = new Map();
+  for (const [text, {id}] of run.queries) {
+    if (!queryId || String(id) === queryId) previous.set(id, other.queries.get(text)?.sources);
+  }
+  return row => other.limited || !row.observations.some(({id, sources}) =>
+    sources.some(name => (!provider || name === provider) && completed(previous.get(id)?.get(name)?.status)));
+}
+
+function gapLabel(row) {
+  return row.direction === "removed" ? "Later coverage gap" : "Earlier coverage gap";
 }
 
 function compareRuns(before, after) {
@@ -428,6 +446,7 @@ function changedRows(before, after) {
   const a = readRun(before), b = readRun(after);
   check(a.query === b.query);
   function uniqueTo(run, other, direction) {
+    const hasGap = coverageGapFor(run, other);
     const shared = new Set();
     for (const [text, {id}] of run.queries) {
       if (other.queries.has(text)) shared.add(id);
@@ -438,7 +457,7 @@ function changedRows(before, after) {
       return {
         direction, origin: !common ? "different" : common === row.lenses.length ? "shared" : "mixed",
         lenses: row.lenses, sources: row.sources, url: row.url, lower: row.default_visible === false,
-        title: typeof row.title === "string" ? row.title : "", incomplete
+        title: typeof row.title === "string" ? row.title : "", incomplete, coverageGap: hasGap(row)
       };
     });
   }
@@ -495,7 +514,8 @@ async function readingList(selectedRows) {
     if (entries.has(url)) continue;
     const title = row.title.replace(/[\p{Cc}\s]+/gu, " ").trim().replaceAll("<", "‹").replaceAll(">", "›");
     const providers = row.sources.map(name => names[name]).join(", ");
-    const caveat = row.incomplete ? " Search coverage was incomplete." : "";
+    const caveat = (row.incomplete ? " Search coverage was incomplete." : "") +
+      (row.coverageGap ? " " + gapLabel(row) + "." : "");
     // Match the website's CSL IDs, including when a result changes rank.
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
     const key = Array.from(new Uint8Array(hash, 0, 16), b => b.toString(16).padStart(2, "0")).join("");
@@ -831,6 +851,7 @@ function renderRow(row, index) {
   reason.textContent = row.observations ? "Result " + (index + 1) :
     row.sources.map(name => names[name]).join(", ");
   if (row.lower) reason.textContent += " · Lower match";
+  if (row.coverageGap) reason.textContent += " · " + gapLabel(row);
   if (library) {
     const match = libraryMatch(row, library);
     if (match === "known") reason.textContent += " · Matching URL";
