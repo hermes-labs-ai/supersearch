@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SuperSearch CLI | Inspect a partial web search in JSON</title>
-    <meta name="description" content="See which sources answered a SQLite vector search. Inspect nine results and an arXiv failure, check the JSON with SuperSearch, or try the query in your browser." />
+    <meta name="description" content="Compare two recorded SQLite searches. See why one returned nine results and the other returned twelve, then check the three papers arXiv found." />
     <link rel="canonical" href="https://hermes-labs-ai.github.io/supersearch/" />
     <style>
       :root {
@@ -51,6 +51,27 @@
       .truth { margin-top: 22px; padding: 20px 22px; display: grid; grid-template-columns: auto 1fr; gap: 20px; border-left: 5px solid var(--red); background: #fff8f4; }
       .truth strong { color: var(--red); }
       .truth p { margin: 0; font-family: Georgia, serif; font-size: 19px; }
+      #compare { padding-top: 36px; border-top: 1px solid var(--line); }
+      #compare h2 { max-width: 19ch; line-height: 1.04; }
+      .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 28px; }
+      .comparison > * { min-width: 0; }
+      .comparison table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      .comparison th, .comparison td { text-align: left; vertical-align: top; padding: 14px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+      .comparison th:first-child { width: 25%; padding-left: 0; }
+      .comparison th { font-size: 14px; }
+      .comparison td { font: 20px/1.2 Georgia, serif; }
+      .comparison thead th { border-bottom: 2px solid var(--ink); }
+      .comparison a, summary { color: var(--green); }
+      .comparison .failed { color: var(--red); }
+      .comparison .note { font-size: 13px; color: var(--muted); line-height: 1.55; }
+      .papers { padding: 24px; background: var(--card); border: 1px solid var(--ink); }
+      .papers h3 { margin: 0; font: bold 26px/1.12 Georgia, serif; }
+      .papers ol { padding-left: 32px; }
+      .papers li { padding: 6px 0 6px 4px; font: 19px/1.35 Georgia, serif; }
+      .papers li::marker { font: bold 13px ui-monospace, monospace; color: var(--muted); }
+      .papers details { border-top: 1px solid var(--line); padding-top: 16px; }
+      .papers summary { cursor: pointer; font-weight: bold; line-height: 1.5; }
+      .papers details p { margin-bottom: 0; font: 18px/1.4 Georgia, serif; }
       .split { padding: 64px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; border-top: 1px solid var(--line); }
       .lane { padding: 26px; border: 1px solid var(--ink); background: var(--card); }
       .lane h2 { margin: 12px 0; font-family: Georgia, serif; font-size: 32px; }
@@ -70,7 +91,8 @@
         .hero { padding: 28px 0 0; gap: 12px; }
         .split { padding: 32px 0; }
         .truth { grid-template-columns: 1fr; gap: 10px; }
-        .hero, .split { grid-template-columns: 1fr; }
+        .hero, .split, .comparison { grid-template-columns: 1fr; }
+        .comparison { gap: 16px; }
         .stages { grid-template-columns: 1fr 1fr; }
         .stage:nth-child(2) { border-right: 0; }
         .stage:nth-child(-n+2) { border-bottom: 1px solid var(--ink); }
@@ -81,6 +103,10 @@
       }
       @media (max-width: 480px) {
         header { flex-wrap: wrap; gap: 12px; }
+        .comparison th, .comparison td { padding: 12px 4px; }
+        .comparison th { font-size: 12px; }
+        .comparison td { font-size: 17px; }
+        .papers { padding: 16px; }
         .stage { padding: 12px; }
         .stage strong { font-size: 21px; margin-top: 12px; }
       }
@@ -97,7 +123,7 @@
         <div>
           <div class="eyebrow">SuperSearch CLI · Recorded example</div>
           <h1>Nine results.<br /><em>One source failed.</em></h1>
-          <p class="lede">Which sources did your search miss? SuperSearch saves the links it found and the status of each source in one JSON file. See what happened when we looked for SQLite vector search extensions.</p>
+          <p class="lede">Which sources did your search miss? SuperSearch saves the links it found and the status of each source in one JSON file. See what happened when we looked for SQLite vector search extensions. <a href="#compare">Compare two runs of the same query.</a></p>
         </div>
         <div class="boundary">
           <strong>Try the SQLite query</strong>
@@ -127,15 +153,50 @@
         <div class="truth"><strong>PARTIAL COVERAGE</strong><p>The arXiv request failed before it could return matches. If you need papers, retry that source before drawing a conclusion. Count results carefully, too. Entries 2 and 7 point to the same repository with different trailing slashes.</p></div>
       </section>
 
+      <section class="replay wrap" id="compare" aria-labelledby="compare-title">
+        <div class="label">Same SQLite query · 18 July 2026</div>
+        <h2 id="compare-title">What did arXiv add?</h2>
+        <p class="lede">Both runs returned the same nine URLs from DDG, Hacker News and GitHub. The parallel run also returned three papers. Which would you read to choose a SQLite extension?</p>
+        <div class="comparison">
+          <div>
+            <table aria-label="Recorded search coverage">
+              <thead>
+                <tr><th scope="col">Receipt</th><th scope="col"><a href="https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json">Serial JSON</a></th><th scope="col"><a href="https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.parallel.json">Parallel JSON</a></th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Status</th><td>partial</td><td>ok</td></tr>
+                <tr><th scope="row">Results</th><td>9</td><td>12</td></tr>
+                <tr><th scope="row">arXiv</th><td class="failed">Failed</td><td>3 papers</td></tr>
+              </tbody>
+            </table>
+            <p class="note">These searches ran separately. The serial run had no enforced deadline. The parallel run had a 12-second deadline. Two recordings cannot tell us whether the execution mode caused the difference.</p>
+            <a href="#cli">Check both receipts with the CLI ↓</a>
+          </div>
+          <article class="papers">
+            <h3>Three titles to review</h3>
+            <ol start="10">
+              <li><a href="https://arxiv.org/abs/2509.05750v1">Toward Efficient and Scalable Design of In-Memory Graph-Based Vector Search</a></li>
+              <li><a href="https://arxiv.org/abs/2605.05991v1">A Case-Driven Multi-Agent Framework for E-Commerce Search Relevance</a></li>
+              <li><a href="https://arxiv.org/abs/1812.01848v2">A note on free vector balleans</a></li>
+            </ol>
+            <details>
+              <summary>Why set aside result 12?</summary>
+              <p>The word “vector” matches, but the abstract discusses vector spaces and coarse structures. It gives no guidance on choosing a SQLite extension. An <code>ok</code> receipt means the sources completed. You still need to check each result for relevance.</p>
+            </details>
+          </article>
+        </div>
+      </section>
+
       <section class="split wrap" id="cli" aria-label="Use SuperSearch">
         <article class="lane">
           <div class="label">Python 3.10+ · macOS or Linux</div>
-          <h2>Check the saved search</h2>
-          <p>In a fresh virtual environment, install the CLI and fetch the recorded JSON from GitHub. The coverage check runs locally without contacting search providers.</p>
+          <h2>Check both saved searches</h2>
+          <p>In a fresh virtual environment, install the CLI and fetch both recordings from GitHub. Each coverage check runs locally without contacting search providers. Run the whole block together.</p>
           <pre><code>python -m pip install hermes-supersearch==0.13.2 &amp;&amp;
   supersearch --help | grep -Fq 'supersearch receipt-coverage ' &amp;&amp;
-  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json | supersearch receipt-coverage -</code></pre>
-          <p>Look for <code>"status": "partial"</code>, <code>"result_count": 9</code> and <code>"status": "failed"</code> under <code>arxiv</code>.</p>
+  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json | supersearch receipt-coverage - &amp;&amp;
+  curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.parallel.json | supersearch receipt-coverage -</code></pre>
+          <p>The serial summary prints first with <code>"status": "partial"</code> and nine results. In the parallel summary, look for <code>"status": "ok"</code>, twelve results and three matches under <code>arxiv</code>.</p>
           <p><a href="https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart">Run your own CLI search</a></p>
         </article>
         <article class="lane">
