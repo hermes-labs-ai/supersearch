@@ -1,12 +1,16 @@
 // Run the exact comparison shipped in the downloadable HTML, without a DOM or network.
 import assert from "node:assert/strict";
+import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 const html = readFileSync(new URL("../public-demo/compare.html", import.meta.url), "utf8");
 const [, script] = html.match(/<script id="comparison">([\s\S]*?)<\/script>/);
-const compareRuns = runInNewContext(script + "\ncompareRuns", { URL });
+const { compareRuns, changedRows, readingList } = runInNewContext(
+  script + "\n({ compareRuns, changedRows, readingList })",
+  { URL, TextEncoder, crypto: webcrypto },
+);
 
 function compare(before, after) {
   const report = JSON.stringify(compareRuns(before, after));
@@ -140,5 +144,88 @@ test("reject unrelated or inconsistent inputs without revealing their contents",
     change(after);
     assert.throws(() => compareRuns(run(), after), error =>
       error.name === "Error" && !error.message.includes("PRIVATE"));
+  }
+});
+
+// Give each query one hit, then merge exact URL matches as the browser producer does.
+function withHits(angles, paths, hn) {
+  const data = run({ lenses: angles, hn });
+  const merged = new Map();
+  for (const [i, receipt] of data.receipts.entries()) {
+    const url = "https://example.org/" + paths[i];
+    const result = { ...receipt.results[0], url, title: "Candidate " + paths[i] };
+    receipt.results = [result];
+    if (!merged.has(url)) {
+      merged.set(url, { ...result, rank: merged.size + 1, lenses: [], default_visible: true });
+    }
+    merged.get(url).lenses.push(data.query_plan[i].id);
+  }
+  data.results = [...merged.values()];
+  data.execution.unique_url_count = merged.size;
+  return data;
+}
+
+test("local review attributes changed URLs by query text and keeps reports private", () => {
+  const before = withHits(["old", "beta", "alpha"], ["same", "gone", "first", "first"]);
+  const after = withHits(
+    ["alpha", "new", "beta", "extra"], ["same", "first/", "new", "both", "both"],
+  );
+  after.results[2].default_visible = false;
+  const report = compare(before, after);
+  assert.deepEqual(report.urls, { shared: 1, added: 3, removed: 2 });
+  const rows = structuredClone(changedRows(before, after));
+  const summary = rows.map(row => [
+    new URL(row.url).pathname.slice(1), row.direction, row.origin, row.lenses, row.lower,
+  ]).sort();
+  assert.deepEqual(summary, [
+    ["both", "added", "mixed", ["q3", "q4"], false],
+    ["first", "removed", "shared", ["q2", "q3"], false],
+    ["first/", "added", "shared", ["q1"], false],
+    ["gone", "removed", "different", ["q1"], false],
+    ["new", "added", "different", ["q2"], true],
+  ]);
+  assert.ok(rows.every(row => !row.incomplete && row.sources.join() === "ddg"));
+  assert.deepEqual(compare(before, after), report);
+  assert.doesNotMatch(JSON.stringify(report), /example\.org|Candidate/);
+});
+
+test("omissions mark only the affected side even if both runs report ok", () => {
+  const after = withHits([], ["added"]);
+  const receipt = after.receipts[0];
+  after.execution.result_observation_count = receipt.result_count = 2;
+  after.query_plan[0].sources[0].result_count = receipt.sources[0].result_count = 2;
+  receipt.demo_response_limits.truncated_fields = ["results[1].url_dropped"];
+  const before = run();
+  assert.equal(compare(before, after).limited, true);
+  const review = changedRows(before, after);
+  assert.equal(review.find(row => row.direction === "added").incomplete, true);
+  assert.equal(review.find(row => row.direction === "removed").incomplete, false);
+});
+
+test("CSL export uses only selected URLs and matches stable browser reading list IDs", async () => {
+  const after = withHits(lenses, ["selected", "unselected", "selected"], "timed_out");
+  const changed = changedRows(run(), after);
+  const pick = changed.find(row => row.url.endsWith("/selected"));
+  assert.equal(pick.incomplete, true);
+  const first = { ...pick, title: "<b>Review</b>\nitem", url: "HTTPS://EXAMPLE.ORG:443/selected" };
+  const entries = await readingList([first, pick]);
+  assert.equal(entries.length, 1);
+  const [entry] = entries;
+  assert.equal(entry.type, "webpage");
+  assert.equal(entry.URL, pick.url);
+  assert.equal(entry.id, "ss-" + createHash("sha256").update(pick.url).digest("hex").slice(0, 32));
+  assert.doesNotMatch(entry.title, /[<>\n]/);
+  assert.match(entry.title, /Review.*item/);
+  assert.match(entry.note, /DuckDuckGo/);
+  assert.match(entry.note, /incomplete/i);
+  assert.match(entry.note, /Verify page metadata before citing/);
+  assert.doesNotMatch(JSON.stringify(entries), /PRIVATE|unselected/);
+});
+
+test("invalid selections cannot produce a partial reading list", async () => {
+  const [pick] = changedRows(run({ dropped: true }), run());
+  await assert.rejects(readingList([]));
+  for (const url of ["file:///example", "https://user@example.org", "https://ex\tample.org/"]) {
+    await assert.rejects(readingList([pick, { ...pick, url }]));
   }
 });

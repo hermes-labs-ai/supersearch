@@ -41,6 +41,16 @@ h2 { font:700 clamp(28px,4vw,40px)/1.15 Georgia,serif; margin:12px 0 }
 .stats div { flex:1; text-align:center; padding:12px 0; font-size:14px }
 .stats div+div { border-left:1px solid #5e756b }
 .stats b { display:block; font:700 30px/1.2 Georgia,serif }
+#review { margin:0 0 26px; padding:0 0 20px; border-bottom:1px solid var(--line) }
+#review .note { margin-top:8px }
+#review .tools { align-items:center }
+#review button[aria-pressed="true"], #save-list:enabled { background:var(--green); color:white }
+#changed { margin:14px 0; padding:0; list-style:none }
+#changed li { padding:18px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+#changed .tag { font-size:12px }
+#changed h3 { margin:6px 0 4px; font:700 21px/1.25 Georgia,serif }
+#changed code { display:block; color:var(--muted); font-size:13px; user-select:all; margin:6px 0 10px }
+#pin-count { color:var(--green) }
 table { width:100%; border-collapse:collapse; text-align:left; table-layout:fixed; margin-bottom:16px }
 th,td { border-bottom:1px solid var(--line); padding:10px 8px; overflow-wrap:anywhere }
 thead th { text-transform:uppercase; font:700 13px ui-monospace,monospace; letter-spacing:.06em }
@@ -78,6 +88,22 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
     <p id="warning" hidden></p>
     <div class="stats" aria-label="Unique URLs">
       <div><b id="shared"></b>Shared URLs</div><div><b id="added"></b>Added URLs</div><div><b id="removed"></b>Missing URLs</div>
+    </div>
+    <div id="review" hidden>
+      <div class="bar">
+        <strong>Review the changed results</strong>
+        <button id="reveal" aria-expanded="false" aria-controls="private">Show titles and URLs</button>
+      </div>
+      <p class="note">Reveal local details to see which queries returned each URL. The page never opens these links.</p>
+      <div id="private" hidden>
+        <p class="note">A shared query ran in both searches. An added or removed query ran in just one. The labels show where results appeared. They cannot explain the change.</p>
+        <ul id="changed"></ul>
+        <div class="tools">
+          <button id="save-list" disabled>Save selected as CSL JSON ↓</button>
+          <span id="pin-count" class="small" role="status"></span>
+        </div>
+        <p class="note">This separate reading list includes selected titles and URLs. Review them before sharing or citing. Hiding this list or changing either run clears your selections.</p>
+      </div>
     </div>
     <table aria-label="Provider results by query">
       <thead><tr><th>Provider</th><th>Earlier</th><th>Later</th></tr></thead>
@@ -223,6 +249,57 @@ function compareRuns(before, after) {
     urls: {shared, added: b.urls.size - shared, removed: a.urls.size - shared}
   };
 }
+
+// Both runs have passed readRun. Keep all raw result data out of compareRuns.
+function changedRows(before, after) {
+  function uniqueTo(run, other, direction) {
+    const otherUrls = new Set(other.results.map(row => row.url));
+    const otherQueries = new Set(other.query_plan.map(item => item.query));
+    const shared = new Set(run.query_plan.filter(item => otherQueries.has(item.query)).map(item => item.id));
+    const incomplete = run.status !== "ok" ||
+      run.receipts.some(receipt => receipt.results.length < receipt.result_count);
+    return run.results.filter(row => !otherUrls.has(row.url)).map(row => {
+      const common = row.lenses.filter(id => shared.has(id)).length;
+      return {
+        direction, origin: !common ? "different" : common === row.lenses.length ? "shared" : "mixed",
+        lenses: row.lenses, sources: row.sources, url: row.url, lower: row.default_visible === false,
+        title: typeof row.title === "string" ? row.title : "", incomplete
+      };
+    });
+  }
+  return [...uniqueTo(after, before, "added"), ...uniqueTo(before, after, "removed")];
+}
+
+function referenceUrl(raw) {
+  if (!/^https?:\/\/[^/\\?#]/i.test(raw) || /[\s\p{Cc}\\]|%(?![\da-f]{2})/iu.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    return url.username || url.password ? null : url.href;
+  } catch {
+    return null;
+  }
+}
+
+async function readingList(selectedRows) {
+  check(selectedRows.length > 0);
+  const entries = new Map();
+  for (const row of selectedRows) {
+    const url = referenceUrl(row.url);
+    check(url);
+    if (entries.has(url)) continue;
+    const title = row.title.replace(/[\p{Cc}\s]+/gu, " ").trim().replaceAll("<", "‹").replaceAll(">", "›");
+    const providers = row.sources.map(name => names[name]).join(", ");
+    const caveat = row.incomplete ? " Search coverage was incomplete." : "";
+    // Match the website's CSL IDs, including when a result changes rank.
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
+    const key = Array.from(new Uint8Array(hash, 0, 16), b => b.toString(16).padStart(2, "0")).join("");
+    entries.set(url, {
+      id: "ss-" + key, type: "webpage", URL: url, title: title || url,
+      note: "SuperSearch candidate via " + providers + "." + caveat + " Verify page metadata before citing."
+    });
+  }
+  return [...entries.values()];
+}
 </script>
 <script>
 "use strict";
@@ -290,11 +367,13 @@ function draw(result) {
       tr.insertCell().textContent = state(provider.current, row.afterId) + (provider.lost ? " · Lost" : "");
     }
   }
+  get("review").hidden = !result.urls.added && !result.urls.removed;
   get("output").hidden = false;
-  say(example ? "Example only. Both searches returned the same URL. Swap the runs to check the reverse direction." :
+  say(example ? "Synthetic example. Both runs share the original URL. Only Quick checked Hacker News. Coverage ran two extra queries." :
     "Comparison ready. Select either run to replace its file.");
 }
 function update() {
+  closeReview();
   report = null;
   get("output").hidden = true;
   get("rows").replaceChildren();
@@ -349,12 +428,96 @@ inputs.forEach((input, i) => input.addEventListener("change", async () => {
 get("clear").onclick = reset;
 get("swap").onclick = () => { files.reverse(); update(); };
 get("export").onclick = () => {
-  if (!report) return;
+  if (report) download(report, example ? "supersearch-example.json" : "supersearch-comparison.json");
+};
+function download(data, filename) {
   const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type:"application/json"}));
-  anchor.download = example ? "supersearch-example.json" : "supersearch-comparison.json";
+  anchor.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
+  anchor.download = filename;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+}
+
+const pins = new Set();
+let selectionRevision = 0;
+function selectionChanged() {
+  selectionRevision++;
+  get("save-list").disabled = !pins.size;
+  get("pin-count").textContent = pins.size + " selected";
+}
+
+function closeReview() {
+  get("private").hidden = true;
+  get("changed").replaceChildren();
+  get("reveal").textContent = "Show titles and URLs";
+  get("reveal").setAttribute("aria-expanded", "false");
+  pins.clear();
+  selectionChanged();
+}
+
+function renderRow(row, index) {
+  const item = document.createElement("li");
+  const meta = document.createElement("p");
+  meta.className = "tag";
+  const direction = row.direction === "added" ? "Later only" : "Earlier only";
+  const origin = row.origin === "shared" ? "Shared query" : row.origin === "mixed" ?
+    "Shared and changed queries" : row.direction === "added" ? "Added query" : "Removed query";
+  meta.textContent = direction + " · " + origin + " · " + row.lenses.join(", ");
+  const heading = document.createElement("h3");
+  heading.textContent = row.title || "Untitled result";
+  const address = document.createElement("code");
+  address.textContent = row.url;
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const reason = document.createElement("span");
+  reason.className = "note";
+  reason.textContent = row.sources.map(name => names[name]).join(", ") +
+    (row.lower ? " · Lower match" : "");
+  bar.append(reason);
+  if (referenceUrl(row.url)) {
+    const button = document.createElement("button");
+    button.textContent = "Select";
+    button.setAttribute("aria-label", "Select result " + (index + 1));
+    button.setAttribute("aria-pressed", "false");
+    button.onclick = () => {
+      if (!pins.delete(row)) pins.add(row);
+      button.setAttribute("aria-pressed", String(pins.has(row)));
+      button.textContent = pins.has(row) ? "Selected ✓" : "Select";
+      selectionChanged();
+    };
+    bar.append(button);
+  } else {
+    reason.textContent += " · URL unavailable for export";
+  }
+  item.append(meta, heading, address, bar);
+  get("changed").append(item);
+}
+
+get("reveal").onclick = () => {
+  if (!get("private").hidden) return closeReview();
+  if (!report) return;
+  changedRows(files[0].run, files[1].run).forEach(renderRow);
+  get("private").hidden = false;
+  get("reveal").textContent = "Hide and clear selections";
+  get("reveal").setAttribute("aria-expanded", "true");
+};
+
+get("save-list").onclick = async () => {
+  if (!pins.size) return;
+  const revision = selectionRevision;
+  get("save-list").disabled = true;
+  try {
+    const list = await readingList([...pins]);
+    if (revision !== selectionRevision) return;
+    download(list, example ? "example-reading-list.json" : "supersearch-reading-list.json");
+    get("pin-count").textContent = list.length === 1 ? "1 reference prepared" : list.length + " unique references prepared";
+  } catch {
+    if (revision === selectionRevision) {
+      get("pin-count").textContent = "Cannot build this list. Check the URLs and use a browser with Web Crypto.";
+    }
+  } finally {
+    if (revision === selectionRevision) get("save-list").disabled = false;
+  }
 };
 
 function sample(includeHn) {
@@ -366,11 +529,25 @@ function sample(includeHn) {
   const run = {
     schema_version:"hermes.supersearch.demo.search.v1", mode:"quick", no_llm:true, query, status,
     implementation:{receipt_schema:schema, distribution:"hermes-supersearch-internal-retrieval-subset"},
-    execution:{planned_query_count:1, query_count:1, planned_source_request_count:sources.length,
-      source_request_count:sources.length, result_observation_count:1, unique_url_count:1},
     query_plan:[{id:"q0", query, status, sources}],
     receipts:[{schema_version:schema, query, status, sources, result_count:1, results:[result]}],
     results:[{...result, lenses:["q0"]}]
+  };
+  if (!includeHn) {
+    run.mode = "coverage";
+    for (const id of ["q1", "q2"]) {
+      const text = "Example " + id;
+      const hit = {url: url + id, title: "Synthetic example " + id, sources:["github"]};
+      run.query_plan.push({id, query:text, status, sources});
+      run.receipts.push({schema_version:schema, query:text, status, sources, result_count:1, results:[hit]});
+      run.results.push({...hit, lenses:[id], default_visible:id === "q1"});
+    }
+  }
+  const queries = run.query_plan.length;
+  const requests = sources.length * queries;
+  run.execution = {
+    planned_query_count:queries, query_count:queries, planned_source_request_count:requests,
+    source_request_count:requests, result_observation_count:queries, unique_url_count:run.results.length
   };
   return {run, summary:readRun(run).summary};
 }

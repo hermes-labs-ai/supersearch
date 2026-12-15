@@ -90,6 +90,35 @@ matches. The page warns when the browser export dropped results. In that
 case, a missing URL may reflect the export limit. Search results can also
 change between runs, so the comparison cannot establish why a URL changed.
 
+#### Review changed results and save references
+
+When one file has URLs the other lacks, choose **Show titles and URLs**.
+The list stays local and displays addresses as text. It includes lower
+matches and labels them. Compare the query IDs in each row with the
+provider table.
+
+- **Shared query** means the URL came through a query present in both
+  searches, even if the query moved to another position.
+- **Added query** and **Removed query** identify results from queries
+  present only on that side.
+- **Shared and changed queries** means both groups returned that URL.
+
+For example, a later search can add two queries and still find new URLs
+through the original one. The labels describe where the URL appeared.
+They cannot establish what caused the change.
+
+Select individual results and choose **Save selected as CSL JSON** to
+prepare webpage records for a reference manager. This separate file
+includes the selected titles and addresses. Only valid HTTP and HTTPS
+addresses without embedded credentials are eligible. The reading list
+uses the same URL-based IDs as the browser search. When selected URLs
+normalize to the same address, only the first selection is exported.
+Check the page metadata before citing a result.
+
+Hiding the list, swapping runs, clearing or replacing a file clears your
+selections. **Save report** continues to omit titles and URLs even while
+the local list is visible.
+
 ### Verify the portable comparison
 
 [Download compare.pyz](https://hermes-labs-ai.github.io/supersearch/compare.pyz)
