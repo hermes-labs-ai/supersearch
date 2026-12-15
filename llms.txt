@@ -39,6 +39,11 @@ verify the standalone Node download and run
 Keep a complete baseline fixed. Exit 1 flags the latest run, exit 2 means
 invalid input. Exit 0 can still include earlier outages in `affected_runs`.
 
+For [GitHub Actions](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#check-coverage-in-github-actions),
+pass the saved receipt paths in order to the pinned coverage action.
+Check `latest-affected` for the latest run and `affected-runs` for the series.
+A failed step without outputs does not establish a coverage loss.
+
 For [recurring search results](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search),
 verify the standalone Node command first. Run
 `node reading-list.mjs latest.json --since earlier.json` offline.

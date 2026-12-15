@@ -16,6 +16,7 @@ LICENSE
 MANIFEST.in
 README.md
 SECURITY.md
+action.yml
 codemeta.json
 docs/AGENT-INTEGRATION.md
 docs/ARCHITECTURE.md
@@ -88,6 +89,7 @@ scripts/build_compare.py
 scripts/build_offline.py
 scripts/build_reading_list.py
 scripts/check_installed.py
+scripts/coverage_action.py
 scripts/gen_ab_sample.py
 scripts/offline_start.html
 scripts/public-files.txt
@@ -151,6 +153,7 @@ tests/test_antidetect.py
 tests/test_batch.py
 tests/test_cache.py
 tests/test_compare_receipts.py
+tests/test_coverage_action.py
 tests/test_crunchbase_lite.py
 tests/test_expand.py
 tests/test_fact_audit.py

@@ -48,6 +48,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
 | Review changed URLs in two full receipts | [Compare web, CLI and batch searches locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |
 | Find a provider that dropped out of a scheduled search | [Compare two saved runs with Python alone](https://hermes-labs-ai.github.io/supersearch/#cli) |
+| Fail a workflow when a saved search loses provider coverage | [Check full receipts in GitHub Actions](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#check-coverage-in-github-actions) |
 | Find a persistent outage and see when coverage recovered | [Review up to 32 runs locally](https://hermes-labs-ai.github.io/supersearch/compare.html#history) or [automate with Node.js](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#track-coverage-across-runs) |
 | Export references missing from a bibliography without another search | [Run the offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list) |
 | Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
