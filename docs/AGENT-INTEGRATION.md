@@ -43,6 +43,55 @@ results, and a failed or timed-out one also has a count of zero. Per-source
 counts are recorded before cross-source deduplication. The command omits query
 text and retrieved results from its output and makes no network calls.
 
+### Detect a lost source between runs
+
+A scheduled search can still report `ok` if the job silently drops one provider.
+Compare the two **original search receipts** before sharing a summary.
+The query strings must match exactly. A batch or a `coverage.json` summary
+doesn't contain the data this example needs.
+
+From a checkout containing [compare_receipts.py](../examples/compare_receipts.py),
+run this in a fresh Python 3.10+ virtual environment. The installation may
+need network access. The comparison reads only the two local recordings.
+
+```sh
+python -m pip install 'hermes-supersearch==0.13.2' &&
+  python examples/compare_receipts.py \
+    product_evaluation/results/live-final/Q2.parallel.json \
+    product_evaluation/results/live-final/Q2.serial.json
+```
+
+The first file sets the baseline. In this [recorded SQLite example](https://hermes-labs-ai.github.io/supersearch/#compare),
+`lost_completion` contains `arxiv`. It returned three results in the parallel
+run and failed in the serial run. The runs share nine exact URLs. The serial
+run added none and lost three. A trailing slash counts as a difference.
+
+Check `changed_settings` before interpreting a change. It compares the mode,
+deadline length and whether the deadline was enforced. These recordings
+differ in mode and enforcement. They cannot establish why arXiv failed.
+Check result relevance separately.
+
+To stop a CI job on lost coverage, supply your own two files in the same order.
+
+```sh
+python examples/compare_receipts.py --fail-on-loss baseline.json candidate.json
+```
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Comparison succeeded. Without the flag this includes losses. |
+| 1 | With the flag, a previously completed provider is now missing, degraded, failed or timed out. |
+| 2 | The comparison failed. Check the inputs and query match. There is no JSON report. |
+
+Both successful comparisons and exit 1 print JSON. In `sources`, a missing
+provider has a `null` entry on that side. A provider that completes with zero
+matches still counts as completed. Changes in URL counts alone never fail
+the check. An existing failure on both sides doesn't count as a new loss.
+
+The script checks the fields used for comparison. It omits queries, paths,
+URLs, titles, snippets and diagnostics from the report. Review provider names
+and counts before sharing. Keep the original files local.
+
 ## Search several angles
 
 `supersearch batch 'first angle' 'second angle' --deadline 12` runs up to

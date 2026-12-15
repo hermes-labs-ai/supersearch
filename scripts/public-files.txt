@@ -30,6 +30,7 @@ docs/batch-receipt-v1.schema.json
 docs/search-receipt-v1.schema.json
 docs/verify-receipt-v1.md
 examples/agent_search.py
+examples/compare_receipts.py
 examples/known-item-provenance/README.md
 examples/known-item-provenance/baseline.py
 examples/known-item-provenance/test_baseline.py
@@ -141,6 +142,7 @@ tests/test_agent_plugin.py
 tests/test_antidetect.py
 tests/test_batch.py
 tests/test_cache.py
+tests/test_compare_receipts.py
 tests/test_crunchbase_lite.py
 tests/test_expand.py
 tests/test_fact_audit.py
