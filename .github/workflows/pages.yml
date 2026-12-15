@@ -44,6 +44,12 @@ jobs:
           grep -Fq "digest == \"$digest\"" docs/AGENT-INTEGRATION.md
           cd public-demo
           sha256sum --check compare.pyz.sha256 reading-list.mjs.sha256
+          status=0
+          node reading-list.mjs --history Q2.parallel.json Q2.serial.json Q2.serial.json > "$RUNNER_TEMP/outage.json" || status=$?
+          test "$status" = 1
+          jq -e '.latest_affected and .affected_runs == 2 and .runs[2].losses[0].name == "arxiv"' "$RUNNER_TEMP/outage.json"
+          node reading-list.mjs --history Q2.parallel.json Q2.serial.json Q2.serial.json Q2.parallel.json |
+            jq -e '(.latest_affected | not) and .affected_runs == 2 and .runs[3].recoveries == [{"id":"q0","name":"arxiv"}]'
           node reading-list.mjs Q2.serial.json --csl "$RUNNER_TEMP/earlier.json" |
             jq -e '.status == "partial" and .candidates == 9 and .csl_written'
           node reading-list.mjs Q2.parallel.json --library "$RUNNER_TEMP/earlier.json" --csl "$RUNNER_TEMP/additions.json" |

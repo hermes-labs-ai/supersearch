@@ -126,7 +126,7 @@ POSIX shell, stop if this command fails.
 ```sh
 node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
 const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
-if (digest !== "6f992c060607b38beff896cbcabb4de925c7c5e89352dd65ecc0da60adbb6cb3") throw Error("Checksum mismatch")
+if (digest !== "04c97a75ed1098fd3272195ad92d58b2bdc224c2583722e27ee9fb9cd1e08717") throw Error("Checksum mismatch")
 console.log("Verified", digest)'
 ```
 
@@ -189,6 +189,10 @@ from the matching commit, see [distribution](DISTRIBUTION.md#rebuild-the-reading
 
 ### Monitor a recurring search
 
+To check whether providers still answer, start with [coverage history](#track-coverage-across-runs).
+Use `--since` to review additional URLs. Zero candidates alone cannot tell
+you whether the latest search lost a provider.
+
 Use the [verified command and recordings](#automate-a-reading-list) above.
 Give the latest receipt first and the earlier one after `--since`. The
 first query must match exactly, even when comparing different formats.
@@ -224,6 +228,58 @@ node reading-list.mjs Q2.parallel.json --since Q2.serial.json --include-gaps --c
   affected references get the **Earlier coverage gap** note. Exit 3 still
   prevents export. Always check both `status` and `since.status` and both
   truncation flags. Even a clean comparison cannot establish publication dates.
+
+### Track coverage across runs
+
+Two consecutive searches can have identical results because the same
+provider failed twice. Keep a complete run as a fixed baseline so a
+persistent loss stays visible until the provider completes again.
+
+In [coverage history](https://hermes-labs-ai.github.io/supersearch/compare.html#history),
+choose **Try a recovery** to see Hacker News disappear for two runs.
+Choose **Clear history** to start your own series. Open the baseline, then
+add receipts one at a time in chronological order. **Undo last run**
+removes the most recent entry. **Save history** exports the same report as
+the command below. Synthetic examples are marked separately.
+
+For automation, use the [verified command and recordings](#automate-a-reading-list).
+The example repeats the serial recording to simulate an ongoing outage.
+
+```sh
+status=0
+node reading-list.mjs --history Q2.parallel.json Q2.serial.json Q2.serial.json || status=$?
+echo "History exit code $status"
+```
+
+Expect exit 1. The baseline tracks four providers. Runs 2 and 3 both
+list `arxiv` under `losses` for query `q0`. Append a successful run to
+simulate recovery.
+
+```sh
+node reading-list.mjs --history Q2.parallel.json Q2.serial.json Q2.serial.json Q2.parallel.json
+```
+
+Run 4 lists arXiv under `recoveries`. The command exits 0 and
+`affected_runs` remains 2. To check the entire period, inspect that count.
+
+| Exit | Meaning in history mode |
+| --- | --- |
+| 0 | The latest run completed all baseline checks without dropping results. |
+| 1 | The latest run lost baseline coverage, was partial or unavailable, or dropped results. Inspect `runs` in the JSON summary. |
+| 2 | The series is invalid. No summary was produced. |
+
+Supply 2–32 full web, search or batch receipts, up to 4 MiB each, in the
+intended order. The first query must match exactly. The baseline must be
+`ok` or `no_results` with no dropped results. The tool tracks every original
+query and provider pair, including providers with zero hits. It matches
+query text across reordering and reports baseline IDs. A removed query or
+omitted provider counts as a loss. Adding a provider leaves the baseline
+unchanged, though a new failure can make the run partial.
+
+History mode accepts no reading-list options. It prints counts, provider
+keys, IDs and statuses without filenames, search text or result URLs.
+Use the run numbers to find the corresponding files in the supplied order.
+Changes to time limits or provider implementations can still affect results.
 
 ### Compare browser exports
 
