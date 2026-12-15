@@ -9,6 +9,9 @@ Four required cases per spec:
 
 from __future__ import annotations
 
+import json
+from collections import Counter
+
 from supersearch import research as rmod
 from supersearch.fact_audit import FactAudit, Fact
 from supersearch.search import SearchResult
@@ -18,7 +21,9 @@ def _make_result(title, url, snippet="", sources=None):
     return SearchResult(title=title, url=url, snippet=snippet, sources=sources or ["ddg"])
 
 
-def _stub_pipeline(monkeypatch, *, expand=None, entities=None, fetch_text="body ipsum"):
+def _stub_pipeline(
+    monkeypatch, *, expand=None, entities=None, fetch_text="body ipsum", search_fn=None
+):
     """Neuter every network/local-model seam in research.py so the test runs
     deterministically in <1s."""
     # expand_query → variants or []
@@ -30,15 +35,19 @@ def _stub_pipeline(monkeypatch, *, expand=None, entities=None, fetch_text="body 
     # search_all → 2 fake results per query, url-keyed on query so dedupe still exercises
     call_log: list[str] = []
 
-    def fake_search_all(query, sources=None, max_per_source=3):
-        call_log.append(query)
+    def default_search_all(query, sources=None, max_per_source=3):
         base = query.replace(" ", "-")
         return [
             _make_result(f"{query} result 1", f"https://ex.com/{base}/1", f"snippet for {query}"),
             _make_result(f"{query} result 2", f"https://ex.com/{base}/2", f"another snippet {query}"),
         ]
 
-    monkeypatch.setattr(rmod, "search_all", fake_search_all)
+    def recording_search_all(query, sources=None, max_per_source=3):
+        call_log.append(query)
+        fn = search_fn or default_search_all
+        return fn(query, sources=sources, max_per_source=max_per_source)
+
+    monkeypatch.setattr(rmod, "search_all", recording_search_all)
 
     # fact_audit.audit → force known entities so multi-hop fires
     def fake_audit(records):
@@ -76,16 +85,98 @@ def _stub_pipeline(monkeypatch, *, expand=None, entities=None, fetch_text="body 
 
 
 def test_expand_fallback(tmp_path, monkeypatch):
-    """When expand_query returns [], pipeline still runs with [topic]-padded variants."""
+    """When expand_query returns [], pipeline searches the topic exactly once."""
     calls = _stub_pipeline(monkeypatch, expand=[])
     out = tmp_path / "out"
     result = rmod.run_research("test topic", depth=0, max_pages=3, out_dir=str(out))
 
-    # At minimum, the topic string itself must have been queried
-    assert "test topic" in calls
-    assert result["variants_count"] >= 3  # padded to min
+    assert calls == ["test topic"]
+    assert result["variants_count"] == 1
+    assert "variants_count: 1" in (out / "STATUS.md").read_text()
     assert result["pages_written"] >= 1
     assert (out / "analysis.md").exists()
+
+
+def test_no_expansion_keeps_first_successful_result(tmp_path, monkeypatch):
+    """A repeated query must not let a later empty response replace a success."""
+    attempts: dict[str, int] = {}
+
+    def flaky_search(query, sources=None, max_per_source=3):
+        attempts[query] = attempts.get(query, 0) + 1
+        if attempts[query] > 1:
+            return []
+        return [
+            _make_result(
+                f"{query} result", "https://ex.com/topic-result", sources=["ddg", "bing"]
+            )
+        ]
+
+    calls = _stub_pipeline(monkeypatch, expand=[], search_fn=flaky_search)
+    out = tmp_path / "out"
+    result = rmod.run_research("lone topic", depth=0, max_pages=3, out_dir=str(out))
+
+    assert calls == ["lone topic"]
+    assert result["variants_count"] == 1
+    assert result["unique_urls_merged"] == 1
+    assert result["pages_written"] == 1
+
+    corpus = [json.loads(line) for line in (out / "corpus.jsonl").read_text().splitlines()]
+    assert len(corpus) == 1
+    assert corpus[0]["url"] == "https://ex.com/topic-result"
+    assert corpus[0]["engines"] == ["ddg", "bing"]
+    assert corpus[0]["query_variant"] == "lone topic"
+
+
+def test_repeated_and_empty_angles_are_searched_once(tmp_path, monkeypatch):
+    """Repeated or empty expansion angles collapse to one query each."""
+    calls = _stub_pipeline(monkeypatch, expand=["dup angle", "", "dup angle"])
+    out = tmp_path / "out"
+    result = rmod.run_research("repeat topic", depth=0, max_pages=3, out_dir=str(out))
+
+    assert Counter(calls) == Counter({"repeat topic": 1, "dup angle": 1})
+    assert result["variants_count"] == 2
+    assert "variants_count: 2" in (out / "STATUS.md").read_text()
+
+
+def test_distinct_angles_keep_first_seen_order_and_provenance(tmp_path, monkeypatch):
+    """Distinct angles keep expansion order and their own URL provenance."""
+    calls = _stub_pipeline(monkeypatch, expand=["beta angle", "alpha angle", "beta angle"])
+    out = tmp_path / "out"
+    result = rmod.run_research("order topic", depth=0, max_pages=6, out_dir=str(out))
+
+    assert Counter(calls) == Counter({"order topic": 1, "beta angle": 1, "alpha angle": 1})
+    assert result["variants_count"] == 3
+
+    variants_section = (out / "analysis.md").read_text().split("## Variants used", 1)[1]
+    variants_section = variants_section.split("## Sources", 1)[0]
+    order = [line for line in variants_section.splitlines() if line.startswith("- `")]
+    assert order == ["- `order topic`", "- `beta angle`", "- `alpha angle`"]
+
+    corpus = [json.loads(line) for line in (out / "corpus.jsonl").read_text().splitlines()]
+    by_url = {entry["url"]: entry for entry in corpus}
+    assert by_url["https://ex.com/order-topic/1"]["query_variant"] == "order topic"
+    assert by_url["https://ex.com/beta-angle/1"]["query_variant"] == "beta angle"
+    assert by_url["https://ex.com/alpha-angle/1"]["query_variant"] == "alpha angle"
+
+
+def test_search_variants_parallel_runs_each_query_once(monkeypatch):
+    """Duplicate variants must not schedule duplicate search_all calls.
+
+    Worker entry order is not asserted; the returned mapping keeps input order.
+    """
+    calls: list[str] = []
+
+    def fake_search_all(query, sources=None, max_per_source=3):
+        calls.append(query)
+        return [_make_result("r", f"https://ex.com/{query}")]
+
+    monkeypatch.setattr(rmod, "route", lambda q: ["ddg"])
+    monkeypatch.setattr(rmod, "search_all", fake_search_all)
+
+    by_variant = rmod._search_variants_parallel(["same", "same", "other", "same"])
+
+    assert Counter(calls) == Counter({"same": 1, "other": 1})
+    assert list(by_variant) == ["same", "other"]
 
 
 def test_multi_hop_activates(tmp_path, monkeypatch):
