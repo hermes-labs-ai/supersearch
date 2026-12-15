@@ -420,9 +420,21 @@ test("library matching normalizes web URLs while preserving queries and fragment
   }
 });
 
+test("empty and overlapping additions preserve earlier matches and count repeats", () => {
+  const first = { URL: "https://example.org/" };
+  const library = libraryIndex([first]);
+  libraryIndex([], library);
+  libraryIndex([{ URL: "https://EXAMPLE.org:443" }], library);
+  libraryIndex([first, {}, { URL: first.URL + "#new" }], library);
+  assert.deepEqual([...library.urls], [first.URL, first.URL + "#new"]);
+  assert.equal(library.duplicates, 2);
+  assert.equal(library.skipped, 1);
+  assert.throws(() => libraryIndex([{}], library));
+});
+
 test("invalid or unusable libraries fail without echoing records", () => {
   const item = { URL: "https://example.org/PRIVATE" };
-  const invalid = [null, item, [], [{}], [{ URL: "PRIVATE" }], [item, null], [item, []], [item, "PRIVATE"]];
+  const invalid = [null, item, [{}], [{ URL: "PRIVATE" }], [item, null], [item, []], [item, "PRIVATE"]];
   for (const data of invalid) {
     assert.throws(() => libraryIndex(data), error => !error.message.includes("PRIVATE"));
   }

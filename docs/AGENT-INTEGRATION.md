@@ -91,20 +91,24 @@ as the first and only run. Select all nine results and save them as CSL JSON.
 Replace that receipt with the [parallel recording](https://hermes-labs-ai.github.io/supersearch/Q2.parallel.json).
 Reveal its results, open your saved list and choose **No URL match**.
 The nine matching URLs drop out, leaving three arXiv papers to review.
+Select those three and choose **Save unmatched selections**. Next time,
+open the original list and the additions together. All twelve URLs now match.
 
 - Choose **Matching URL** to check matches. Filters keep your selections.
   **Selected only** shows all selected results across filters.
 - **Save unmatched selections** creates a separate CSL JSON file using only
-  selected results with eligible URLs absent from the loaded list.
+  selected results with eligible URLs absent from every loaded list.
   **Save selected as CSL JSON** still saves all selections. Neither action
-  copies metadata from the imported file or updates that file.
-- **Remove list** keeps your selections. Replacing the list removes the old
-  comparison even if the new file is invalid. Hiding results or changing runs
+  copies metadata from your lists or changes the files.
+- **Remove list** clears all lists and keeps your selections. Replacing them
+  removes the old comparison even if a new file is invalid. Hiding results or changing runs
   clears both the comparison and selections. **Save report** omits library data.
 
-Use a UTF-8 JSON array of records up to 4 MiB. At least one record needs a
-usable HTTP or HTTPS `URL` field. The page counts duplicate URLs and skips
-records without usable URLs. It uses the same browser URL normalization as
+Select up to 32 UTF-8 JSON files, 4 MiB each and 16 MiB total. Each must be
+an array of records. An empty array (`[]`) adds nothing. Every nonempty array
+needs at least one usable HTTP or HTTPS `URL` field. One invalid file stops
+the whole comparison. The page counts duplicate URLs within and across files
+and skips records without usable URLs. It uses the same browser URL normalization as
 the export. A different query string, fragment or mirror can make the same
 work appear under another URL. Check the paper itself before adding a citation.
 Titles, authors, DOIs and citation keys do not determine a match.
@@ -122,7 +126,7 @@ POSIX shell, stop if this command fails.
 ```sh
 node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
 const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
-if (digest !== "104b1988032335e706f85de7b3f913466008717dcc43a771babab666579fb96e") throw Error("Checksum mismatch")
+if (digest !== "19025f1b3f57ae3073d32bec29c6a429fbb81be43d999f7151d1f83d35a28fab") throw Error("Checksum mismatch")
 console.log("Verified", digest)'
 ```
 
@@ -142,6 +146,17 @@ serial search has partial coverage. Its nine references carry a warning.
 The last command matches those nine URLs and writes the three remaining
 arXiv references to `additions.json`. Review their metadata before citing them.
 
+On the next search, include both files. Each export contains only the
+additions from that run. Repeat the parallel recording to check the result.
+
+```sh
+node reading-list.mjs Q2.parallel.json --library earlier.json --library additions.json
+```
+
+The preview reports 12 matches and zero candidates. The command keeps no
+history between runs. If you pass only `additions.json`, the original nine
+URLs will appear again.
+
 For your own saved web, search or batch receipt, run `node reading-list.mjs RECEIPT`.
 Add any of the following options after the file.
 
@@ -149,7 +164,7 @@ Add any of the following options after the file.
 | --- | --- |
 | `--query ID` | Use `q0` for a single search, `q0`, `q1`, … for web queries, or the one-based query number in a batch. |
 | `--provider NAME` | Select a key present in the receipt, such as `github` or `arxiv`. Both filters must match the same observation. |
-| `--library FILE` | Exclude normalized URLs already in a [CSL JSON list](#check-a-reading-list-for-existing-urls). |
+| `--library FILE` | Repeat for each [CSL JSON list](#check-a-reading-list-for-existing-urls). Exclude URLs found in any list. The same file and size limits apply. |
 | `--csl NEW_FILE` | Write the remaining titles and URLs as CSL JSON. Use a fresh filename. Existing files are never replaced. |
 
 Inputs must be regular UTF-8 JSON files of at most 4 MiB each. The JSON summary

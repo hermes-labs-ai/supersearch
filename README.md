@@ -30,7 +30,7 @@ or `supersearch batch`. [Open a saved search locally](https://hermes-labs-ai.git
 to see which providers answered. Choose **Show titles and URLs** to filter
 by query and provider, then
 [save selected references as CSL JSON](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#build-a-reading-list-from-one-file).
-Already have a bibliography? [Check your CSL JSON list locally](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#check-a-reading-list-for-existing-urls)
+Already have a bibliography? [Check it alongside earlier CSL JSON exports](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#check-a-reading-list-for-existing-urls)
 and export just the selected results without a URL match.
 Add a second receipt with the same first query to compare coverage and changed URLs.
 The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-browser-exports).
