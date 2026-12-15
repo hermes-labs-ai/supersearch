@@ -290,6 +290,13 @@ if receipt["status"] == "unavailable":
 The public dictionary is JSON-serializable. Lower-level `SearchResult` objects
 remain available to Python callers that need extension hooks.
 
+In this checkout, `fanout_search` and `search_all` count provider hits only
+when the returned URL uses HTTP or HTTPS, has a host and contains no whitespace.
+Two valid hits for the same URL count twice for that provider and merge into
+one result. If a provider returns one valid URL and one relative path, its
+count is one and its status is `degraded`. If every URL is rejected, the
+provider is `failed`. A clean empty response is still `completed` with zero hits.
+
 ## Re-entry and failure
 
 The command is stateless except for the DDGS query cache. If a host is

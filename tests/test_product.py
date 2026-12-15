@@ -121,6 +121,38 @@ def test_product_ddgs_discards_relative_redirects_and_reports_degraded_coverage(
     assert receipt["results"] == []
 
 
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize(
+    ("urls", "status", "source_status", "usable"),
+    [
+        ([], "no_results", "completed", 0),
+        (["", "/opaque", "mailto:opaque@example.test", {"opaque": 1}], "unavailable", "failed", 0),
+        ([{"opaque": 1}, "https://example.test/a", "/opaque"], "partial", "degraded", 1),
+        (["https://example.test/a"] * 2, "ok", "completed", 2),
+    ],
+)
+def test_product_counts_usable_provider_urls_before_deduplication(
+    monkeypatch, parallel, urls, status, source_status, usable
+):
+    from unittest.mock import Mock
+
+    response = Mock()
+    response.json.return_value = {"results": [{"title": "A", "url": url} for url in urls]}
+    monkeypatch.setattr("supersearch.sources.requests.get", Mock(return_value=response))
+
+    receipt = product.search("example", sources=["searxng"], max_per_source=4, parallel=parallel)
+    source = receipt["sources"][0]
+    assert receipt["status"] == status
+    assert source["status"] == source_status
+    assert source["result_count"] == usable
+    assert bool(source["diagnostics"]) == (usable < len(urls))
+    assert "opaque" not in json.dumps(receipt)
+    expected = ["https://example.test/a"] if usable else []
+    assert receipt["result_count"] == len(expected)
+    assert [result["url"] for result in receipt["results"]] == expected
+    assert all(result["sources"] == ["searxng"] for result in receipt["results"])
+
+
 def test_product_receipt_validates_against_published_schema(monkeypatch):
     from pathlib import Path
 

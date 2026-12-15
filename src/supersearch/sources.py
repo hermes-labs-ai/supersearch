@@ -21,7 +21,7 @@ import time
 import requests
 import xml.etree.ElementTree as ET
 from typing import Optional
-from .search import SearchResult
+from .search import SearchResult, _is_web_url
 from . import antidetect
 from .diagnostics import capture_diagnostics, report
 
@@ -1030,6 +1030,14 @@ def _run_one_source(
                 results = searcher.search(query, max_results=max_per_source, deadline=deadline) or []
             else:
                 results = searcher.search(query, max_results=max_per_source) or []
+
+            # Count usable hits before deduplication, while diagnostics still
+            # belong to this source. One malformed URL must not break the merge.
+            valid = [hit for hit in results if _is_web_url(getattr(hit, "url", None))]
+            skipped = len(results) - len(valid)
+            if skipped:
+                report(f"Skipped {skipped} result(s) without an absolute HTTP(S) URL")
+            results = valid
         except Exception as e:
             report(f"Error from {source_name}: {e}")
             results = []
