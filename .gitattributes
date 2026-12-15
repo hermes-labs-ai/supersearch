@@ -1,2 +1,6 @@
 evidence_showcase/corpus/raw/** binary
 evidence_showcase/bundles/*/snapshots/** binary
+# The portable comparison stores these files byte for byte.
+/LICENSE text eol=lf
+/examples/compare_receipts.py text eol=lf
+/src/supersearch/receipt_coverage.py text eol=lf

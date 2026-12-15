@@ -13,9 +13,9 @@ import time
 from typing import Any
 
 from .product import DEFAULT_SOURCES, _receipt_status, _validate, search
+from .receipt_coverage import MAX_QUERIES
 from .sources import DEFAULT_PARALLEL_TIMEOUT
 
-MAX_QUERIES = 32
 MAX_WORKERS = 4
 RANK_CONSTANT = 60
 

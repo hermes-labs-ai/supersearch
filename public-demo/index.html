@@ -76,6 +76,9 @@
       .lane { padding: 26px; border: 1px solid var(--ink); background: var(--card); }
       .lane h2 { margin: 12px 0; font-family: Georgia, serif; font-size: 32px; }
       .lane p { margin: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      .lane .download { display: inline-block; background: var(--green); color: white; margin-right: 10px; }
+      .lane details { margin-top: 18px; }
+      .lane summary { cursor: pointer; font-weight: bold; }
       .cta { margin: 0 auto 70px; padding: 30px; display: flex; justify-content: space-between; align-items: center; gap: 28px; background: var(--green); color: white; }
       .cta h2 { margin: 0; font-size: clamp(30px, 4vw, 50px); }
       .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
@@ -170,7 +173,7 @@
               </tbody>
             </table>
             <p class="note">These searches ran separately. The serial run had no enforced deadline. The parallel run had a 12-second deadline. Two recordings cannot tell us whether the execution mode caused the difference.</p>
-            <a href="#cli">Check both receipts with the CLI ↓</a>
+            <a href="#cli">Compare these receipts locally ↓</a>
           </div>
           <article class="papers">
             <h3>Three titles to review</h3>
@@ -189,8 +192,17 @@
 
       <section class="split wrap" id="cli" aria-label="Use SuperSearch">
         <article class="lane">
-          <div class="label">Python 3.10+ · macOS or Linux</div>
-          <h2>Check both saved searches</h2>
+          <div class="label">Python 3.10+ · No installation</div>
+          <h2>Which provider dropped out?</h2>
+          <p>Save the comparison tool and both recordings in one folder. The tool reads local files and makes no network requests.</p>
+          <p><a class="button download" href="compare.pyz" download>Download compare.pyz</a> <a href="compare.pyz.sha256" download>SHA-256</a></p>
+          <p>Save <a href="Q2.parallel.json" download>Q2.parallel.json</a> as the baseline and <a href="Q2.serial.json" download>Q2.serial.json</a> as the next run.</p>
+          <p><a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#verify-the-portable-comparison">Verify the download</a>, then run this command in that folder.</p>
+          <pre><code>python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json</code></pre>
+          <p>Look for <code>"lost_completion": ["arxiv"]</code>. The serial run lost three URLs. Reverse the files to see the recovery.</p>
+          <p>For scheduled searches, <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-a-saved-batch">check every query in a batch</a>.</p>
+          <details>
+          <summary>Inspect each receipt with the installed CLI</summary>
           <p>In a fresh virtual environment, install the CLI and fetch both recordings from GitHub. Each coverage check runs locally without contacting search providers. Run the whole block together.</p>
           <pre><code>python -m pip install hermes-supersearch==0.13.2 &amp;&amp;
   supersearch --help | grep -Fq 'supersearch receipt-coverage ' &amp;&amp;
@@ -198,6 +210,7 @@
   curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.parallel.json | supersearch receipt-coverage -</code></pre>
           <p>The serial summary prints first with <code>"status": "partial"</code> and nine results. In the parallel summary, look for <code>"status": "ok"</code>, twelve results and three matches under <code>arxiv</code>.</p>
           <p><a href="https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart">Run your own CLI search</a></p>
+          </details>
         </article>
         <article class="lane">
           <div class="label">Apache 2.0 · Open source</div>

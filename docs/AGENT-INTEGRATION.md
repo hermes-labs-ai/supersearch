@@ -60,6 +60,35 @@ when enough hits remain to account for them. It cannot recover missing
 attributions. For full receipt validation, also check the
 [search schema](search-receipt-v1.schema.json).
 
+### Verify the portable comparison
+
+[Download compare.pyz](https://hermes-labs-ai.github.io/supersearch/compare.pyz)
+into a fresh directory. You need Python 3.10 or newer. The archive contains
+the comparison example, receipt checks, an empty package initializer and the
+license. It runs without installing SuperSearch or contacting providers.
+
+Before running it, compare the file against the SHA-256 pinned in this guide.
+From that directory, run the following in a POSIX shell. Stop if the check
+fails. A newer build may have a different digest.
+
+```sh
+python3 -I -S -c 'import hashlib, pathlib, sys
+digest = hashlib.sha256(pathlib.Path("compare.pyz").read_bytes()).hexdigest()
+sys.exit(0 if digest == "c517bb97e429ad6fe9ec7aa4b53b5b3b3472adeaede436a33c551d2a0c48c983" else "Checksum mismatch")'
+```
+
+For CI, keep the reviewed digest and archive together. Fetching a new checksum
+with every run also accepts changes to the tool. To reproduce a specific build,
+use [the build instructions](DISTRIBUTION.md#rebuild-the-portable-comparison)
+at the matching commit.
+
+[Save the two SQLite recordings](https://hermes-labs-ai.github.io/supersearch/#cli)
+beside the verified tool. Run the parallel search as the baseline.
+
+```sh
+python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json
+```
+
 ### Detect a lost source between runs
 
 A scheduled search can still report `ok` if the job silently drops one provider.
@@ -68,8 +97,9 @@ The query strings must match exactly. Keep the original files because
 `coverage.json` omits the queries and URLs needed for comparison.
 For multi-query receipts, [compare the whole batch](#compare-a-saved-batch).
 
-From a checkout containing [compare_receipts.py](../examples/compare_receipts.py),
-run this in a fresh Python 3.10+ virtual environment. The installation may
+Use [the portable comparison](#verify-the-portable-comparison) above or run
+[compare_receipts.py](../examples/compare_receipts.py) from a checkout
+in a fresh Python 3.10+ virtual environment. The installation may
 need network access. The comparison reads only the two local recordings.
 
 ```sh
@@ -92,7 +122,7 @@ Check result relevance separately.
 To stop a CI job on lost coverage, supply your own two files in the same order.
 
 ```sh
-python examples/compare_receipts.py --fail-on-loss baseline.json candidate.json
+python3 -I -S compare.pyz --fail-on-loss baseline.json candidate.json
 ```
 
 | Exit | Meaning |
@@ -117,9 +147,15 @@ even if the second query stopped checking Hacker News. For example, if Hacker
 News previously completed with zero hits on that query, the batch can lose
 coverage without losing a URL.
 
-Use two original `supersearch.batch.v1` files. The published 0.13.2 package
-lacks the batch coverage helper. From this checkout with the dependencies
-installed, run the example against the local source in a POSIX shell.
+Use two original `supersearch.batch.v1` files and
+[the verified comparison tool](#verify-the-portable-comparison).
+
+```sh
+python3 -I -S compare.pyz --batch --fail-on-loss baseline.json candidate.json
+```
+
+The published 0.13.2 package lacks the batch coverage helper. If you already
+have the checkout and dependencies, this POSIX command gives the same report.
 
 ```sh
 PYTHONPATH=src python examples/compare_receipts.py --batch --fail-on-loss baseline.json candidate.json
