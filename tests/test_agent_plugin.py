@@ -89,6 +89,29 @@ def test_all_host_manifests_share_identity_with_pyproject():
     assert claude["license"] == portable["license"] == _pyproject("license")
 
 
+def test_product_homepage_and_pypi_identity():
+    homepage = _pyproject("Homepage")
+    assert homepage == "https://hermes-labs.ai/supersearch"
+    for path in ("plugin.json", ".claude-plugin/plugin.json"):
+        assert _load(path)["homepage"] == homepage
+    assert _load(".claude-plugin/marketplace.json")["plugins"][0]["homepage"] == homepage
+    name = _pyproject("name")
+    assert name == "hermes-supersearch"
+    assert f"[`{name}`](https://pypi.org/project/{name}/)" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_readme_file_links_work_outside_github():
+    # PyPI and npm resolve relative links against their own project pages.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    public_files = (ROOT / "scripts/public-files.txt").read_text(encoding="utf-8").splitlines()
+    prefix = _pyproject("Repository") + "/blob/main/"
+    for target in re.findall(r"\]\(([^\s)]+)\)", readme):
+        assert target.startswith(("https://", "mailto:", "#")), target
+        if target.startswith(prefix):
+            path = target.removeprefix(prefix).partition("#")[0]
+            assert path in public_files, target
+
+
 def test_marketplaces_resolve_to_the_repository_root():
     claude = _load(".claude-plugin/marketplace.json")
     (entry,) = claude["plugins"]
