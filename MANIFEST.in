@@ -34,6 +34,7 @@ include tests/test_host_trial_harness.py
 include tests/test_intelligence_ab.py
 include tests/test_intelligence_live.py
 include tests/test_main.py
+include tests/test_portable_compare.py
 include tests/test_product.py
 include tests/test_rerank.py
 include tests/test_research.py
@@ -88,6 +89,7 @@ include product_evaluation/results/live-final/Q3.serial.stderr.txt
 prune scripts
 include scripts/export_public_candidate.py scripts/public-files.txt
 include scripts/build-constraints.txt
+include scripts/build_compare.py
 include scripts/check_installed.py
 global-exclude __pycache__ *.py[cod]
 

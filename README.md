@@ -30,6 +30,7 @@ Check each source before citing it.
 | Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
 | Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
 | Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
+| Find a provider that dropped out of a scheduled search | [Compare two saved runs with Python alone](https://hermes-labs-ai.github.io/supersearch/#cli) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
 
 Install with Python 3.10 or newer and network access for live queries:
@@ -128,11 +129,17 @@ which providers returned each URL.
 The parallel run returned the same nine URLs plus three arXiv papers.
 Read the titles and decide which ones help you choose a SQLite extension.
 
-**Did a scheduled search drop a provider?** [Compare two saved receipts offline](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs).
-The single-query example works with 0.13.2 and can fail a CI job when a
-previously completed source goes missing, even if both runs report `ok`.
-With the current checkout, [compare saved batches by query](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-a-saved-batch)
-to catch a provider disappearing from just one angle.
+**Did a scheduled search drop a provider?** [Download the offline comparison and two recordings](https://hermes-labs-ai.github.io/supersearch/#cli).
+With Python 3.10 or later, [verify the download](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#verify-the-portable-comparison)
+and compare the saved runs in one directory.
+
+```sh
+python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json
+```
+
+Look for `arxiv` in `lost_completion`. With your own recordings, you can
+[fail a CI job when a single query in a batch loses a provider](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#compare-a-saved-batch),
+even if both runs report `ok`. The tool runs locally without installing SuperSearch.
 
 Inspect availability and a few results from the original receipt:
 

@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "public-demo/**"
+      - "scripts/build_compare.py"
+      - "examples/compare_receipts.py"
+      - "src/supersearch/receipt_coverage.py"
+      - "product_evaluation/results/live-final/Q2.*.json"
+      - "LICENSE"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -16,9 +21,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     permissions:
       contents: read
+      pages: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the offline comparison and check the recorded example
+        shell: bash
+        run: |
+          python3 -I -S scripts/build_compare.py public-demo
+          cp product_evaluation/results/live-final/Q2.{parallel,serial}.json public-demo/
+          digest=$(cut -d ' ' -f 1 public-demo/compare.pyz.sha256)
+          grep -Fq "digest == \"$digest\"" docs/AGENT-INTEGRATION.md
+          cd public-demo
+          sha256sum --check compare.pyz.sha256
+          python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json | jq -e '.lost_completion == ["arxiv"]'
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: public-demo
+
+  deploy:
+    needs: build
+    permissions:
       pages: write
       id-token: write
     environment:
@@ -26,13 +55,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        with:
-          path: public-demo
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

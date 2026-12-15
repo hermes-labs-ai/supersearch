@@ -12,9 +12,9 @@ import math
 import time
 from typing import Any
 
+from .receipt_coverage import SCHEMA_VERSION, _receipt_status
 from .sources import DEFAULT_PARALLEL_TIMEOUT, _source_map, search_all
 
-SCHEMA_VERSION = "supersearch.search.v1"
 DEFAULT_SOURCES = ("ddg", "hn", "github", "arxiv")
 DDGS_CACHE_TTL_SECONDS = 24 * 60 * 60
 MAX_DEADLINE_SECONDS = 60 * 60
@@ -94,12 +94,6 @@ def _result_dict(result: Any, rank: int) -> dict[str, Any]:
         ],
         "score": score,
     }
-
-
-def _receipt_status(result_count: int, has_problem: bool) -> str:
-    if result_count:
-        return "partial" if has_problem else "ok"
-    return "unavailable" if has_problem else "no_results"
 
 
 def search(

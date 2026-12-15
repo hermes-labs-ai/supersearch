@@ -83,6 +83,7 @@ pyproject.toml
 scripts/demo_research.sh
 scripts/export_public_candidate.py
 scripts/build-constraints.txt
+scripts/build_compare.py
 scripts/check_installed.py
 scripts/gen_ab_sample.py
 scripts/public-files.txt
@@ -150,6 +151,7 @@ tests/test_host_trial_harness.py
 tests/test_intelligence_ab.py
 tests/test_intelligence_live.py
 tests/test_main.py
+tests/test_portable_compare.py
 tests/test_product.py
 tests/test_public_demo.py
 tests/test_public_export.py

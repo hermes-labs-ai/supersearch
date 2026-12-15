@@ -293,16 +293,17 @@ def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
             if os.name != "nt":
                 assert run([console, "--version"], working, env).stdout.strip() == version, "console version mismatch"
             package = Path(observed["import_origin"]).parent
-            product = package / "product.py"
-            original = product.read_bytes()
+            coverage = package / "receipt_coverage.py"
+            original = coverage.read_bytes()
             assert original.count(b'return "partial" if has_problem else "ok"') == 1, "update behavioral control mutation"
             try:
-                product.write_bytes(original.replace(b'return "partial" if has_problem else "ok"', b'return "ok"'))
+                coverage.write_bytes(original.replace(b'return "partial" if has_problem else "ok"', b'return "ok"'))
                 broken = subprocess.run(command, cwd=working, env=env, capture_output=True,
                                         text=True, timeout=30)
                 assert broken.returncode != 0 and "expected partial receipt" in broken.stderr
             finally:
-                product.write_bytes(original)
+                coverage.write_bytes(original)
+            product = package / "product.py"
             missing = package / "product.missing"
             product.rename(missing)
             try:

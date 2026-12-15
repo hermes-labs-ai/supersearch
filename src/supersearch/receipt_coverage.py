@@ -8,11 +8,23 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from .batch import MAX_QUERIES
-from .product import SCHEMA_VERSION, _receipt_status, available_sources
-
+# Keep receipt replay independent of provider imports. The portable comparison
+# tests check these public names against the live adapter registry.
+SOURCE_NAMES = (
+    "ddg", "hn", "github", "arxiv", "semantic_scholar", "twitter", "x",
+    "searxng", "marginalia", "wiby", "qwant", "ecosia", "startpage",
+    "eurlex", "lexology", "ssrn", "github_deep", "opencorp", "edgar",
+)
+MAX_QUERIES = 32
+SCHEMA_VERSION = "supersearch.search.v1"
 COVERAGE_SCHEMA_VERSION = "supersearch.coverage.v1"
 _SOURCE_STATES = ("completed", "degraded", "failed", "timed_out")
+
+
+def _receipt_status(result_count: int, has_problem: bool) -> str:
+    if result_count:
+        return "partial" if has_problem else "ok"
+    return "unavailable" if has_problem else "no_results"
 
 
 def _valid_count(value: object) -> bool:
@@ -58,7 +70,6 @@ def project_coverage(receipt: Any) -> dict[str, Any]:
     if not isinstance(sources, list) or not sources:
         raise ValueError("Expected at least one source in the search receipt")
 
-    names = available_sources()
     seen = set()
     source_coverage = []
     for source in sources:
@@ -67,7 +78,7 @@ def project_coverage(receipt: Any) -> dict[str, Any]:
         name = source.get("name")
         status = source.get("status")
         count = source.get("result_count")
-        if name not in names or name in seen or status not in _SOURCE_STATES or not _valid_count(count):
+        if name not in SOURCE_NAMES or name in seen or status not in _SOURCE_STATES or not _valid_count(count):
             raise ValueError("Invalid source coverage in search receipt")
         if (status in ("failed", "timed_out") and count) or (status == "degraded" and not count):
             raise ValueError("Inconsistent source status and count")

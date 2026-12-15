@@ -51,6 +51,28 @@ Use `--report` to save the artifact hashes, import origins, receipts and
 control outcomes. These checks do not measure live search availability or
 relevance.
 
+## Rebuild the portable comparison
+
+From the same commit as the [pinned digest](AGENT-INTEGRATION.md#verify-the-portable-comparison),
+choose a new directory and run the following with Python 3.10 or later.
+
+```sh
+python3 -I -S scripts/build_compare.py comparison
+python3 -I -S comparison/compare.pyz product_evaluation/results/live-final/Q2.parallel.json product_evaluation/results/live-final/Q2.serial.json
+```
+
+Check `comparison/compare.pyz.sha256` against the guide. The builder stores
+the original LF bytes of the example, receipt coverage module and license.
+It uses fixed timestamps, permissions and member order, with no compression.
+The empty initializer lets the example import the receipt checks without
+loading search adapters. Tests compare the allowed provider names with
+the registry and run the archive outside the checkout.
+
+When changing a bundled file, rebuild and review the new digest before
+updating the guide. The demo workflow builds the download, checks the
+recorded arXiv loss and publishes the archive, checksum and both recordings
+alongside the page. No PyPI installation is needed.
+
 ## Source selection
 
 `scripts/public-files.txt` is the exact list of reviewed source-export files.
