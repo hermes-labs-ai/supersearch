@@ -31,17 +31,25 @@ A live search additionally requires access to the selected sources; see
 The installed check (Linux/macOS) creates two fresh virtual environments outside
 the checkout, installs the wheel and sdist separately, and runs Python in isolated
 mode with a clean environment and working directory. Installation may download
-dependencies; Python and search CLI probes deny socket access and use controlled
-adapters. The module and direct console `--version` checks run without the socket
-guard and compare the result with installed package metadata.
-The real fan-out and CLI must produce schema-valid partial and unavailable
-receipts, preserve provenance, separate stderr, and return exits 0 and 3. Both the
-installed console entry script and `python -m supersearch` dispatch are exercised.
-The schema and explicit source resources come from the sdist. Negative controls
-temporarily break partial status and remove a module inside each disposable
-installation; both must fail before a restored installation passes. This checks
-distribution behavior, not live search availability or relevance. Use `--report`
-to save the artifact hashes, import origins, receipts and control outcomes.
+dependencies. The module and direct console `--version` checks run without the
+socket guard and compare the result with installed package metadata.
+
+With network access blocked, controlled search adapters exercise the real fan-out
+and CLI. Both the console entry script and `python -m supersearch` must produce
+schema-valid partial and unavailable receipts, preserve provenance, separate
+stderr and return exits 0 and 3.
+
+Each launcher replays one saved search from a file and a two-query batch from
+stdin. The offline checks use the installed provider registry and compare every
+field in the summaries. Giving a failed provider one hit in the second query
+must produce exit 2, empty stdout and a generic error in both replay modes.
+
+The schemas and explicit source resources come from the sdist. Two additional
+controls temporarily break partial status and remove a module inside each
+disposable installation. Both must fail before a restored installation passes.
+Use `--report` to save the artifact hashes, import origins, receipts and
+control outcomes. These checks do not measure live search availability or
+relevance.
 
 ## Source selection
 

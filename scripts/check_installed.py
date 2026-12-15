@@ -1,13 +1,15 @@
 """Verify built wheel and sdist behavior in fresh environments outside the checkout.
 
-Only installation needs the network. Python/search probes deny socket access,
-replace source adapters (not the orchestrator), and use -I and an empty working
-tree. The separate direct console --version smoke runs without the socket guard.
+Only installation needs the network. Python, search and coverage probes deny
+socket access and use -I outside the checkout. Search uses controlled
+adapters and coverage replays those results with the installed registry.
+The separate direct console --version smoke runs without the socket guard.
 """
 
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -26,8 +28,9 @@ def clean_env(home: Path) -> dict[str, str]:
             "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-def run(command, cwd, env, expected=0):
-    result = subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True, timeout=180)
+def run(command, cwd, env, expected=0, *, stdin=None):
+    result = subprocess.run(command, cwd=cwd, env=env, text=True, input=stdin,
+                            capture_output=True, timeout=180)
     if result.returncode != expected:
         raise RuntimeError(f"command failed ({result.returncode}): {command}\n"
                            f"{result.stdout}\n{result.stderr}")
@@ -104,6 +107,14 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
         assert name in supersearch.__all__ and callable(getattr(supersearch, name)), name
     assert supersearch.fanout_search is product.search
 
+    if launcher and scenario in {"coverage", "batch-coverage"}:
+        # Use the installed provider registry, without the search adapter stubs.
+        args = ["--batch", "-"] if scenario == "batch-coverage" else ["saved.json"]
+        try:
+            launch(launcher, ["receipt-coverage", *args])
+        finally:
+            assert not blocked, "saved coverage attempted network access"
+
     class Good:
         def search(self, query, max_results):
             assert query in {"offline query", "offline alternative"} and max_results == 2
@@ -116,21 +127,19 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
 
     # Keep production validation, fan-out, status propagation, provenance merging,
     # receipt serialization and CLI dispatch intact.
-    adapters = {"good": Good, "failed": Failed}
+    # Generate batch receipts with names that the real registry can replay.
+    adapters = {"hn": Good, "github": Failed} if scenario == "batch" else {
+        "good": Good, "failed": Failed,
+    }
     product._source_map = sources._source_map = lambda: adapters
     if launcher:
         if scenario == "batch":
-            sys.argv = [launcher, "batch", "offline query", "offline alternative",
-                        "--sources", "good,failed", "--max-per-source", "2", "--deadline", "2"]
+            launch(launcher, ["batch", "offline query", "offline alternative",
+                              "--sources", "hn,github", "--max-per-source", "2", "--deadline", "2"])
         else:
             selected = "good,failed" if scenario == "partial" else "failed"
-            sys.argv = [launcher, "search", "offline query", "--sources", selected,
-                        "--max-per-source", "2", "--deadline", "2"]
-        if launcher == "module":
-            runpy.run_module("supersearch", run_name="__main__")
-        else:
-            runpy.run_path(launcher, run_name="__main__")
-        raise AssertionError("root CLI did not exit")
+            launch(launcher, ["search", "offline query", "--sources", selected,
+                              "--max-per-source", "2", "--deadline", "2"])
 
     from contextlib import redirect_stdout
 
@@ -146,6 +155,54 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
     assert not blocked, "unexpected network attempt"
     print(json.dumps({"import_origin": str(origin), "python": sys.version,
                       "receipts": receipts, "network_attempts": blocked}))
+
+
+def launch(launcher: str, arguments: list[str]):
+    sys.argv = [launcher, *arguments]
+    if launcher == "module":
+        runpy.run_module("supersearch", run_name="__main__")
+    else:
+        runpy.run_path(launcher, run_name="__main__")
+    raise AssertionError("root CLI did not exit")
+
+
+def check_saved_coverage(command, working, env, batch):
+    """Replay the installed CLI's own output, then introduce an impossible count."""
+    single = {
+        "schema_version": "supersearch.coverage.v1",
+        "status": "partial",
+        "result_count": 1,
+        "sources": [
+            {"name": "hn", "status": "completed", "result_count": 1},
+            {"name": "github", "status": "failed", "result_count": 0},
+        ],
+    }
+    combined = {
+        "schema_version": "supersearch.batch-coverage.v1",
+        "status": "partial",
+        "result_count": 1,
+        "queries": [
+            {"id": i, "status": "partial", "coverage": single} for i in (1, 2)
+        ],
+    }
+    saved = working / "saved.json"
+    for invalid in (False, True):
+        if invalid:
+            # Corrupt only the second query so checking just the first cannot pass.
+            batch = deepcopy(batch)
+            batch["queries"][1]["receipt"]["sources"][1]["result_count"] = 1
+        saved.write_text(json.dumps(batch["queries"][1]["receipt"]), encoding="utf-8")
+        for scenario, expected in (("coverage", single), ("batch-coverage", combined)):
+            stdin = json.dumps(batch) if scenario == "batch-coverage" else None
+            result = run([*command, "--scenario", scenario], working, env,
+                         expected=2 if invalid else 0, stdin=stdin)
+            if invalid:
+                assert result.stdout == ""
+                assert result.stderr == "Unable to project coverage from the supplied search receipt.\n"
+            else:
+                assert result.stderr == ""
+                assert json.loads(result.stdout) == expected
+    saved.unlink()
 
 
 def check_receipt(receipt, scenario, validator):
@@ -230,28 +287,11 @@ def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
                 assert batch_receipt["result_count"] == 1
                 assert [hit["query_id"] for hit in batch_receipt["results"][0]["observations"]] == [1, 2]
                 assert "controlled adapter stdout" in batch_run.stderr
+                check_saved_coverage([*command, "--launcher", launcher], working, env, batch_receipt)
             # Execute the OS console script directly with network-free args;
             # this version smoke does not run inside the socket audit guard.
             if os.name != "nt":
                 assert run([console, "--version"], working, env).stdout.strip() == version, "console version mismatch"
-            receipt = json.loads(json.dumps(observed["receipts"]["partial"]))
-            for source, name in zip(receipt["sources"], ("hn", "github"), strict=True):
-                source["name"] = name
-            receipt["results"][0]["sources"] = ["hn"]
-            saved_receipt = root / "saved.json"
-            saved_receipt.write_text(json.dumps(receipt), encoding="utf-8")
-            coverage = run([python, "-I", "-m", "supersearch", "receipt-coverage",
-                            str(saved_receipt)], working, env)
-            assert coverage.stderr == ""
-            assert json.loads(coverage.stdout) == {
-                "schema_version": "supersearch.coverage.v1",
-                "status": "partial",
-                "result_count": 1,
-                "sources": [
-                    {"name": "hn", "status": "completed", "result_count": 1},
-                    {"name": "github", "status": "failed", "result_count": 0},
-                ],
-            }
             package = Path(observed["import_origin"]).parent
             product = package / "product.py"
             original = product.read_bytes()
@@ -276,13 +316,15 @@ def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
             report["artifacts"].append({"name": artifact.name,
                 "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(), **observed,
                 "version": version, "installed_distributions": installed_distributions,
-                "controls": ["wrong partial status rejected", "missing installed module rejected",
+                "controls": ["contradictory single and nested batch counts rejected without echo",
+                             "wrong partial status rejected", "missing installed module rejected",
                              "restored package passes"],
                 "assertions": ["isolated site-packages import", "public Python exports",
                                "schema-valid partial/unavailable Python receipts",
                                "console/module CLI JSON and exits 0/3", "stderr isolation",
                                "sdist explicit resources", "Python/search network guard",
                                "installed receipt coverage and multi-query receipts",
+                               "guarded console/module coverage replay from file and batch stdin",
                                "module and console versions match installed metadata"]})
     return report
 
