@@ -25,6 +25,12 @@ You can share your edited queries or pin results and [export a reading list
 for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
 Check each source before citing it.
 
+**[Replay a search outage in your browser](https://hermes-labs-ai.github.io/supersearch/START.html).**
+See why three arXiv papers disappeared from a recorded SQLite search.
+[Download the offline kit](https://hermes-labs-ai.github.io/supersearch/supersearch-offline.zip),
+[verify the ZIP](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#verify-the-offline-kit)
+and open `START.html` to try the same example without a connection.
+
 Choose **Download full receipt** or save JSON from `supersearch search`
 or `supersearch batch`. [Open a saved search locally](https://hermes-labs-ai.github.io/supersearch/compare.html)
 to see which providers answered. Choose **Show titles and URLs** to filter
