@@ -12,6 +12,7 @@ include docs/PRIVACY-COST.md
 include docs/PUBLIC-POSITIONING.md
 include docs/ROADMAP.md
 include docs/batch-receipt-v1.schema.json
+include docs/screened-v1.schema.json
 include docs/search-receipt-v1.schema.json
 include docs/verify-receipt-v1.md
 prune examples
@@ -41,6 +42,8 @@ include tests/test_research.py
 include tests/test_research_cli.py
 include tests/test_routing.py
 include tests/test_scrapers.py
+include tests/test_screening.py
+include tests/test_screening_cli.py
 include tests/test_search.py
 include tests/test_self_improve.py
 include tests/test_sources.py

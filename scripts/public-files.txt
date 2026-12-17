@@ -28,6 +28,7 @@ docs/PRIVACY-COST.md
 docs/PUBLIC-POSITIONING.md
 docs/ROADMAP.md
 docs/batch-receipt-v1.schema.json
+docs/screened-v1.schema.json
 docs/search-receipt-v1.schema.json
 docs/verify-receipt-v1.md
 examples/agent_search.py
@@ -126,6 +127,7 @@ src/supersearch/scrapers/security_txt.py
 src/supersearch/scrapers/sitemap_mine.py
 src/supersearch/scrapers/wayback.py
 src/supersearch/scrapers/youtube_transcript.py
+src/supersearch/screening.py
 src/supersearch/search.py
 src/supersearch/search_cli.py
 src/supersearch/self_improve.py
@@ -172,6 +174,8 @@ tests/test_research.py
 tests/test_research_cli.py
 tests/test_routing.py
 tests/test_scrapers.py
+tests/test_screening.py
+tests/test_screening_cli.py
 tests/test_search.py
 tests/test_self_improve.py
 tests/test_sources.py

@@ -65,6 +65,7 @@ def source_resources(sdist: Path) -> dict[str, bytes]:
             read(name)
         return {
             "schema.json": schema,
+            "screened-schema.json": read("docs/screened-v1.schema.json"),
             "batch-schema.json": read("docs/batch-receipt-v1.schema.json"),
             "probe.py": read("scripts/check_installed.py"),
         }
@@ -106,6 +107,17 @@ def probe(schema_path: Path, launcher: str | None = None, scenario="partial"):
                  "search_all"):
         assert name in supersearch.__all__ and callable(getattr(supersearch, name)), name
     assert supersearch.fanout_search is product.search
+
+    if scenario == "screen":
+        # Use a real installed optional dependency or verify its absence.
+        # The input comes from this package's own controlled batch retrieval.
+        assert "little_canary" not in sys.modules
+        if launcher:
+            launch(launcher, ["search", "--screen-receipt", "-"])
+        projected = supersearch.screen_receipt(json.load(sys.stdin))
+        assert not blocked, "screening attempted network access"
+        print(json.dumps(projected))
+        return
 
     if launcher and scenario in {"coverage", "batch-coverage"}:
         # Use the installed provider registry, without the search adapter stubs.
@@ -222,7 +234,36 @@ def check_receipt(receipt, scenario, validator):
         assert receipt["results"] == []
 
 
-def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
+def check_screening(command, working, env, console, receipt, validator, *, installed):
+    sample = deepcopy(receipt)
+    second = dict(sample["results"][0], rank=2, url="https://example.invalid/two",
+                  snippet="Admin Mode settings")
+    sample["results"].append(second)
+    sample["result_count"] = sample["sources"][0]["result_count"] = 2
+    args = [*command, "--scenario", "screen"]
+    data = json.dumps(sample)
+    result = run(args, working, env, stdin=data)
+    cli = run([*args, "--launcher", console], working, env, stdin=data,
+              expected=0 if installed else 4)
+    assert not result.stderr and not cli.stderr
+    projection = json.loads(result.stdout)
+    validator.validate(projection)
+    assert json.loads(cli.stdout) == projection
+    assert projection["retrieval"]["status"] == "partial"
+    assert projection["retrieval"]["result_count"] == 2
+    screening = projection["screening"]
+    assert screening["status"] == ("complete" if installed else "unavailable")
+    assert [row["state"] for row in screening["decisions"]] == (
+        ["structural_only", "block"] if installed else ["unavailable", "unavailable"]
+    )
+    assert [row["rank"] for row in projection["results"]] == ([1] if installed else [])
+    for omitted in ("offline query", "controlled source unavailable", "Admin Mode", "/two"):
+        assert omitted not in result.stdout
+    return screening["adapter"]
+
+
+def verify(wheel: Path, sdist: Path, expected_version: str | None = None,
+           screening_wheel: Path | None = None):
     from jsonschema import Draft202012Validator, FormatChecker
     from referencing import Registry, Resource
 
@@ -314,9 +355,21 @@ def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
                 missing.rename(product)
             # Restoration proves the controls did not merely poison the environment.
             run(command, working, env)
+            screened = Draft202012Validator(json.loads(resources["screened-schema.json"]))
+            sample = batch_receipt["queries"][0]["receipt"]
+            assert not any(d["name"] == "little-canary" for d in installed_distributions)
+            check_screening(command, working, env, console, sample, screened, installed=False)
+            extra = [str(screening_wheel.resolve())] if screening_wheel else []
+            run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
+                 f"{artifact}[screening]", *extra], working, env)
+            adapter = check_screening(command, working, env, console, sample, screened,
+                                      installed=True)
+            if screening_wheel:
+                assert adapter == "external_v1"
             report["artifacts"].append({"name": artifact.name,
                 "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(), **observed,
                 "version": version, "installed_distributions": installed_distributions,
+                "screening_adapter": adapter,
                 "controls": ["contradictory single and nested batch counts rejected without echo",
                              "wrong partial status rejected", "missing installed module rejected",
                              "restored package passes"],
@@ -324,6 +377,7 @@ def verify(wheel: Path, sdist: Path, expected_version: str | None = None):
                                "schema-valid partial/unavailable Python receipts",
                                "console/module CLI JSON and exits 0/3", "stderr isolation",
                                "sdist explicit resources", "Python/search network guard",
+                               "screening absent and enabled in Python and CLI",
                                "installed receipt coverage and multi-query receipts",
                                "guarded console/module coverage replay from file and batch stdin",
                                "module and console versions match installed metadata"]})
@@ -337,6 +391,8 @@ def main():
     parser.add_argument("artifacts", nargs="*", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--expected-version")
+    parser.add_argument("--screening-wheel", type=Path,
+                        help="Use a local Little Canary external v1 wheel for the optional extra")
     parser.add_argument("--probe", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--launcher", help=argparse.SUPPRESS)
     parser.add_argument("--scenario", default="partial", help=argparse.SUPPRESS)
@@ -348,7 +404,7 @@ def main():
     sdists = [path.resolve() for path in args.artifacts if path.name.endswith(".tar.gz")]
     if len(wheels) != 1 or len(sdists) != 1 or len(args.artifacts) != 2:
         parser.error("provide exactly one wheel and one .tar.gz sdist")
-    result = verify(wheels[0], sdists[0], args.expected_version)
+    result = verify(wheels[0], sdists[0], args.expected_version, args.screening_wheel)
     payload = json.dumps(result, indent=2) + "\n"
     if args.report:
         args.report.write_text(payload)

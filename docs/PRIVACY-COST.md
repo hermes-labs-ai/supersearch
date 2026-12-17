@@ -22,6 +22,15 @@ these features.
 Do not submit secrets, private customer data, embargoed claims, credentials, or
 regulated data unless the selected services and your own policy permit it.
 
+## Optional structural screening
+
+`search --screen` checks returned title, URL and snippet locally after retrieval.
+It does not protect the outgoing query, change what the provider or cache sees,
+or screen anything sent to stderr. Retained result text and URLs are present in
+stdout. Keep those outputs private. `search --screen-receipt FILE` reads a saved
+receipt offline. Neither mode visits links or submits result text to a model.
+See [screening decisions and limits](AGENT-INTEGRATION.md#screen-results-before-model-reuse).
+
 ## Storage
 
 The DDGS wrapper can store queries and results in local JSON. Entries remain

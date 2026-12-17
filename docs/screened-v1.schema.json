@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SuperSearch screened search projection v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "retrieval", "screening", "result_count", "results"],
+  "properties": {
+    "schema_version": {"const": "supersearch.screened.v1"},
+    "retrieval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "status", "result_count", "sources"],
+      "properties": {
+        "schema_version": {"const": "supersearch.coverage.v1"},
+        "status": {"enum": ["ok", "partial", "no_results", "unavailable"]},
+        "result_count": {"$ref": "#/$defs/count"},
+        "sources": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name", "status", "result_count"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "status": {"enum": ["completed", "degraded", "failed", "timed_out"]},
+              "result_count": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "screening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "adapter", "status", "decisions"],
+      "properties": {
+        "mode": {"const": "structural"},
+        "adapter": {"enum": ["external_v1", "structural_filter_0.5.2", "structural_filter_0.6.0", "unavailable", "not_run"]},
+        "status": {"enum": ["complete", "degraded", "unavailable", "no_results"]},
+        "decisions": {
+          "type": "array", "maxItems": 100,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["rank", "state", "field", "reason"],
+            "properties": {
+              "rank": {"$ref": "#/$defs/rank"},
+              "state": {}, "field": {}, "reason": {}
+            },
+            "oneOf": [
+              {"properties": {"state": {"const": "structural_only"}, "field": {"type": "null"}, "reason": {"const": "no_match"}}},
+              {"properties": {"state": {"const": "block"}, "field": {"$ref": "#/$defs/field"}, "reason": {"const": "signal"}}},
+              {"properties": {"state": {"const": "degraded"}, "field": {"$ref": "#/$defs/field"}, "reason": {"enum": ["check_failed", "too_long", "invalid_text"]}}},
+              {"properties": {"state": {"const": "unavailable"}, "field": {"type": "null"}, "reason": {"const": "unavailable"}}}
+            ]
+          }
+        }
+      }
+    },
+    "result_count": {"$ref": "#/$defs/count"},
+    "results": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["rank", "title", "url", "snippet", "sources"],
+        "properties": {
+          "rank": {"$ref": "#/$defs/rank"},
+          "title": {"type": "string", "maxLength": 4000},
+          "url": {"type": "string", "minLength": 1, "maxLength": 4000},
+          "snippet": {"type": "string", "maxLength": 4000},
+          "sources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0, "maximum": 100},
+    "rank": {"type": "integer", "minimum": 1, "maximum": 100},
+    "field": {"enum": ["title", "url", "snippet"]}
+  }
+}
