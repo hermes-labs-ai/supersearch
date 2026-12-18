@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout
+from fractions import Fraction
 import json
 from queue import Empty, Queue
 import sys
@@ -34,12 +35,12 @@ def _merge_results(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "url": url,
                     "title": result["title"],
                     "snippet": result["snippet"],
-                    "score": 0.0,
+                    "score": Fraction(0),
                     "sources": [],
                     "observations": [],
                 }
             match = matches[url]
-            match["score"] += 1 / (RANK_CONSTANT + result["rank"])
+            match["score"] += Fraction(1, RANK_CONSTANT + result["rank"])
             for source in result["sources"]:
                 if source not in match["sources"]:
                     match["sources"].append(source)
@@ -50,8 +51,10 @@ def _merge_results(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "sources": result["sources"],
                 }
             )
-    ordered = sorted(matches.values(), key=lambda item: -item["score"])
+    # Keep exact ties in first-seen order. Round only for the JSON receipt.
+    ordered = sorted(matches.values(), key=lambda item: item["score"], reverse=True)
     for rank, match in enumerate(ordered, 1):
+        match["score"] = float(match["score"])
         match["rank"] = rank
     return ordered
 

@@ -559,8 +559,13 @@ statuses `failed`, `timed_out`, and `not_started` identify queries without a
 receipt. The CLI exit codes match single-query search.
 
 The top-level list merges exact URLs using reciprocal rank fusion across
-queries, with ties following first appearance in input order. Every observation
-records its query ID, rank, and source list. Repeated sightings indicate
+queries. Each observation contributes `1 / (60 + rank)`, with ranks starting
+at 1. The merge compares the exact sums before converting each score to a
+JSON number. Ties follow first appearance in input order. For example, ranks
+`[1, 7, 2]` and `[7, 2, 1]` tie, so the URL ranked first in the first query
+comes first. Use the returned `rank` to preserve this order.
+
+Every observation records its query ID, rank, and source list. Repeated sightings indicate
 retrieval overlap. Open the underlying pages to evaluate independence and
 authority.
 

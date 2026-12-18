@@ -303,3 +303,38 @@ def test_batch_coverage_offline_projection(monkeypatch, tmp_path, capsys):
         output = capsys.readouterr()
         assert not output.out and "private" not in output.err
         target[key] = old
+
+
+@pytest.mark.parametrize(
+    ("early_ranks", "late_ranks", "tie"),
+    [
+        ((1, 7, 2), (7, 2, 1), True),  # same ranks in different orders
+        ((3, 3, 3, 18), (5, 5, 5, 10), True),  # both give 11/182
+        ((2, 7, 10, 12), (4, 5, 8, 14), False),  # later URL leads by 2.68e-9
+    ],
+)
+def test_fusion_respects_exact_ties_and_small_differences(early_ranks, late_ranks, tie):
+    rows = []
+    for query_id, (early, late) in enumerate(zip(early_ranks, late_ranks), 1):
+        results = []
+        for rank in range(1, max(early, late) + 1):
+            name = {early: "z-first", late: "a-later"}.get(rank, f"other-{query_id}-{rank}")
+            results.append({
+                "url": f"https://example.test/{name}",
+                "title": name,
+                "snippet": "",
+                "rank": rank,
+                "sources": ["ddg"],
+            })
+        rows.append({"id": query_id, "receipt": {"results": results}})
+
+    first, second, *_ = batch._merge_results(rows)
+    if tie:
+        assert [first["title"], second["title"]] == ["z-first", "a-later"]
+        assert first["score"] == second["score"]
+    else:
+        assert [first["title"], second["title"]] == ["a-later", "z-first"]
+        assert first["score"] > second["score"]
+    assert isinstance(first["score"], float)
+    expected = early_ranks if tie else late_ranks
+    assert [r["rank"] for r in first["observations"]] == list(expected)
