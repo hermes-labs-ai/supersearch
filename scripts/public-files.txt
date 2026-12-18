@@ -16,6 +16,7 @@ LICENSE
 MANIFEST.in
 README.md
 SECURITY.md
+SUPPORT.md
 action.yml
 codemeta.json
 docs/AGENT-INTEGRATION.md

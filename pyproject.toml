@@ -46,6 +46,7 @@ test = [
 Homepage = "https://hermes-labs.ai/supersearch"
 Repository = "https://github.com/hermes-labs-ai/supersearch"
 Documentation = "https://github.com/hermes-labs-ai/supersearch#readme"
+Support = "https://github.com/hermes-labs-ai/supersearch/blob/main/SUPPORT.md"
 Issues = "https://github.com/hermes-labs-ai/supersearch/issues"
 Changelog = "https://github.com/hermes-labs-ai/supersearch/releases"
 

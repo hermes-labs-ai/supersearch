@@ -1,4 +1,4 @@
-include CITATION.cff CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md llms.txt
+include CITATION.cff CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md llms.txt
 exclude CHANGELOG.md
 exclude AGENTS.md
 prune docs

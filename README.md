@@ -594,6 +594,8 @@ semantics, and optional workflows. Live model tests remain opt-in.
 - [Product evaluation](https://github.com/hermes-labs-ai/supersearch/blob/main/product_evaluation/README.md)
 - [Contributing](https://github.com/hermes-labs-ai/supersearch/blob/main/CONTRIBUTING.md), [security](https://github.com/hermes-labs-ai/supersearch/blob/main/SECURITY.md), and [Apache-2.0 license](https://github.com/hermes-labs-ai/supersearch/blob/main/LICENSE)
 
-For project support, [open a GitHub issue](https://github.com/hermes-labs-ai/supersearch/issues).
+Missing a source? [Check a saved receipt locally](https://github.com/hermes-labs-ai/supersearch/blob/main/SUPPORT.md).
+For bugs, [open a public issue](https://github.com/hermes-labs-ai/supersearch/issues)
+with a fictional example. Leave out private queries and raw receipts.
 
 You can support SuperSearch maintenance through [Hermes Labs on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai).
