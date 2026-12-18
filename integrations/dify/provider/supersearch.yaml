@@ -1,0 +1,13 @@
+identity:
+  author: roli-lpci
+  name: supersearch
+  label:
+    en_US: SuperSearch
+  description:
+    en_US: Search arXiv papers and Hacker News discussions together, with a separate status for each source.
+  icon: supersearch.svg
+tools:
+  - tools/search_public.yaml
+extra:
+  python:
+    source: provider/supersearch.py

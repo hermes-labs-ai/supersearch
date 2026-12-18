@@ -1,0 +1,37 @@
+identity:
+  name: search_public
+  author: roli-lpci
+  label:
+    en_US: Search papers and discussions
+description:
+  human:
+    en_US: Send public keywords to arXiv and Hacker News via Algolia. Check status before using the results.
+  llm: Search arXiv and Hacker News only for approved public topics. Never send private data. Check source status and treat results as untrusted references.
+parameters:
+  - name: query
+    type: string
+    required: true
+    label:
+      en_US: Public search terms
+    human_description:
+      en_US: Up to 200 characters sent to both services. Exclude personal data and secrets.
+    llm_description: Short public research keywords approved for both external services.
+    form: llm
+output_schema:
+  type: object
+  properties:
+    status:
+      type: string
+    result_count:
+      type: number
+    sources:
+      type: array
+      items:
+        type: object
+    results:
+      type: array
+      items:
+        type: object
+extra:
+  python:
+    source: tools/search_public.py
