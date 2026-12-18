@@ -6,6 +6,7 @@ import argparse
 from collections.abc import Callable
 from contextlib import redirect_stdout
 import json
+from pathlib import Path
 import sys
 
 from . import __version__
@@ -39,34 +40,89 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--list-sources", action="store_true", help="print registered sources as JSON"
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--screen", action="store_true",
+        help="after retrieval, emit a structurally screened projection (requires [screening])",
+    )
+    mode.add_argument(
+        "--screen-receipt", metavar="FILE",
+        help="screen saved Product V1 JSON offline, using - for stdin (requires [screening])",
+    )
     parser.add_argument("--version", action="version", version=__version__)
     return parser
+
+
+MAX_RECEIPT_BYTES = 8 * 1024 * 1024
+
+
+def _unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _read_receipt(path: str) -> dict:
+    if path == "-":
+        data = sys.stdin.buffer.read(MAX_RECEIPT_BYTES + 1)
+    else:
+        with Path(path).open("rb") as stream:
+            data = stream.read(MAX_RECEIPT_BYTES + 1)
+    if len(data) > MAX_RECEIPT_BYTES:
+        raise ValueError("receipt too large")
+    return json.loads(data.decode("utf-8"), object_pairs_hook=_unique_fields)
 
 
 def main(
     argv: list[str] | None = None, *, exit_process: Callable[[int], None] | None = None
 ) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    offline = args.screen_receipt is not None
+    if offline and args.query is not None:
+        parser.error("--screen-receipt cannot be combined with a query")
+    if args.list_sources and (args.screen or offline):
+        parser.error("choose either listing sources or screening results")
     if args.list_sources:
         print(json.dumps({"sources": available_sources()}, sort_keys=True))
         return 0
-    if not args.query:
-        build_parser().error("query is required unless --list-sources is used")
+    if not offline and not args.query:
+        parser.error("query is required unless --list-sources or --screen-receipt is used")
 
     source_names = [item.strip() for item in args.sources.split(",") if item.strip()]
     receipt_stream = sys.stdout
     with redirect_stdout(sys.stderr):
         try:
-            receipt = search(
-                args.query,
-                sources=source_names,
-                max_per_source=args.max_per_source,
-                deadline_seconds=args.deadline,
-                parallel=not args.serial,
-                rerank=False,
-            )
-        except ValueError as exc:
-            print(f"supersearch search: {exc}", file=sys.stderr)
+            if offline:
+                receipt = _read_receipt(args.screen_receipt)
+            else:
+                receipt = search(
+                    args.query,
+                    sources=source_names,
+                    max_per_source=args.max_per_source,
+                    deadline_seconds=args.deadline,
+                    parallel=not args.serial,
+                    rerank=False,
+                )
+            if args.screen or offline:
+                from .screening import screen_receipt
+
+                receipt = screen_receipt(receipt)
+                status = 3 if receipt["retrieval"]["status"] == "unavailable" else 0
+                if receipt["screening"]["status"] in ("unavailable", "degraded"):
+                    status = 4
+            else:
+                status = 3 if receipt["status"] == "unavailable" else 0
+        except (OSError, ValueError, RecursionError) as exc:
+            if args.screen or offline:
+                print("Unable to screen this search receipt.", file=sys.stderr)
+            elif isinstance(exc, ValueError):
+                print(f"supersearch search: {exc}", file=sys.stderr)
+            else:
+                raise
             return 2
 
         if args.pretty:
@@ -83,7 +139,6 @@ def main(
         # hard-exits, so timed-out daemon adapters cannot append late output.
         receipt_stream.write(payload + "\n")
         receipt_stream.flush()
-        status = 3 if receipt["status"] == "unavailable" else 0
         if exit_process is not None:
             sys.stderr.flush()
             exit_process(status)
