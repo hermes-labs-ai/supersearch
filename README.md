@@ -452,7 +452,7 @@ The JSON contract is documented in
 
 ### Integration examples
 
-- [Dify workflow tool](integrations/dify/README.md) searches arXiv and Hacker News for public topics and reports gaps in coverage.
+- [Dify workflow tool](https://github.com/hermes-labs-ai/supersearch/blob/main/integrations/dify/README.md) searches arXiv and Hacker News for public topics and reports gaps in coverage.
 - [Pydantic AI function tool](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/pydantic-ai/README.md): an approved
   public query, source status, and offline synthetic tests.
 - [Known-item provenance](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/known-item-provenance/README.md): an offline
