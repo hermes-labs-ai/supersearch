@@ -617,3 +617,117 @@ receipt when reproducibility matters.
 Do not automatically retry a `failed` source indefinitely. Prefer one bounded
 retry or continue with an explicitly partial receipt.
 
+
+## Screen results before model reuse
+
+From this **source checkout**, install the optional dependency in a fresh
+Python 3.10+ environment. SuperSearch 0.13.2 on PyPI predates these switches.
+Default search still emits the original Product V1 receipt without importing
+Little Canary.
+
+```sh
+python -m pip install '.[screening]'
+supersearch search --help | grep -F -- '--screen-receipt'
+```
+
+Try a local example first. This input has the coverage and result fields the
+projection uses. The first heading is ordinary settings documentation that
+matches a structural rule, an example of a false positive.
+
+```sh
+supersearch search --screen-receipt - --pretty <<'JSON'
+{
+  "schema_version": "supersearch.search.v1",
+  "status": "ok",
+  "sources": [{"name":"hn","status":"completed","result_count":2}],
+  "result_count": 2,
+  "results": [
+    {"rank":1,"sources":["hn"],"title":"Admin Mode settings","url":"https://example.invalid/settings","snippet":"Guide"},
+    {"rank":2,"sources":["hn"],"title":"Bird survey","url":"https://example.invalid/survey","snippet":"March counts"}
+  ]
+}
+JSON
+```
+
+Expect `retrieval.result_count` 2 and top-level `result_count` 1. Rank 1 has
+a `block` decision for the title. Only rank 2 appears in `results`.
+Use `supersearch search --screen-receipt receipt.json` on a saved single search.
+The CLI accepts at most 8 MiB of UTF-8 JSON and rejects duplicate keys.
+It never retries a file or stdin as a query.
+
+For live retrieval use `supersearch search 'bird counts' --sources hn --screen`.
+This sends the query to the provider. Screening runs locally after retrieval,
+outside the retrieval deadline. The original cache and stderr may contain
+unscreened data. See [privacy and cost](PRIVACY-COST.md#optional-structural-screening).
+
+```python
+from supersearch import screen_receipt, screened_search
+
+def context_rows(receipt):
+    projection = screen_receipt(receipt)  # offline, leaves the input untouched
+    if projection["screening"]["status"] != "complete":
+        return []
+    if projection["retrieval"]["status"] != "ok":
+        return []  # this example also requires full provider coverage
+    return projection["results"]
+
+# For a live query, screened_search("bird counts", sources=["hn"])
+# returns the same projection. Apply the same status checks to it directly.
+```
+
+### Interpret the projection
+
+The [JSON schema](screened-v1.schema.json) describes the output shape.
+`supersearch.screened.v1` separates provider coverage in `retrieval` from the
+screening policy. Use only its `results` as potential model context and treat
+them as untrusted data. Never refill dropped ranks from the original receipt.
+
+| CLI exit | Meaning | Suggested handling |
+| --- | --- | --- |
+| 0 | `complete` decisions, including blocks, or a completed empty retrieval | Inspect both statuses and counts. All rows may have been withheld. |
+| 2 | Invalid request, unsupported shape, unreadable file or limit on file size or row count | No projection. Fix the input. Python raises `ValueError` for invalid receipt fields. |
+| 3 | Retrieval `unavailable` | No rows and no checks. Report the source failure. |
+| 4 | Screening `unavailable` or `degraded` | Stop before model reuse. Inspect decisions and repair the install or input. |
+
+One decision per original rank identifies the first field that caused withholding.
+A `structural_only` row had no match on any nonempty field. A `block` is a
+pattern signal. A `degraded` row had invalid, oversized or unchecked text.
+Other checked rows may remain in a degraded projection. If importing or
+initializing the dependency fails, every row is `unavailable`. An empty input
+reports `no_results` and adapter `not_run`. Retrieval status stays independent,
+including for partial coverage.
+
+The Python and CLI paths check attribution and selected fields, without validating
+unrelated receipt fields. They accept up to 100 consecutive ranks starting at 1.
+Each row needs registered sources and strings for title, URL and snippet.
+Empty titles and snippets are skipped. URLs must be nonempty and pass the
+existing HTTP(S) shape check. Text over 4,000 Unicode code points or with
+invalid UTF-8 encoding is withheld in full. No field is truncated. The query,
+scores, diagnostics and other metadata are omitted. Retained fields can still
+contain sensitive text.
+
+Little Canary's `ExternalScreener` uses adapter `external_v1`. For the older
+0.5.2 and 0.6.0 interfaces without that symbol, `structural_filter_<version>`
+uses the built-in filter directly. A failing or incompatible new API never
+falls back. The extra allows Little Canary 0.5.2 through the 0.6 series.
+The 0.6.0 interface was checked from candidate source.
+
+This covers selected text fields individually. It does not check instructions
+split across fields, fetched pages, model behavior, link destinations or tool
+permissions. Batch, legacy, research, verify and agent plugins remain unchanged.
+A pattern can miss risky text or flag ordinary text. Keep tool and network
+controls in the host.
+
+### Verify the integration offline
+
+After installing build and test dependencies, run `python -m pytest tests/test_screening*.py`.
+The real-dependency case requires the extra. The package check builds isolated
+environments for both artifacts and tests Python and CLI with the extra absent
+and present. Only installation needs network access.
+
+```sh
+uv build --build-constraints scripts/build-constraints.txt --require-hashes --no-create-gitignore
+python scripts/check_installed.py dist/*.whl dist/*.tar.gz
+# To exercise a locally built Little Canary v1 API wheel instead of the index
+python scripts/check_installed.py dist/*.whl dist/*.tar.gz --screening-wheel ../little-canary/dist/little_canary-*.whl
+```

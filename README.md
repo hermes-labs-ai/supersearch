@@ -44,6 +44,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Task | Start here |
 | --- | --- |
 | Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
+| Screen result text before passing it to an agent | [Opt into Little Canary from this checkout](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#screen-results-before-model-reuse) |
 | Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
 | Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
 | Review changed URLs in two full receipts | [Compare web, CLI and batch searches locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |

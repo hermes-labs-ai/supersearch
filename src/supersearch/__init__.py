@@ -19,6 +19,8 @@ __all__ = [
     "DuckDuckGoSearch",
     "SearchResult",
     "fanout_search",
+    "screen_receipt",
+    "screened_search",
     "batch_search",
     "HackerNewsSearch",
     "GitHubSearch",
@@ -30,7 +32,12 @@ __all__ = [
 
 
 def __getattr__(name: str):
-    """Keep the optional reranker import-compatible without loading it at startup."""
+    """Keep optional features out of the default import path."""
+
+    if name in {"screen_receipt", "screened_search"}:
+        from . import screening
+
+        return getattr(screening, name)
 
     if name == "LocalReranker":
         from .rerank import LocalReranker
