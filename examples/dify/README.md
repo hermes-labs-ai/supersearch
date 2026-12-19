@@ -2,8 +2,8 @@
 
 Run a public topic through SuperSearch and inspect the matches alongside the status of each source. The workflow needs Dify 1.20.0 or later and outbound HTTPS from the plugin runtime to `export.arxiv.org` and `hn.algolia.com`.
 
-1. Install [SuperSearch 0.1.0 by roli-lpci](https://marketplace.dify.ai/plugin/roli-lpci/supersearch) in your Dify workspace.
-2. Download [public-search.yml](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/main/examples/dify/public-search.yml). In **Studio**, choose **Import DSL File**, select the downloaded YAML and create the workflow.
+1. In Dify Cloud, open **Integrations → Tools → Tool Plugin** and search for `SuperSearch`. Under **More from Marketplace**, select **Install** for [SuperSearch by roli-lpci](https://marketplace.dify.ai/plugin/roli-lpci/supersearch). The example uses plugin version 0.1.0.
+2. Open [public-search.yml](public-search.yml) and choose **Download raw file**. In **Studio**, choose **Create → Import App → From file**, select the downloaded YAML and create the workflow.
 3. Open the workflow and run it with `transformer`. The search terms go to both arXiv and Algolia’s Hacker News search service. Use public keywords, up to 200 characters. The workflow runs without a model or API key.
 4. Read `status` and `sources` before using `results`. Each source can contribute up to three hits. The result count reflects unique URLs, so it can be smaller than the sum of the source counts.
 
