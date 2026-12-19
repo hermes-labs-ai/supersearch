@@ -34,6 +34,8 @@ docs/search-receipt-v1.schema.json
 docs/verify-receipt-v1.md
 examples/agent_search.py
 examples/compare_receipts.py
+examples/dify/README.md
+examples/dify/public-search.yml
 examples/known-item-provenance/README.md
 examples/known-item-provenance/baseline.py
 examples/known-item-provenance/test_baseline.py
