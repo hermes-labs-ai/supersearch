@@ -16,4 +16,8 @@ Run a public topic through SuperSearch and inspect the matches alongside the sta
 
 Results change over time. If a source repeatedly fails, check outbound access from the plugin runtime. Space runs at least three seconds apart across workers to respect arXiv’s rate limit.
 
+## Verified run
+
+On December 19, 2026, a fresh Dify Community Edition 1.20.0 workspace installed SuperSearch 0.1.0 from the Marketplace with signature verification enabled. Studio imported this DSL (version 0.7.0) with no warnings or missing dependencies. All three nodes completed for `transformer`. The output reported `ok` and six unique results, three each from arXiv and Hacker News. The run used zero model tokens.
+
 [Plugin setup](../../integrations/dify/README.md) · [Privacy](../../integrations/dify/PRIVACY.md)
