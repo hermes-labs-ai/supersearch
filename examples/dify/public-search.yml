@@ -1,0 +1,96 @@
+app:
+  name: SuperSearch public search
+  description: Search arXiv and Hacker News and inspect coverage alongside the matches.
+  icon: 🔎
+  icon_background: '#E4F2EF'
+  icon_type: emoji
+  mode: workflow
+  use_icon_as_answer_icon: false
+dependencies:
+  - type: marketplace
+    value:
+      marketplace_plugin_unique_identifier: roli-lpci/supersearch:0.1.0@8123e5e9a0db4199e4b7a4f47f6a0b61a62865a82ede595e673fb3b91b7d6054
+      version: null
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features: {}
+  graph:
+    nodes:
+      - id: '1001'
+        type: custom
+        position: {x: 40, y: 100}
+        sourcePosition: right
+        targetPosition: left
+        data:
+          type: start
+          title: Public search terms
+          variables:
+            - variable: query
+              label: Public keywords for arXiv and Hacker News
+              type: text-input
+              required: true
+              max_length: 200
+              default: transformer
+      - id: '1002'
+        type: custom
+        position: {x: 360, y: 100}
+        sourcePosition: right
+        targetPosition: left
+        data:
+          type: tool
+          title: Search papers and discussions
+          provider_id: roli-lpci/supersearch/supersearch
+          provider_name: roli-lpci/supersearch/supersearch
+          provider_type: builtin
+          plugin_id: roli-lpci/supersearch
+          plugin_unique_identifier: roli-lpci/supersearch:0.1.0@8123e5e9a0db4199e4b7a4f47f6a0b61a62865a82ede595e673fb3b91b7d6054
+          tool_name: search_public
+          tool_label: Search papers and discussions
+          tool_description: Search arXiv and Hacker News using public keywords.
+          tool_node_version: '2'
+          tool_configurations: {}
+          tool_parameters:
+            query:
+              type: mixed
+              value: '{{#1001.query#}}'
+      - id: '1003'
+        type: custom
+        position: {x: 680, y: 100}
+        sourcePosition: right
+        targetPosition: left
+        data:
+          type: end
+          title: Coverage and results
+          outputs:
+            - variable: status
+              value_selector: ['1002', status]
+              value_type: string
+            - variable: result_count
+              value_selector: ['1002', result_count]
+              value_type: number
+            - variable: sources
+              value_selector: ['1002', sources]
+              value_type: array[object]
+            - variable: results
+              value_selector: ['1002', results]
+              value_type: array[object]
+    edges:
+      - id: start-search
+        source: '1001'
+        sourceHandle: source
+        target: '1002'
+        targetHandle: target
+        type: custom
+        data: {sourceType: start, targetType: tool, isInIteration: false, isInLoop: false}
+      - id: search-output
+        source: '1002'
+        sourceHandle: source
+        target: '1003'
+        targetHandle: target
+        type: custom
+        data: {sourceType: tool, targetType: end, isInIteration: false, isInLoop: false}
+    viewport: {x: 0, y: 0, zoom: 0.85}
+  rag_pipeline_variables: []
