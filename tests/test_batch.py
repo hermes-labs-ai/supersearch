@@ -209,6 +209,101 @@ def test_batch_cli_keeps_receipt_stdout_clean_and_returns_failure(monkeypatch, c
     assert "provider output" in output.err
 
 
+def test_batch_all_empty_receipts_are_a_clean_no_results(monkeypatch):
+    def search_stub(query, **kwargs):
+        return {
+            "schema_version": "supersearch.search.v1",
+            "query": query,
+            "status": "no_results",
+            "result_count": 0,
+            "sources": [{"name": "ddg", "status": "completed", "result_count": 0}],
+            "results": [],
+        }
+
+    monkeypatch.setattr(batch, "search", search_stub)
+    receipt = batch_search(["first", "second"], sources=["ddg"])
+
+    assert receipt["status"] == "no_results"
+    assert receipt["result_count"] == 0
+    assert receipt["results"] == []
+    assert [row["query"] for row in receipt["queries"]] == ["first", "second"]
+    assert [row["status"] for row in receipt["queries"]] == ["no_results", "no_results"]
+    assert [row["receipt"]["query"] for row in receipt["queries"]] == ["first", "second"]
+    assert [row["receipt"]["status"] for row in receipt["queries"]] == ["no_results", "no_results"]
+
+
+def test_batch_unavailable_query_is_not_reported_as_clean_empty(monkeypatch):
+    def search_stub(query, **kwargs):
+        if query == "broken":
+            return {
+                "schema_version": "supersearch.search.v1",
+                "query": query,
+                "status": "unavailable",
+                "result_count": 0,
+                "sources": [{"name": "ddg", "status": "failed", "result_count": 0, "diagnostics": ["boom"]}],
+                "results": [],
+            }
+        return {
+            "schema_version": "supersearch.search.v1",
+            "query": query,
+            "status": "no_results",
+            "result_count": 0,
+            "sources": [{"name": "ddg", "status": "completed", "result_count": 0}],
+            "results": [],
+        }
+
+    monkeypatch.setattr(batch, "search", search_stub)
+    receipt = batch_search(["empty", "broken", "also empty"], sources=["ddg"])
+
+    assert receipt["status"] == "unavailable"
+    assert receipt["result_count"] == 0
+    assert receipt["results"] == []
+    assert [row["query"] for row in receipt["queries"]] == ["empty", "broken", "also empty"]
+    assert [row["status"] for row in receipt["queries"]] == ["no_results", "unavailable", "no_results"]
+    assert [row["receipt"]["status"] for row in receipt["queries"]] == ["no_results", "unavailable", "no_results"]
+    assert receipt["queries"][1]["receipt"]["sources"][0]["status"] == "failed"
+
+
+def test_batch_cli_maps_clean_empty_to_zero_and_unavailable_to_three(monkeypatch, capsys):
+    def no_results(query, **kwargs):
+        return {
+            "schema_version": "supersearch.search.v1",
+            "query": query,
+            "status": "no_results",
+            "result_count": 0,
+            "sources": [{"name": "ddg", "status": "completed", "result_count": 0}],
+            "results": [],
+        }
+
+    monkeypatch.setattr(batch, "search", no_results)
+    assert batch.main(["q1", "q2", "--sources", "ddg"]) == 0
+    out = capsys.readouterr()
+    receipt = json.loads(out.out)
+    assert receipt["status"] == "no_results"
+    assert receipt["result_count"] == 0
+    assert [row["status"] for row in receipt["queries"]] == ["no_results", "no_results"]
+
+    def unavailable(query, **kwargs):
+        if query == "bad":
+            return {
+                "schema_version": "supersearch.search.v1",
+                "query": query,
+                "status": "unavailable",
+                "result_count": 0,
+                "sources": [{"name": "ddg", "status": "failed", "result_count": 0, "diagnostics": ["boom"]}],
+                "results": [],
+            }
+        return no_results(query, **kwargs)
+
+    monkeypatch.setattr(batch, "search", unavailable)
+    assert batch.main(["ok", "bad", "--sources", "ddg"]) == 3
+    out = capsys.readouterr()
+    receipt = json.loads(out.out)
+    assert receipt["status"] == "unavailable"
+    assert receipt["result_count"] == 0
+    assert [row["status"] for row in receipt["queries"]] == ["no_results", "unavailable"]
+
+
 def test_root_batch_dispatch_uses_retrieval_exit(monkeypatch):
     def stop(status):
         raise SystemExit(status)
