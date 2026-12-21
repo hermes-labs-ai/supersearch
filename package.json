@@ -7,6 +7,7 @@
   "repository": { "type": "git", "url": "git+https://github.com/hermes-labs-ai/supersearch.git" },
   "bugs": { "url": "https://github.com/hermes-labs-ai/supersearch/issues" },
   "license": "Apache-2.0",
+  "funding": "https://github.com/sponsors/hermes-labs-ai",
   "keywords": ["pi-package", "agent-skills", "web-search", "metasearch", "search", "evidence", "provenance"],
   "files": ["skills/supersearch/SKILL.md"],
   "publishConfig": { "access": "public" },
