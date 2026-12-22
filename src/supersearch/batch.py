@@ -13,6 +13,7 @@ from threading import Event, Thread
 import time
 from typing import Any
 
+from .diagnostics import report
 from .product import DEFAULT_SOURCES, _receipt_status, _validate, search
 from .receipt_coverage import MAX_QUERIES
 from .sources import DEFAULT_PARALLEL_TIMEOUT
@@ -109,7 +110,7 @@ def batch_search(
             )
         except Exception as exc:
             # A worker failure must not prevent siblings from returning receipts.
-            print(f"SuperSearch batch query {index + 1}: {type(exc).__name__}", file=sys.stderr)
+            report(f"SuperSearch batch query {index + 1}: {type(exc).__name__}")
             finished.put((index, "failed", None))
             return
         finished.put((index, receipt["status"], receipt))

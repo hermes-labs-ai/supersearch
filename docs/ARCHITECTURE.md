@@ -33,6 +33,25 @@ shutdown. A source that misses the deadline is omitted and marked `timed_out`;
 threads cannot be safely killed in Python, so its in-flight socket may continue
 until its own request timeout while the process continues.
 
+DDGS asks its web engines a few at a time. Each engine gets a share of the time
+left, so one that stalls cannot use up the search. An answer that arrives after
+its engine's turn still counts, but its hits are listed last, and DDGS may have
+asked one more engine by then. If hits run short because time did, they are
+returned as `degraded` just before the deadline. The diagnostics name the engines
+that never answered and, separately, those there was no time to ask. With no
+hits, a web source that misses the deadline is `timed_out` like any other. An
+engine is asked at most once per search and never after the deadline. If the
+process cannot start another thread, engines are asked without turns, and a stall
+can again cost the web hits.
+
+DDGS's HTTP client is native code, and some releases abort the process if one of
+its requests comes back while Python is shutting down. So Python's normal exit
+waits for web requests still in flight, and starts no new ones. A search with a
+deadline cuts its web requests off 0.1 s after that deadline, which bounds the
+wait. Neither Ctrl-C nor a signal handler that calls `sys.exit()` shortens it.
+Other sources are still abandoned at exit, but a diagnostic being written to
+stderr is finished first. `exit_guard` does this.
+
 This is isolation from caller latency, not cancellation of remote work.
 The hidden serial mode exists for controlled comparison and explicitly marks
 `deadline_enforced: false`; it is not the documented agent path.
@@ -86,7 +105,8 @@ workflow with fail-closed evaluator semantics.
 
 The DDGS wrapper uses a local JSON cache with a 24-hour TTL by default.
 Entries are scoped to the backend, query, and requested result limit so a
-repeat at a higher limit can retrieve additional results.
+repeat at a higher limit can retrieve additional results. An answer that is short
+of hits because engines stalled or were never asked is not cached.
 Direct source adapters in the fan-out are not cached by the orchestrator. The
 Product V1 receipt exposes that policy, but it does not yet expose per-result
 cache-hit state. A future cache API must preserve source and retrieval-time
