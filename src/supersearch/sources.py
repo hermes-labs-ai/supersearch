@@ -366,6 +366,7 @@ class ArxivSearch:
     Use for: finding research papers, preprints, academic work.
     """
 
+    accepts_deadline = True
     BASE_URL = "https://export.arxiv.org/api/query"
     NS = "{http://www.w3.org/2005/Atom}"
 
@@ -508,22 +509,29 @@ class TwitterSearch:
     Use for: finding tweets, discussions, opinions, announcements on Twitter/X.
     """
 
-    def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
+    accepts_deadline = True
+
+    def search(
+        self, query: str, max_results: int = 5, *, deadline: float | None = None
+    ) -> list[SearchResult]:
         """
         Search Twitter/X posts.
 
         Args:
             query: Search query
             max_results: Max results to return
+            deadline: Optional ``time.monotonic()`` value. Partial hits return by then.
         """
         import re
         from ddgs import DDGS
-        from .search import ENGINE_TIMEOUT
+        from .search import ENGINE_TIMEOUT, web_search
 
         try:
             ddgs = DDGS(timeout=ENGINE_TIMEOUT)
             site_query = f"site:x.com {query}"
-            raw_results = list(ddgs.text(site_query, max_results=max_results + 5))
+            raw_results, notes = web_search(
+                ddgs, site_query, max_results=max_results + 5, deadline=deadline
+            )
 
             results = []
             for item in raw_results:
@@ -542,6 +550,9 @@ class TwitterSearch:
                 if len(results) >= max_results:
                     break
 
+            if len(results) < max_results:
+                for note in notes:
+                    report(note)
             return results
         except Exception as e:
             report(f"Twitter/X search error: {e}")
@@ -912,12 +923,16 @@ def _ext_result_adapter(inner_cls):
     }
 
     class _Adapted:
+        accepts_deadline = getattr(inner_cls, "accepts_deadline", False)
+
         def __init__(self):
             self._inner = inner_cls()
 
-        def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
+        def search(
+            self, query: str, max_results: int = 5, **options
+        ) -> list[SearchResult]:
             try:
-                raw = self._inner.search(query, max_results=max_results)
+                raw = self._inner.search(query, max_results=max_results, **options)
                 if isinstance(raw, dict):
                     if raw.get("error"):
                         report(f"{inner_cls.__name__} search error: {raw['error']}")
@@ -1026,7 +1041,7 @@ def _run_one_source(
             if jitter_max > 0:
                 antidetect.jitter(0.0, jitter_max)
             searcher = cls()
-            if isinstance(searcher, ArxivSearch) and deadline is not None:
+            if deadline is not None and getattr(searcher, "accepts_deadline", False):
                 results = searcher.search(query, max_results=max_per_source, deadline=deadline) or []
             else:
                 results = searcher.search(query, max_results=max_per_source) or []
@@ -1172,6 +1187,8 @@ def search_all(
     # stall this call nor block interpreter exit. A ThreadPoolExecutor cannot
     # give this guarantee — its worker threads are non-daemon and are joined by
     # an atexit handler, so a truly-hung source would hang the whole process.
+    # Web sources are the exception: Python's exit waits for their requests, which
+    # end just after the deadline. See ``exit_guard``.
     by_source: dict = {}
     result_q: "_queue.Queue[tuple[str, list, list[str]]]" = _queue.Queue()
 

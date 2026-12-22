@@ -7,6 +7,8 @@ import threading
 from contextlib import contextmanager
 from collections.abc import Iterator
 
+from . import exit_guard
+
 _STATE = threading.local()
 
 
@@ -26,8 +28,16 @@ def capture_diagnostics() -> Iterator[list[str]]:
 
 
 def report(message: str) -> None:
-    """Record a diagnostic for status propagation and write it to stderr."""
+    """Record a diagnostic for status propagation and write it to stderr.
+
+    A background thread writes nothing once Python is exiting, because a write that the
+    shutdown cuts off can abort the process.
+    """
     sink = getattr(_STATE, "sink", None)
     if sink is not None:
         sink.append(message)
-    print(message, file=sys.stderr)
+    try:
+        with exit_guard.hold():
+            print(message, file=sys.stderr)
+    except exit_guard.PythonIsExiting:
+        pass

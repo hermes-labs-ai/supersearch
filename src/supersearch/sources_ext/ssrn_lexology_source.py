@@ -16,7 +16,8 @@ from ddgs import DDGS
 
 # Import or define SearchResult (compatible with SuperSearch)
 try:
-    from supersearch.search import SearchResult
+    from supersearch.diagnostics import report
+    from supersearch.search import SearchResult, web_search
 except ImportError:
     # Fallback definition for standalone testing
     @dataclass
@@ -27,6 +28,11 @@ except ImportError:
         raw_content: Optional[str] = None
         sources: list[str] = field(default_factory=list)
         query_variant: str = ""
+
+    def web_search(ddgs, query, *, max_results, deadline=None):
+        return list(ddgs.text(query, max_results=max_results)), []
+
+    report = print
 
 
 # Try to import antidetect, fallback to basic headers
@@ -133,13 +139,18 @@ class LexologySource:
     Returns search results even if fetch fails, to enable multi-engine result merging.
     """
 
-    def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
+    accepts_deadline = True
+
+    def search(
+        self, query: str, max_results: int = 5, *, deadline: Optional[float] = None
+    ) -> list[SearchResult]:
         """
         Search Lexology for legal analysis articles via site: search on DuckDuckGo.
 
         Args:
             query: Search query (e.g., "EU AI Act Article 14 compliance obligations")
             max_results: Max results to return
+            deadline: Optional ``time.monotonic()`` value. Partial hits return by then.
 
         Returns:
             List of SearchResult objects (search-only; individual articles may require auth)
@@ -149,7 +160,10 @@ class LexologySource:
             site_query = f"site:lexology.com {query}"
 
             results = []
-            for hit in ddgs.text(site_query, max_results=max_results):
+            hits, notes = web_search(
+                ddgs, site_query, max_results=max_results, deadline=deadline
+            )
+            for hit in hits:
                 title = hit.get("title", "")
                 url = hit.get("href", "")
                 snippet = hit.get("body", "")[:150]
@@ -161,6 +175,9 @@ class LexologySource:
                         snippet=snippet,
                     ))
 
+            if len(results) < max_results:
+                for note in notes:
+                    report(note)
             return results
         except requests.Timeout:
             return [SearchResult(

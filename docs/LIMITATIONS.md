@@ -15,6 +15,8 @@
   cannot forcibly cancel its thread, so its socket can live until the source's
   request timeout inside a long-lived Python host. The CLI exits immediately
   after flushing its complete receipt, which closes remaining process resources.
+  Web requests (`ddg`, `twitter`, `lexology`) end just after the search deadline
+  instead. A Python host that exits sooner waits for them.
 - No general search-quality, latency, recall, factual-accuracy, or truth claim
   follows from the bounded evaluation pack.
 - The base distribution still installs numpy and httpx even though the default
