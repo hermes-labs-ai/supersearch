@@ -2,34 +2,39 @@
 
 <h1>SuperSearch</h1>
 
-<p>SuperSearch is a local Python library and CLI that searches web, code, community, and research sources concurrently, deduplicates results, preserves source provenance, and returns within one deadline.</p>
+<p>Search the web, code, discussions and papers in parallel under one deadline.</p>
 
 <p>SuperSearch is developed by <a href="https://hermes-labs.ai">Hermes Labs</a>.</p>
 
-<p>Hermes Labs is an agentic infrastructure company building the reliability layer for autonomous systems.</p>
+<p>Hermes Labs is an independent AI research and agentic infrastructure company building the reliability layer for autonomous systems.</p>
 
 [![CI](https://github.com/hermes-labs-ai/supersearch/actions/workflows/ci.yml/badge.svg)](https://github.com/hermes-labs-ai/supersearch/actions/workflows/ci.yml)
 
 </div>
 
-**One query across web, code, community, and research sources. One deadline.**
+**[Where did three papers go?](https://hermes-labs-ai.github.io/supersearch/START.html)**
+Replay two recorded SQLite searches. The same query returned 12 links
+when arXiv answered and nine when it timed out.
 
-The default `search` path needs **no paid search key and no LLM**. It returns
-search evidence, not an answer.
-
-**[Try a live search in your browser](https://hermes-labs.ai/supersearch).**
-For example, [explore how developers trace AI applications](https://hermes-labs.ai/supersearch#plan=%5B%22OpenTelemetry%20GenAI%20semantic%20conventions%22%2C%5B%5B%22Instrumentation%22%2C%22opentelemetry%20genai%20instrumentation%22%2C%5B%22github%22%5D%5D%2C%5B%22Practitioner%20discussion%22%2C%22LLM%20tracing%22%2C%5B%22hn%22%5D%5D%5D%5D).
-Review the OpenTelemetry query and its GitHub and Hacker News variants,
-then choose **Run coverage**. Opening the link leaves the search idle.
-You can share your edited queries or pin results and [export a reading list
-for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
+**[Try the same query live](https://hermes-labs.ai/supersearch#q=SQLite%20vector%20search%20extension%20sqlite-vec%20USearch).**
+Review or edit the text, then choose **Search sources** to send it to public
+providers. Check which sources answered. Pin links and
+[export a reading list for Zotero or Pandoc](https://hermes-labs.ai/supersearch#reading-list).
 Check each source before citing it.
 
-**[Replay a search outage in your browser](https://hermes-labs-ai.github.io/supersearch/START.html).**
-See why three arXiv papers disappeared from a recorded SQLite search.
+**[Install the local Python library and CLI](https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart).**
+The default `search` command needs **no paid search key and no LLM**.
+It returns evidence you can check, merging duplicate URLs and listing their sources.
+
 [Download the offline kit](https://hermes-labs-ai.github.io/supersearch/supersearch-offline.zip),
 [verify the ZIP](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#verify-the-offline-kit)
-and open `START.html` to try the same example without a connection.
+and open `START.html`. **Repeat the outage** simulates a third run with
+the same nine links and the same missing source.
+
+Start a [new search](https://hermes-labs.ai/supersearch) or
+[explore OpenTelemetry](https://hermes-labs.ai/supersearch#plan=%5B%22OpenTelemetry%20GenAI%20semantic%20conventions%22%2C%5B%5B%22Instrumentation%22%2C%22opentelemetry%20genai%20instrumentation%22%2C%5B%22github%22%5D%5D%2C%5B%22Practitioner%20discussion%22%2C%22LLM%20tracing%22%2C%5B%22hn%22%5D%5D%5D%5D).
+Review the GitHub and Hacker News variants, then choose **Run coverage**.
+You can share your edited queries. Opening a link leaves the search idle.
 
 Choose **Download full receipt** or save JSON from `supersearch search`
 or `supersearch batch`. [Open a saved search locally](https://hermes-labs-ai.github.io/supersearch/compare.html)
@@ -55,7 +60,9 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
 
-Install with Python 3.10 or newer and network access for live queries:
+## Five-minute quickstart
+
+Install with Python 3.10 or newer. Live queries need network access.
 
 ```bash
 python3 -m venv .venv
@@ -67,19 +74,17 @@ supersearch --version
 The PyPI distribution is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/).
 The Python import and CLI command are both `supersearch`.
 
-[Run a live search](https://github.com/hermes-labs-ai/supersearch#five-minute-quickstart).
 To try the receipt tools without contacting search providers,
 [inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
 
-## Five-minute quickstart
-
-List the registered surfaces:
+List the available sources:
 
 ```bash
 supersearch search --list-sources
 ```
 
-Choose a source mix and total deadline:
+Run the SQLite query against four public sources with one 12-second deadline.
+Use a fresh directory to avoid overwriting an existing `receipt.json`.
 
 ```bash
 supersearch search \
