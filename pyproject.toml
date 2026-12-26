@@ -43,6 +43,7 @@ test = [
 ]
 
 [project.urls]
+Funding = "https://github.com/sponsors/hermes-labs-ai"
 Homepage = "https://hermes-labs.ai/supersearch"
 Repository = "https://github.com/hermes-labs-ai/supersearch"
 Documentation = "https://github.com/hermes-labs-ai/supersearch#readme"

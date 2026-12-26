@@ -146,6 +146,7 @@ def test_pi_package_ships_only_the_portable_skill():
     assert package["version"] == _pyproject("version")
     assert package["description"] == portable["description"]
     assert package["license"] == portable["license"]
+    assert package["funding"] == _pyproject("Funding") == "https://github.com/sponsors/hermes-labs-ai"
     assert "pi-package" in package["keywords"]
     assert package["pi"] == {"skills": ["./skills/supersearch"]}
     assert package["files"] == ["skills/supersearch/SKILL.md"]
