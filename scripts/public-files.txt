@@ -55,6 +55,13 @@ integrations/dify/provider/supersearch.yaml
 integrations/dify/requirements.txt
 integrations/dify/tools/search_public.py
 integrations/dify/tools/search_public.yaml
+integrations/gpt-researcher/LICENSE
+integrations/gpt-researcher/README.md
+integrations/gpt-researcher/pyproject.toml
+integrations/gpt-researcher/src/gpt_researcher_supersearch/__init__.py
+integrations/gpt-researcher/src/gpt_researcher_supersearch/_worker.py
+integrations/gpt-researcher/src/gpt_researcher_supersearch/retriever.py
+integrations/gpt-researcher/tests/test_retriever.py
 integrations/hermes-agent/LICENSE
 integrations/hermes-agent/README.md
 integrations/hermes-agent/plugin.json

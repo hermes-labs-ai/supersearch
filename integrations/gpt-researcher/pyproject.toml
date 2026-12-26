@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpt-researcher-supersearch"
+version = "0.1.0"
+description = "Find GitHub repositories and Hacker News discussions with GPT Researcher."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Hermes Labs"}]
+dependencies = ["gpt-researcher==0.17.0", "hermes-supersearch==0.13.2"]
+
+[project.entry-points."gpt_researcher.retrievers"]
+supersearch = "gpt_researcher_supersearch.retriever:SuperSearch"
+
+[project.urls]
+Source = "https://github.com/hermes-labs-ai/supersearch"
+Issues = "https://github.com/hermes-labs-ai/supersearch/issues"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "responses>=0.25"]
