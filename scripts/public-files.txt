@@ -116,6 +116,7 @@ src/supersearch/antidetect.py
 src/supersearch/batch.py
 src/supersearch/cache.py
 src/supersearch/diagnostics.py
+src/supersearch/exit_guard.py
 src/supersearch/expand.py
 src/supersearch/fact_audit.py
 src/supersearch/intelligence.py
@@ -171,6 +172,7 @@ tests/test_cache.py
 tests/test_compare_receipts.py
 tests/test_coverage_action.py
 tests/test_crunchbase_lite.py
+tests/test_exit.py
 tests/test_expand.py
 tests/test_fact_audit.py
 tests/test_host_trial_harness.py

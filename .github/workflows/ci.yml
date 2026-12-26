@@ -23,6 +23,14 @@ jobs:
           - python-version: "3.10"
             resolution: lowest
             suffix: ", minimum"
+          - python-version: "3.10"
+            resolution: lowest
+            suffix: ", ddgs 9.2.3"
+            ddgs: "9.2.3"
+          - python-version: "3.12"
+            resolution: highest
+            suffix: ", ddgs 9.11.4"
+            ddgs: "9.11.4"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -43,6 +51,14 @@ jobs:
         run: |
           uv pip compile pyproject.toml --resolution "$RESOLUTION" --only-binary :all: -o "$RUNNER_TEMP/runtime.txt"
           uv pip install --system --constraint "$RUNNER_TEMP/runtime.txt" --build-constraints scripts/build-constraints.txt -e '.[test]' 'ruff==0.15.14'
+
+      # Engines have no name up to 9.2.3. 9.11.4 pins primp 1.1.3, which aborts the process
+      # if a request is in flight when Python shuts down.
+      - name: Install an older ddgs
+        if: matrix.ddgs
+        env:
+          DDGS: ${{ matrix.ddgs }}
+        run: uv pip install --system "ddgs==$DDGS"
 
       - name: Check reviewed public source boundary
         run: python scripts/export_public_candidate.py --check
