@@ -607,6 +607,81 @@ one result. If a provider returns one valid URL and one relative path, its
 count is one and its status is `degraded`. If every URL is rejected, the
 provider is `failed`. A clean empty response is still `completed` with zero hits.
 
+### Adapt a receipt to a search provider
+
+If your host takes a list of links, a failed search and a successful search
+with no matches can both look like `[]`. Return the links to the host and pass
+coverage to the same request's status panel or diagnostic callback.
+
+Try this offline from the repository root with `hermes-supersearch==0.13.2`.
+The example uses a recorded SQLite search. It shows only Hacker News links
+but keeps the status of every source that was queried.
+
+```python
+import json
+from pathlib import Path
+
+from supersearch.receipt_coverage import project_coverage
+
+
+def for_host(receipt, allowed_url, limit):
+    if type(limit) is not int or limit < 0:
+        raise ValueError("expected a nonnegative result limit")
+    coverage = project_coverage(receipt)
+    rows = []
+    for hit in receipt["results"]:
+        if len(rows) == limit:
+            break
+        if allowed_url(hit["url"]):
+            rows.append({
+                "url": hit["url"],
+                "title": " ".join(hit["title"].split())[:200],
+                "snippet": " ".join(hit["snippet"].split())[:500],
+                "sources": hit["sources"],
+            })
+    return rows, coverage
+
+
+path = Path("product_evaluation/results/live-final/Q2.serial.json")
+rows, coverage = for_host(
+    json.loads(path.read_text(encoding="utf-8")),
+    lambda url: url.startswith("https://news.ycombinator.com/item?id="),
+    limit=2,
+)
+print(len(rows), coverage["status"])
+for source in coverage["sources"]:
+    print(source["name"], source["status"], source["result_count"])
+```
+
+Expect `2 partial` and `arxiv failed 0`. Nine unique URLs came back before
+display filtering. Even if the filter admits none, keep the original status.
+Only `no_results` means every source completed with zero hits. On
+`unavailable`, report the outage. Show `degraded`, `failed` and `timed_out`
+alongside any usable results. Keep raw diagnostics and the query out of shared
+logs. The projection omits both.
+
+For a live provider, keep the host default and make installation and search
+separate choices. Check the optional package version before dispatch. If it's
+missing, show how to install it without switching engines. Before calling
+`fanout_search`, validate a small list of allowed sources, the public query,
+per-source limit and total deadline. Filtering links afterward cannot restrict
+where the query goes. Use a credential-free runtime and respect the host's
+network policy. GitHub can use an ambient token and DDGS can contact several
+backends and cache queries. See [privacy and storage](PRIVACY-COST.md).
+
+Pass the resulting receipt to `for_host` with the host's own URL policy and
+overall cap. Preserve the contributing sources on each deduplicated URL. Treat
+titles and snippets as untrusted data, escape them for the display context
+and keep them separate from instructions. This example never visits a result.
+
+**Try a released provider.** In a clean [The AI Counsel v0.16.2 checkout](https://github.com/jacob-bd/the-ai-counsel/tree/v0.16.2#web-search-integration),
+run `uv sync --extra supersearch` and restart the backend. Choose **SuperSearch
+(papers)** in the Council globe menu for a public question. Both arXiv and
+Semantic Scholar can receive the full prompt. Expand **Web Search** to see
+which indexes answered within 15 seconds. Switch back to DuckDuckGo before
+running `uv sync` without the extra and restarting. Retain flags for any
+other extras you use.
+
 ## Re-entry and failure
 
 The command is stateless except for the DDGS query cache. If a host is

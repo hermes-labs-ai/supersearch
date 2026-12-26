@@ -475,6 +475,7 @@ The JSON contract is documented in
 
 ### Integration examples
 
+- [The AI Counsel v0.16.2](https://github.com/jacob-bd/the-ai-counsel/releases/tag/v0.16.2) offers optional paper search. [Try it or adapt the receipt to your own search provider](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#adapt-a-receipt-to-a-search-provider).
 - [Dify Marketplace plugin](https://marketplace.dify.ai/plugin/roli-lpci/supersearch) searches arXiv and Hacker News for public topics. [Import the example workflow](https://github.com/hermes-labs-ai/supersearch/tree/main/examples/dify) to see the matches and coverage for each source.
 - [Pydantic AI function tool](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/pydantic-ai/README.md): an approved
   public query, source status, and offline synthetic tests.
