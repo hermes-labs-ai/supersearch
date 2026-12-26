@@ -267,7 +267,7 @@ before asking an agent to inspect a saved file.
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
-| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install from the Hermes Labs catalog](#oh-my-pi) | `omp skill list --json` |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install the npm skill](#oh-my-pi) | `omp skill list --json` |
 | [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
 | Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
@@ -341,19 +341,36 @@ which search angles to try next.
 
 #### Oh My Pi
 
-In your project, add the pinned Hermes Labs catalog and install its SuperSearch
-0.13.1 plugin.
+If you already use the Hermes Labs catalog plugin, check which copy loads
+before adding another. For a fresh setup, install the Python CLI in a
+virtual environment and the npm skill in your user profile.
 
 ```bash
-omp plugin marketplace add \
-  'https://raw.githubusercontent.com/hermes-labs-ai/plugins/5fea89d14c33b3dd865fb03e0cc4306e893bd37f/.claude-plugin/marketplace.json'
-omp plugin install --scope project supersearch@hermes-labs
+python -m pip install 'hermes-supersearch==0.13.2'
+omp plugin install @hermes-labs/supersearch-pi@0.13.2
 omp skill list --json
+omp read skill://supersearch
 ```
 
-Make the SuperSearch 0.13.1 CLI available on `PATH`. Start Oh My Pi in the same
-project and use `/skill:supersearch` with a public query. The selected search
-services receive the query. This route was tested with Oh My Pi 19.4.11.
+Look for one `supersearch` entry from the npm package. Confirm that
+`supersearch search --version` prints `0.13.2` before starting Oh My Pi.
+Try `/skill:supersearch SQLite with hn only, 2 results`. The search sends
+the public query to Hacker News search.
+
+Oh My Pi can shorten long lines in the tool output. To keep the complete
+receipt and check coverage locally, run the following in an empty directory
+with a new filename. This starts a fresh search.
+
+```bash
+supersearch search 'SQLite' --sources hn --max-per-source 2 --deadline 12 --pretty > receipt.json &&
+  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
+```
+
+Hermes Labs tested the npm skill on Oh My Pi 19.8.14 for macOS arm64. After
+the skill loaded, a scripted local provider called the host's Bash tool.
+The live search and the local coverage check both reported `hn` as
+`completed` with two results. Provider availability and results can change.
 
 ## Product boundary
 
