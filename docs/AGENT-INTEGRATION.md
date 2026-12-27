@@ -15,7 +15,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-5159d3486c7bffe7a10b0558d1d5876fd09a3468be9fbe48157da12efd83046c
+bf4e4d6b8d3427322672382a5484a43c8237a31b05e245078a2b1ca0f030251b
 ```
 
 | System | Run in the download folder |
@@ -92,9 +92,9 @@ worked elsewhere. This receipt cannot tell you whether arXiv had matches.
 
 | Source `status` | Hits | `diagnostics` | Next step |
 | --- | ---: | --- | --- |
-| `failed` | 0 | Names a timeout | Search that source again. arXiv requests stop after 10 seconds even with a longer `--deadline`. |
+| `failed` | 0 | Names a timeout | Retry the source. A longer `--deadline` does not raise the arXiv request timeout above 10 seconds. The request can take longer to finish. |
 | `timed_out` | 0 | `missed the 12s overall search deadline` | Search that source again with a longer `--deadline`. |
-| `failed` | 0 | Any other reason | The source was unavailable. Fix the reported cause before retrying. |
+| `failed` | 0 | Any other reason | No usable response. Check for a local query error before assuming an outage. A rejected query may never reach the source. |
 | `completed` | 0 | `[]` | The source answered with no hits. Change the query or sources. |
 
 To retry only arXiv, use a new output file. This is a live search that sends

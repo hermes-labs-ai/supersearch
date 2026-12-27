@@ -110,7 +110,7 @@ footer { border-top:1px solid var(--line) }
       </div>
       <div>
         <dt><code>"status": "failed"</code><br><code>"result_count": 0</code><br><code>"diagnostics"</code> gives another reason</dt>
-        <dd><strong>The source was unavailable.</strong> It may have had matches. Fix the reported cause, such as a rate limit, before you retry.</dd>
+        <dd><strong>No usable response.</strong> Check the diagnostic. A local query error can stop the request before it reaches the source. Correct the query or wait for a reported rate limit to clear before retrying.</dd>
       </div>
       <div>
         <dt><code>"status": "completed"</code><br><code>"result_count": 0</code><br><code>"diagnostics": []</code></dt>
