@@ -1,7 +1,9 @@
 """Check the offline kit against the recorded searches and standalone tools."""
 
 from hashlib import sha256
+import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -79,6 +81,33 @@ def test_reproducible_offline_archive_matches_guide(tmp_path):
         assert (directory / f"{name}.sha256").read_bytes() == f"{digest}  {name}\n".encode("ascii")
     guide = (ROOT / "docs/AGENT-INTEGRATION.md").read_text(encoding="utf-8")
     assert digest in guide
+
+
+def test_timeout_guide_matches_recordings():
+    page = (ROOT / "scripts/offline_start.html").read_text(encoding="utf-8")
+    guide = (ROOT / "docs/AGENT-INTEGRATION.md").read_text(encoding="utf-8")
+
+    def source(recording, name):
+        receipt = json.loads((RECORDINGS / f"{recording}.json").read_text(encoding="utf-8"))
+        return next(row for row in receipt["sources"] if row["name"] == name)
+
+    arxiv = source("Q2.serial", "arxiv")
+    reason = re.search(r"<q>(.+?)</q>", page)[1]
+    assert (arxiv["status"], arxiv["result_count"]) == ("failed", 0)
+    assert reason in arxiv["diagnostics"][0] and reason in guide
+
+    assert "/live-final/Q3.parallel.json" in page
+    empty = {"name": "hn", "status": "completed", "result_count": 0, "diagnostics": []}
+    assert source("Q3.parallel", "hn") == empty
+
+    code = re.search(r"python3 -c '(.+?)'\n", guide)[1]
+    assert f"python3 -c '{code}'" in page
+    output = subprocess.run(
+        [sys.executable, "-c", code], cwd=RECORDINGS, check=True, capture_output=True, timeout=15
+    ).stdout.decode()
+    lines = output.splitlines()
+    assert len(lines) == 4 and all("'status': 'completed'" in line for line in lines[:3])
+    assert reason in lines[3] and "'result_count': 0, 'status': 'failed'" in lines[3]
 
 
 @pytest.mark.parametrize("occupied", [False, True])
