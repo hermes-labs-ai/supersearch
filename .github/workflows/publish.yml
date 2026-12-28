@@ -89,14 +89,20 @@ jobs:
           sha256sum dist/*.whl dist/*.tar.gz > release-evidence/SHA256SUMS
       - name: Audit current and minimum runtime graphs
         run: |
+          status=0
           for profile in '3.10 lowest' '3.12 highest'; do
             read -r python_version resolution <<< "$profile"
             name="release-evidence/runtime-py$python_version-$resolution"
             uv pip compile pyproject.toml --python-version "$python_version" --resolution "$resolution" \
               --only-binary :all: --generate-hashes -o "$name.txt"
-            uvx --from pip-audit==2.10.1 pip-audit --disable-pip --no-deps \
-              --format cyclonedx-json -r "$name.txt" -o "$name.cdx.json"
+            # PyPI and OSV can each miss advisories, so ask both before failing.
+            for service in pypi osv; do
+              uvx --from pip-audit==2.10.1 pip-audit --disable-pip --no-deps \
+                --vulnerability-service "$service" --format cyclonedx-json \
+                -r "$name.txt" -o "$name.$service.cdx.json" || status=1
+            done
           done
+          exit "$status"
       - name: Upload dependency and installation evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

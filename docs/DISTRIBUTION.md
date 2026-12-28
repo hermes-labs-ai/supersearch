@@ -145,7 +145,7 @@ SHA-256 checksums, the installed package report with dependency versions, and th
 dependency resolutions with CycloneDX SBOMs. The resolutions describe Linux
 CPython 3.10 under the lowest-compatible resolver strategy and Linux CPython
 3.12 under the highest. Other platforms or versions can resolve different
-dependencies. The release audit checks those two graphs against PyPI advisories.
+dependencies. The release audit checks those two graphs against PyPI and OSV advisories.
 
 After publication, download the exact PyPI artifact and verify its GitHub
 runner build attestation. Check the publisher attestation separately using
