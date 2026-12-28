@@ -15,7 +15,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-bf4e4d6b8d3427322672382a5484a43c8237a31b05e245078a2b1ca0f030251b
+9ef1fa6c81900e82196834cff355a6e6879e96b047f7e0a43183bba906a0eb20
 ```
 
 | System | Run in the download folder |

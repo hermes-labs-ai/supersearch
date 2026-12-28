@@ -102,7 +102,7 @@ footer { border-top:1px solid var(--line) }
     <dl>
       <div>
         <dt><code>"status": "failed"</code><br><code>"result_count": 0</code><br><code>"diagnostics"</code> names a timeout</dt>
-        <dd><strong>The connection timed out.</strong> This is arXiv in run 2: <q>Connection to export.arxiv.org timed out. (connect timeout=10)</q> It may have had matches. <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#did-the-query-fail-or-did-a-source-time-out">Search that source again</a>.</dd>
+        <dd><strong>The request timed out.</strong> Check whether the timeout occurred while connecting or reading the response. In run 2, the connection to arXiv timed out. The diagnostic says <q>Connection to export.arxiv.org timed out. (connect timeout=10)</q>. The source may have had matches. <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#did-the-query-fail-or-did-a-source-time-out">Search that source again</a>.</dd>
       </div>
       <div>
         <dt><code>"status": "timed_out"</code><br><code>"result_count": 0</code></dt>

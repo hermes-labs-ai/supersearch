@@ -83,6 +83,25 @@ def test_reproducible_offline_archive_matches_guide(tmp_path):
     assert digest in guide
 
 
+def test_timeout_guide_distinguishes_a_read_timeout_from_the_recorded_connection_timeout(mocker):
+    from requests.exceptions import ReadTimeout
+
+    from supersearch import sources
+
+    mocker.patch.object(sources, "_ARXIV_LAST_REQUEST", None)
+    mocker.patch.object(sources.requests, "get", side_effect=ReadTimeout("Read timed out."))
+    statuses = []
+    sources.search_all("SQLite", sources=["arxiv"], parallel=False, source_statuses=statuses)
+    (arxiv,) = statuses
+    assert (arxiv["status"], arxiv["result_count"]) == ("failed", 0)
+    assert "Read timed out" in arxiv["diagnostics"][0]
+
+    page = (ROOT / "scripts/offline_start.html").read_text(encoding="utf-8")
+    case = page.split("names a timeout</dt>", 1)[1].split("</dd>", 1)[0]
+    assert "<strong>The request timed out.</strong>" in case
+    assert "In run 2" in case and "connect timeout=10" in case
+
+
 def test_timeout_guide_matches_recordings():
     page = (ROOT / "scripts/offline_start.html").read_text(encoding="utf-8")
     guide = (ROOT / "docs/AGENT-INTEGRATION.md").read_text(encoding="utf-8")
