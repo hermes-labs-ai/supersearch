@@ -9,6 +9,7 @@ import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -524,6 +525,12 @@ def test_engines_of_the_installed_ddgs_keep_their_hits(stalled, monkeypatch):
 
     if "wikipedia" not in ENGINES["text"]:
         pytest.skip("ddgs before 9.1.1 has no Wikipedia engine")
+    # DDGS 9.16.2 disabled Mojeek. Older releases also have different engine sets.
+    engines = ENGINES["text"]
+    second = next((name for name in ("mojeek", "startpage", "duckduckgo") if name in engines), None)
+    assert second is not None, "need a second enabled text engine"
+    second_host = urlsplit(engines[second].search_url).hostname
+    requested = threading.Event()
     test_over = threading.Event()
     page = "https://en.wikipedia.org/wiki/Topic"
     article = {
@@ -532,6 +539,8 @@ def test_engines_of_the_installed_ddgs_keep_their_hits(stalled, monkeypatch):
     }
 
     def request(self, method, url, **options):
+        if urlsplit(url).hostname == second_host:
+            requested.set()
         if "wikipedia.org" not in url:
             if stalled:
                 test_over.wait(30)
@@ -541,15 +550,16 @@ def test_engines_of_the_installed_ddgs_keep_their_hits(stalled, monkeypatch):
         return SimpleNamespace(status_code=200, text=json.dumps(body))
 
     monkeypatch.setattr(http_client.HttpClient, "request", request)
-    searcher = DuckDuckGoSearch(backend=["wikipedia", "mojeek"], use_cache=False)
+    searcher = DuckDuckGoSearch(backend=["wikipedia", second], use_cache=False)
     try:
         with capture_diagnostics() as notes:
             hits = searcher.search("topic", deadline=time.monotonic() + 1)
     finally:
         test_over.set()
 
+    assert requested.is_set(), f"{second} was never asked"
     assert [hit.url for hit in hits] == [page]
-    assert notes == ([_no_answer(["mojeek"])] if stalled else [])
+    assert notes == ([_no_answer([second])] if stalled else [])
 
 
 def test_a_result_limit_of_zero_still_means_no_limit():
