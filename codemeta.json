@@ -11,7 +11,7 @@
   "identifier": [
     "https://pypi.org/project/hermes-supersearch/0.13.2/"
   ],
-  "author": [{"@type": "Person", "givenName": "Rolando", "familyName": "Bosch"}],
-  "url": "https://pypi.org/project/hermes-supersearch/0.13.2/",
+  "author": [{"@type": "Person", "@id": "https://orcid.org/0009-0005-4896-1112", "givenName": "Rolando", "familyName": "Bosch Rodriguez"}],
+  "url": "https://hermes-labs.ai/supersearch",
   "keywords": ["search", "agents", "metasearch", "provenance", "cli"]
 }
