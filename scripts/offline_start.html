@@ -22,7 +22,7 @@ h1,h2,p { margin:0 }
 h1 { max-width:12ch; font:700 clamp(43px,6.5vw,76px)/.98 Georgia,serif; letter-spacing:-.055em; margin:18px 0 22px }
 h1 em { color:var(--green) }
 h2 { font:700 27px/1.1 Georgia,serif; letter-spacing:-.03em; margin:0 0 12px }
-.story,.guide { display:grid; gap:5%; grid-template-columns:39% 56%; align-items:start }
+.story,.guide,.cases dl div { display:grid; gap:5%; grid-template-columns:39% 56%; align-items:start }
 .story { padding:56px 0 44px }
 .intro p { max-width:44ch }
 .card { min-width:0; border:1px solid var(--ink); background:#fffef9; box-shadow:5px 6px 0 #d7d5c9 }
@@ -44,13 +44,20 @@ button { padding:10px 14px; border:1px solid var(--green); background:transparen
 button:hover,#next { color:white; background:var(--green) }
 #next:hover { background:var(--ink) }
 #reset { border-color:transparent; text-decoration:underline; text-underline-offset:3px }
-.guide { border-top:1px solid var(--line); padding:30px 0 }
+.guide,.cases { border-top:1px solid var(--line); padding:30px 0 }
+.cases p { max-width:72ch }
+.cases dl { margin:18px 0 0 }
+.cases dl div { border-top:1px solid var(--line); padding:12px 0 }
+.cases dd { margin:0 }
+.cases dd code { white-space:nowrap }
+code { font:14px/1.5 ui-monospace,monospace; overflow-wrap:anywhere }
 .guide article { min-width:0 }
 .links { display:grid; gap:8px; margin-top:16px; font-weight:600 }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; background:#e2e9dc; font-size:14px }
 footer { border-top:1px solid var(--line) }
 @media(max-width:820px) {
-  .story,.guide { grid-template-columns:1fr; gap:26px; padding:26px 0 }
+  .story,.guide,.cases dl div { grid-template-columns:1fr; gap:26px; padding:26px 0 }
+  .cases dl div { gap:4px; padding:12px 0 }
   h1 { max-width:17ch }
   .intro p { max-width:none }
 }
@@ -89,6 +96,29 @@ footer { border-top:1px solid var(--line) }
       </div>
     </div>
   </section>
+  <section class="cases" id="timeout" aria-labelledby="timeout-title">
+    <h2 id="timeout-title">Did my query fail or did a source time out?</h2>
+    <p>Nine links can’t tell you. Compare arXiv under <code>sources</code> in the receipts from <a href="Q2.parallel.json">run 1</a> and <a href="Q2.serial.json">run 2</a>. It went from <code>completed</code> with three hits to <code>failed</code> with none. The query still worked on the other three sources. Check these fields in your own receipt.</p>
+    <dl>
+      <div>
+        <dt><code>"status": "failed"</code><br><code>"result_count": 0</code><br><code>"diagnostics"</code> names a timeout</dt>
+        <dd><strong>The request timed out.</strong> Check whether the timeout occurred while connecting or reading the response. In run 2, the connection to arXiv timed out. The diagnostic says <q>Connection to export.arxiv.org timed out. (connect timeout=10)</q>. The source may have had matches. <a href="https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#did-the-query-fail-or-did-a-source-time-out">Search that source again</a>.</dd>
+      </div>
+      <div>
+        <dt><code>"status": "timed_out"</code><br><code>"result_count": 0</code></dt>
+        <dd><strong>SuperSearch stopped waiting.</strong> The source missed the overall deadline and may have had matches. Search it again with a longer <code>--deadline</code>.</dd>
+      </div>
+      <div>
+        <dt><code>"status": "failed"</code><br><code>"result_count": 0</code><br><code>"diagnostics"</code> gives another reason</dt>
+        <dd><strong>No usable response.</strong> Check the diagnostic. A local query error can stop the request before it reaches the source. Correct the query or wait for a reported rate limit to clear before retrying.</dd>
+      </div>
+      <div>
+        <dt><code>"status": "completed"</code><br><code>"result_count": 0</code><br><code>"diagnostics": []</code></dt>
+        <dd><strong>The source answered with no hits.</strong> Change the query or choose other sources. Hacker News did this in <a href="https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q3.parallel.json">a recorded security.txt search</a>.</dd>
+      </div>
+    </dl>
+    <p class="fine">The SQLite recordings contain only the first case. The second and third describe values SuperSearch can save.</p>
+  </section>
   <section class="guide" aria-label="Use the tools">
     <article>
       <h2>Check your searches</h2>
@@ -102,6 +132,8 @@ footer { border-top:1px solid var(--line) }
       <h2>Replay in a terminal</h2>
       <p>From the extracted folder, use Python 3.10+ to see which source failed.</p>
       <pre><code>python3 -I -S compare.pyz Q2.parallel.json Q2.serial.json</code></pre>
+      <p>Look for <code>arxiv</code> in <code>lost_completion</code>. The comparison omits the reason, so print it from the receipt. Diagnostics can contain your query, so check them before sharing.</p>
+      <pre><code>python3 -c 'import json; print(*json.load(open("Q2.serial.json", "rb"))["sources"], sep="\n")'</code></pre>
       <p>With Node.js 22+, replay all four steps. Expect two affected runs and a successful final check.</p>
       <pre><code>node reading-list.mjs --history Q2.parallel.json Q2.serial.json Q2.serial.json Q2.parallel.json</code></pre>
     </article>

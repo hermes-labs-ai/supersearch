@@ -15,7 +15,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-8e5000667d7dead6feb201050979ffd72b1318605495473b1a8b369f3298cdff
+9ef1fa6c81900e82196834cff355a6e6879e96b047f7e0a43183bba906a0eb20
 ```
 
 | System | Run in the download folder |
@@ -73,6 +73,39 @@ before comparing `sources[].result_count`. A completed provider can return zero
 results, and a failed or timed-out one also has a count of zero. Per-source
 counts are recorded before cross-source deduplication. The command omits query
 text and retrieved results from its output and makes no network calls.
+
+#### Did the query fail or did a source time out?
+
+The summary omits diagnostics, so a source that timed out can look the same as
+one that refused the request. Print the reason from the original receipt. This
+example reads the recorded SQLite search in the [offline kit](#verify-the-offline-kit)
+and makes no network calls.
+
+```sh
+python3 -c 'import json; print(*json.load(open("Q2.serial.json", "rb"))["sources"], sep="\n")'
+```
+
+The first three sources show `'status': 'completed'`. The arXiv line ends with
+`'result_count': 0, 'status': 'failed'` and its diagnostic includes
+`Connection to export.arxiv.org timed out. (connect timeout=10)`. The query
+worked elsewhere. This receipt cannot tell you whether arXiv had matches.
+
+| Source `status` | Hits | `diagnostics` | Next step |
+| --- | ---: | --- | --- |
+| `failed` | 0 | Names a timeout | Retry the source. A longer `--deadline` does not raise the arXiv request timeout above 10 seconds. The request can take longer to finish. |
+| `timed_out` | 0 | `missed the 12s overall search deadline` | Search that source again with a longer `--deadline`. |
+| `failed` | 0 | Any other reason | No usable response. Check for a local query error before assuming an outage. A rejected query may never reach the source. |
+| `completed` | 0 | `[]` | The source answered with no hits. Change the query or sources. |
+
+To retry only arXiv, use a new output file. This is a live search that sends
+your query to arXiv.
+
+```sh
+supersearch search "<literal query>" --sources arxiv --deadline 12 --pretty > arxiv-retry.json
+```
+
+Read the same three fields in the new receipt. Diagnostics can contain your
+query, so check them before sharing. [See the saved example](https://hermes-labs-ai.github.io/supersearch/START.html#timeout).
 
 **Check for contradictory counts.** The published 0.13.2 command can exit
 successfully even when a failed provider claims results. Treat such coverage
