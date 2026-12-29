@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -100,6 +101,23 @@ def test_dirty_or_incomplete_boundary_rejected(source, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="not committed"):
         _run(monkeypatch, "--destination", tmp_path / "export")
     assert not (tmp_path / "export").exists()
+
+
+def test_receipt_guides_travel_with_the_recordings():
+    root = Path(__file__).parents[1]
+    public = set((root / exporter.MANIFEST).read_text().splitlines())
+    package = set((root / "MANIFEST.in").read_text().splitlines())
+    guide = "https://hermes-labs.ai/supersearch/retrieval-coverage"
+    results = root / "product_evaluation/results"
+    for directory in (results, results / "live-final"):
+        readme = directory / "README.md"
+        article = readme.read_text(encoding="utf-8")
+        assert f"]({guide}" in article
+        for link in re.findall(r"\]\((?!https:)([^)]+)\)", article):
+            target = (directory / link).resolve(strict=True)
+            name = target.relative_to(root.resolve()).as_posix()
+            assert name in public
+            assert f"include {name}" in package
 
 
 def test_public_receipt_hashes_match_current_files():

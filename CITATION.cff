@@ -6,7 +6,7 @@ authors:
     given-names: "Rolando"
     orcid: "https://orcid.org/0009-0005-4896-1112"
     affiliation: "Hermes Labs"
-url: "https://hermes-labs.ai"
+url: "https://hermes-labs.ai/supersearch"
 repository-code: "https://github.com/hermes-labs-ai/supersearch"
 license: Apache-2.0
 version: "0.13.2"

@@ -87,6 +87,8 @@ product_evaluation/results/HUMAN-EVALUATION.json
 product_evaluation/results/HUMAN-EVALUATION.md
 product_evaluation/results/PRODUCT-RECEIPT.json
 product_evaluation/results/PUBLIC-LIVE-SUMMARY.json
+product_evaluation/results/README.md
+product_evaluation/results/live-final/README.md
 product_evaluation/results/live-final/Q1.parallel.json
 product_evaluation/results/live-final/Q1.parallel.stderr.txt
 product_evaluation/results/live-final/Q1.serial.json

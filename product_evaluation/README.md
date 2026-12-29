@@ -1,5 +1,10 @@
 # Product V1 evaluation
 
+[Why zero results can mean two different things](https://hermes-labs.ai/supersearch/retrieval-coverage)
+walks through two [recorded searches](results/live-final/README.md).
+Check each source's status before interpreting its count. The
+[results guide](results/README.md) connects the recordings to the benchmark.
+
 The [December 5, 2026 run](2026-12-05/REPORT.md) repeats the fixed queries on
 0.12.0 and compares source availability with the historical run.
 
