@@ -14,7 +14,8 @@
 
 **[Where did three papers go?](https://hermes-labs-ai.github.io/supersearch/START.html)**
 Replay two recorded SQLite searches. The same query returned 12 links
-when arXiv answered and nine when it timed out.
+when arXiv answered and nine when it timed out. The settings differed,
+so the replay cannot tell us why the connection timed out.
 
 **[Try the same query live](https://hermes-labs.ai/supersearch#q=SQLite%20vector%20search%20extension%20sqlite-vec%20USearch).**
 Review or edit the text, then choose **Search sources** to send it to public
@@ -152,7 +153,11 @@ The recorded receipt was captured with SuperSearch 0.11.0. It has status
 results each. arXiv failed. The original receipt's `results[].sources` shows
 which providers returned each URL.
 
-[Compare the two recorded searches](https://hermes-labs-ai.github.io/supersearch/#compare).
+In a separate Python search, Hacker News responded with zero matches.
+[See how that differs from the SQLite timeout](https://hermes-labs.ai/supersearch/retrieval-coverage)
+or [inspect the saved records](https://github.com/hermes-labs-ai/supersearch/blob/main/product_evaluation/results/live-final/README.md).
+
+[Compare the two SQLite runs](https://hermes-labs-ai.github.io/supersearch/#compare).
 The parallel run returned the same nine URLs plus three arXiv papers.
 Read the titles and decide which ones help you choose a SQLite extension.
 
@@ -622,3 +627,5 @@ For bugs, [open a public issue](https://github.com/hermes-labs-ai/supersearch/is
 with a fictional example. Leave out private queries and raw receipts.
 
 You can support SuperSearch maintenance through [Hermes Labs on GitHub Sponsors](https://github.com/sponsors/hermes-labs-ai).
+
+SuperSearch has been selected for [Observer’s open-source program](https://use.observer/).

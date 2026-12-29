@@ -77,6 +77,8 @@ include product_evaluation/results/HUMAN-EVALUATION.json
 include product_evaluation/results/HUMAN-EVALUATION.md
 include product_evaluation/results/PRODUCT-RECEIPT.json
 include product_evaluation/results/PUBLIC-LIVE-SUMMARY.json
+include product_evaluation/results/README.md
+include product_evaluation/results/live-final/README.md
 include product_evaluation/results/live-final/Q1.parallel.json
 include product_evaluation/results/live-final/Q1.parallel.stderr.txt
 include product_evaluation/results/live-final/Q1.serial.json

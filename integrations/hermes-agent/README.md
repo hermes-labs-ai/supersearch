@@ -5,9 +5,22 @@ and see which sources returned evidence. A batch keeps each query and its
 source statuses in one JSON receipt. It suits research tasks that need to
 surface provider failures or gaps before citing results.
 
-Enable the plugin and open a new Hermes Agent CLI session. Try a public
-question. Use the full command to select this plugin even when a local
-skill has the same name.
+## Install and try a public question
+
+On macOS or Linux, use a terminal with `uvx` and `env -u`. The
+[Hermes Agent v1.1.2 catalog](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/plugin-catalog/supersearch-public.yaml)
+pins [revision `8b712ec`](https://github.com/hermes-labs-ai/supersearch/blob/8b712ece39dfcec916d5d4ccedd7fef5b544241d/integrations/hermes-agent/skills/supersearch-public/SKILL.md),
+which runs SuperSearch 0.13.1. Other catalogs can pin a different revision.
+
+```sh
+hermes plugins install supersearch-public --enable
+hermes plugins list
+```
+
+If the list shows the plugin as disabled, run
+`hermes plugins enable supersearch-public`. Open a new Hermes Agent CLI session.
+Use the full command to select this plugin even when a local skill has the
+same name.
 
 ```text
 /supersearch-public:supersearch-public When did Python remove distutils? Report which sources answered.
@@ -16,8 +29,14 @@ skill has the same name.
 Check the source statuses before following a lead. A failed request leaves a
 gap even if another source returned results.
 
-The plugin requires `uvx` and a terminal that supports `env -u`, such as
-macOS or Linux. To test the search directly in your shell, run:
+[Try “Python removed distutils” in SuperSearch](https://hermes-labs.ai/supersearch#q=Python%20removed%20distutils).
+Review the query before running it. The hosted search
+sends it through the Hermes Labs server and can use different sources.
+
+## Compare with the CLI
+
+This example uses the same version as the [skill in this checkout](https://github.com/hermes-labs-ai/supersearch/blob/main/integrations/hermes-agent/skills/supersearch-public/SKILL.md).
+To match the Hermes Agent v1.1.2 catalog, change the version below to `0.13.1`.
 
 ```sh
 env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.13.2 supersearch batch \
