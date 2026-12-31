@@ -112,17 +112,44 @@ def test_product_homepage_and_pypi_identity():
 
 
 def test_readme_file_links_work_outside_github():
-    # PyPI and npm resolve relative links against their own project pages. The one exception is
-    # a section that the main branch does not have before the MCP server is merged.
-    before_the_merge = "docs/AGENT-INTEGRATION.md#mcp-server"
+    # PyPI and npm resolve relative links against their own project pages.
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     public_files = (ROOT / "scripts/public-files.txt").read_text(encoding="utf-8").splitlines()
     prefix = _pyproject("Repository") + "/blob/main/"
     for target in re.findall(r"\]\(([^\s)]+)\)", readme):
-        assert target.startswith(("https://", "mailto:", "#")) or target == before_the_merge, target
+        assert target.startswith(("https://", "mailto:", "#")), target
         if target.startswith(prefix):
             path = target.removeprefix(prefix).partition("#")[0]
             assert path in public_files, target
+
+
+def test_mcp_registry_entry_starts_the_released_server():
+    server = _load("server.json")
+    version = _released_version()
+    (package,) = server["packages"]
+    assert server["version"] == package["version"] == version
+    assert package["identifier"] == _pyproject("name")
+    assert len(server["description"]) <= 100  # The registry rejects more.
+    # The registry looks for this line in the README on PyPI.
+    assert f"<!-- mcp-name: {server['name']} -->" in (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+    # A client runs: uvx --with 'hermes-supersearch[mcp]==VERSION' hermes-supersearch==VERSION mcp
+    assert package["runtimeHint"] == "uvx"
+    (extra,) = package["runtimeArguments"]
+    assert (extra["name"], extra["value"]) == ("--with", f"{package['identifier']}[mcp]=={version}")
+    assert [argument["value"] for argument in package["packageArguments"]] == ["mcp"]
+    # uvx looks for a command with the name of the distribution.
+    assert _pyproject("hermes-supersearch") == _pyproject("supersearch") == "supersearch.__main__:main"
+
+
+def test_mcp_setup_commands_install_a_release_that_has_the_server():
+    version = _released_version()
+    for path in ("README.md", "llms.txt", "docs/AGENT-INTEGRATION.md"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert (
+            "claude mcp add --scope user supersearch -- "
+            f"uvx --from 'hermes-supersearch[mcp]=={version}' supersearch mcp"
+        ) in text, path
+        assert set(re.findall(r"hermes-supersearch\[\w+\]==([\w.+]+)", text)) == {version}, path
 
 
 def test_marketplaces_resolve_to_the_repository_root():

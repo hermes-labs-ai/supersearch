@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-supersearch"
-# "+dev" marks code after that release. PyPI refuses such versions. Set the new number to release.
-version = "0.13.2+dev"
-description = "Deadline-bounded search fan-out with source-explicit receipts for agents and engineers."
+# Between releases, add "+dev" to the last released version. PyPI refuses such versions.
+version = "0.14.0"
+description = "Search the web, GitHub, Hacker News and arXiv with one command, Python call or MCP tool, and see which sources answered and which failed. No API key needed."
 readme = "README.md"
 license = "Apache-2.0"
 authors = [{name = "Hermes Labs", email = "info@hermes-labs.ai"}]
 requires-python = ">=3.10"
-keywords = ["search", "agents", "metasearch", "provenance", "cli"]
+keywords = ["web-search", "metasearch", "ai-agents", "agent-tools", "mcp-server", "duckduckgo", "github", "hacker-news", "arxiv", "research", "cli"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
@@ -56,6 +56,8 @@ Changelog = "https://github.com/hermes-labs-ai/supersearch/releases"
 
 [project.scripts]
 supersearch = "supersearch.__main__:main"
+# MCP Registry clients run "uvx DISTRIBUTION ARGS", so the distribution name must be a command too.
+hermes-supersearch = "supersearch.__main__:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

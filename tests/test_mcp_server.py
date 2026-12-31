@@ -423,8 +423,7 @@ def test_missing_extra_prints_the_install_command(monkeypatch, capsys):
     assert exc.value.code == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    # PyPI does not have the server yet, so a development version points to its checkout.
-    assert "checkout[mcp]'" in captured.err
+    assert mcp_server.install_command() in captured.err
 
 
 @pytest.mark.parametrize("version, requirement", [

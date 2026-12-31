@@ -1,0 +1,45 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hermes-labs-ai/supersearch",
+  "title": "SuperSearch",
+  "description": "Search the web, GitHub, Hacker News and arXiv, and see which sources answered. No API key.",
+  "websiteUrl": "https://hermes-labs.ai/supersearch",
+  "repository": {
+    "url": "https://github.com/hermes-labs-ai/supersearch",
+    "source": "github"
+  },
+  "version": "0.14.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "hermes-supersearch",
+      "version": "0.14.0",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "hermes-supersearch[mcp]==0.14.0",
+          "description": "Adds the MCP SDK, which is an optional extra."
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "GITHUB_TOKEN",
+          "description": "Optional. Raises GitHub's search rate limit. Only public repositories are returned.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

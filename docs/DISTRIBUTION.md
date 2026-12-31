@@ -155,6 +155,17 @@ the provenance link on the relevant PyPI file page. [PyPI provenance guide](http
 gh attestation verify downloaded-wheel.whl --repo hermes-labs-ai/supersearch
 ```
 
+## MCP Registry
+
+`server.json` describes the MCP server for the [official MCP Registry](https://registry.modelcontextprotocol.io).
+A registry client runs `uvx --with 'hermes-supersearch[mcp]==VERSION' hermes-supersearch==VERSION mcp`. The
+`--with` part adds the MCP extra, and the `hermes-supersearch` command exists because `uvx` looks for a
+command with the package's name. The registry reads the `mcp-name` comment in the README on PyPI to
+check that the package is ours.
+
+After the version is on PyPI, run the manual `Publish to the MCP Registry` workflow from `main` with
+that version. It signs in with GitHub's OIDC token, so it needs no stored secret.
+
 ## Pi package
 
 `package.json` describes the Pi package `@hermes-labs/supersearch-pi`. It ships
@@ -168,15 +179,23 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
-## Unreleased
+## 0.14.0
 
-The repository calls itself `0.13.2+dev` until a release number is chosen. It has more than
-the 0.13.2 on PyPI, and PyPI does not accept such a version.
+Read [Before you upgrade](#before-you-upgrade) if a script uses the command, its exit codes or a copy of
+the schema.
 
 - **New: an optional MCP server.** `supersearch mcp` gives apps that cannot run shell
   commands, such as Claude Desktop, one read-only search tool. It needs the `[mcp]` extra
   and saves nothing on disk by default.
   [Set it up](AGENT-INTEGRATION.md#mcp-server).
+- **New: the command also has the package's name.** `hermes-supersearch` starts the same program
+  as `supersearch`, so `uvx hermes-supersearch search "your query"` works.
+- **New: an optional check of result text.** `search --screen` and `--screen-receipt` run
+  Little Canary on titles, links and snippets and withhold what it flags. It needs the `[screening]`
+  extra. It is an extra advisory check that can miss hidden instructions and can flag harmless text.
+  [How to use it](AGENT-INTEGRATION.md#screen-results-before-model-reuse).
+- **New: coverage for a saved batch.** `supersearch receipt-coverage --batch batch.json` says
+  which sources answered for each query, without searching again.
 - **Private GitHub repositories stay out.** Up to 0.13.2, `github` and `github_deep` could put
   private repositories in your own results if you had set a `GITHUB_TOKEN` that can read them,
   or stored a GitHub login in `~/.netrc`. This gave nobody else access. It matters if you
@@ -206,6 +225,15 @@ the 0.13.2 on PyPI, and PyPI does not accept such a version.
   only a note. Records that cannot be read are counted and reported. Captcha
   pages and their links are not results. A GitHub search
   that hit its time limit is `degraded`, or `failed` if it returned nothing.
+- **Contradictory receipts are rejected.** `receipt-coverage` exits 2 if a failed source claims
+  results, or if the counts do not fit the results.
+- **Only usable links count.** A result without a full `http` or `https` address is dropped and
+  no longer counted. If that happens to some of a source's results it is `degraded`, and to all of them `failed`.
+- **A stalled web engine no longer costs the results of the others.** The web source returns what
+  had arrived by the deadline.
+- **`research` sends each opening query once.** It used to repeat the topic when it had few
+  other queries. Contributed by [flaviomartil](https://github.com/flaviomartil).
+- **Ties in a batch keep their order.** Results with the same score stay in the order they were first seen.
 - **Cached results are marked** with `from_cache` and `cached_at`.
 - **SuperSearch names itself** to the Hacker News, GitHub, arXiv and Semantic Scholar APIs
   instead of posing as a browser.
@@ -232,6 +260,10 @@ A script that treats 0 as "nothing found" should read `status`. Some searches th
 **Mistyped commands exit 2.** `supersearch serach "foo"` and a bare `supersearch asyncio`
 used to search for the first word. They now print a suggestion and search nothing. So does
 a `--source` or `--scrape` without a value. Use `supersearch search asyncio` for one word.
+
+**Python programs can take longer to exit.** If a web search is still running when your program
+ends, Python now waits for it, which can take about ten seconds. Some versions of the DDGS library
+crash otherwise. The `search` and `batch` commands do not wait.
 
 **The old form searches the source it names, or nothing.** `supersearch "a query" --source=NAME`
 used to send the query to the general web search if it did not know the name. That included

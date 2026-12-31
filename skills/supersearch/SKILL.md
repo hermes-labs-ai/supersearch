@@ -27,18 +27,18 @@ cache. Keep `--offline`. If neither method works, report that coverage is
 unavailable. Never substitute a live search.
 
 ```sh
-uvx --offline --from hermes-supersearch==0.13.2 supersearch receipt-coverage receipt.json
+uvx --offline --from hermes-supersearch==0.14.0 supersearch receipt-coverage receipt.json
 ```
 
 Read only successful `supersearch.coverage.v1` output. Check each provider's
 status and result count. A completed provider can return zero matches.
 Use the original receipt for URLs and diagnostics.
 
-Even on success, treat contradictory counts as invalid coverage. The 0.13.2
-CLI can accept them. Failed or timed-out providers must have zero hits.
-Degraded providers must have at least one. The sum of provider hit counts can
-exceed the number of distinct results because multiple providers can find
-the same URL.
+Treat contradictory counts as invalid coverage. Version 0.14.0 rejects them with
+exit 2. Version 0.13.2 and earlier can accept them. Failed or timed-out providers
+must have zero hits. Degraded providers must have at least one. The sum of
+provider hit counts can exceed the number of distinct results because multiple
+providers can find the same URL.
 
 For two saved runs of the same query, check for a trusted local SuperSearch
 checkout containing the [comparison example](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs)
@@ -64,8 +64,8 @@ If the installed command is unavailable, choose the matching live command
 below. Both can download packages and send queries to public providers.
 
 ```sh
-uvx --from hermes-supersearch==0.13.2 supersearch search 'your query'
-uvx --from hermes-supersearch==0.13.2 supersearch batch 'first angle' 'second angle'
+uvx --from hermes-supersearch==0.14.0 supersearch search 'your query'
+uvx --from hermes-supersearch==0.14.0 supersearch batch 'first angle' 'second angle'
 ```
 
 Choose `--sources`, `--max-per-source`, or `--deadline` when the question calls
@@ -81,5 +81,5 @@ unsent query gives no coverage for that part of the search. An exit code of
 when the evidence is thin and the question warrants it.
 
 For code integrations, use the released
-[search schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.2/docs/search-receipt-v1.schema.json)
-and [batch schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.2/docs/batch-receipt-v1.schema.json).
+[search schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.14.0/docs/search-receipt-v1.schema.json)
+and [batch schema](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.14.0/docs/batch-receipt-v1.schema.json).
