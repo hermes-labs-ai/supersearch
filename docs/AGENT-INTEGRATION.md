@@ -76,7 +76,7 @@ copy comes first on your `PATH`. In a virtual environment, use
    {
      "mcpServers": {
        "supersearch": {
-         "command": "/Users/you/.local/bin/supersearch",
+         "command": "/full/path/to/supersearch",
          "args": ["mcp"]
        }
      }
