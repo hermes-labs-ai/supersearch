@@ -106,6 +106,12 @@ class EurLexSource:
             rows = root.find("sparql:results", ns)
             if rows is None:
                 raise ValueError("unexpected SPARQL response without a list of results")
+            if not len(rows):
+                # On 2026-12-31 this query found nothing for "regulation" either.
+                raise ValueError(
+                    "no match, but this search also finds nothing for common words such as "
+                    "'regulation', so it does not show that no document exists"
+                )
 
             def read(row: ET.Element) -> dict:
                 def value(name: str) -> str:

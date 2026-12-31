@@ -48,7 +48,7 @@ TEXT_SOURCES = {
     ),
     "eurlex": (
         "<html><body>over quota</body></html>", SPARQL % "<head/>",
-        SPARQL % "<results><result/><result/></results>", CELEX, SPARQL % "<results/>",
+        SPARQL % "<results><result/><result/></results>", CELEX, None,
     ),
     "ecosia": (CAPTCHA, "<html></html>", "<article><a data-test-id='result-link'>x</a></article>",
                None, None),
@@ -139,7 +139,7 @@ def test_no_source_is_completed_without_a_readable_answer(monkeypatch, source, c
         assert "2 result(s)" in " ".join(leg["diagnostics"])
 
 
-@pytest.mark.parametrize("source", sorted({*JSON_SOURCES, *TEXT_SOURCES} - {"ecosia", "startpage"}))
+@pytest.mark.parametrize("source", sorted({*JSON_SOURCES, "arxiv"}))
 def test_a_true_empty_answer_is_completed(monkeypatch, source):
     empty = JSON_SOURCES[source][0]([]) if source in JSON_SOURCES else TEXT_SOURCES[source][4]
     _answer(monkeypatch, empty)

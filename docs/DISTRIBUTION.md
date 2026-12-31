@@ -200,7 +200,8 @@ the 0.13.2 on PyPI, and PyPI does not accept such a version.
 - **Fewer false `completed` sources.** Every source must answer in the expected shape. An
   error message next to an empty list, or an empty list next to a match count above zero, is
   `failed`. Records that cannot be read are counted and reported. Captcha
-  pages and their links are not results. EUR-Lex reports a failed search. A GitHub search
+  pages and their links are not results. EUR-Lex reports a failed search, and an empty one too, because its
+  query found nothing even for "regulation". A GitHub search
   that hit its time limit is `degraded`, or `failed` if it returned nothing.
 - **Cached results are marked** with `from_cache` and `cached_at`.
 - **SuperSearch names itself** to the Hacker News, GitHub, arXiv and Semantic Scholar APIs

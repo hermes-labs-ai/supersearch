@@ -552,7 +552,7 @@ EU_ROW = (
         ("q", 200, "not xml", "failed", 0, "EUR-Lex search failed"),
         ("GDPR", 503, "", "degraded", 1, "built-in"),
         ("GDPR", 200, SPARQL % "", "degraded", 1, "built-in"),
-        ("q", 200, SPARQL % "", "completed", 0, ""),
+        ("q", 200, SPARQL % "", "failed", 0, "does not show that no document exists"),
         ("q", 200, SPARQL % EU_ROW, "completed", 1, ""),
     ],
 )

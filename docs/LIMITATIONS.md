@@ -33,6 +33,8 @@
 - `ssrn`, `opencorp` and `edgar` cannot be searched today. They report why and send nothing.
 - `github_deep` reads issues and READMEs without a login. GitHub allows 60 such requests an
   hour from one address, which is about ten searches.
+- The EUR-Lex search found nothing even for "regulation" on 2026-12-31, so its query probably
+  does not fit the service. An empty answer is therefore `failed`, not an empty search.
 - If a EUR-Lex search returns nothing, a few well-known documents can be listed from a
   built-in table. The source is then `degraded` and says so.
 - arXiv asks for one request every three seconds and one connection at a time, across all
