@@ -120,3 +120,48 @@ def test_scraper_uses_active_python_interpreter(monkeypatch):
         "acme",
     ]
     assert observed["kwargs"] == {"capture_output": False, "check": False}
+
+
+@pytest.mark.parametrize("args, words", [
+    (["serach", "foo"], ["unknown command 'serach'", "Did you mean 'supersearch search'?"]),
+    (["mpc"], ["Did you mean 'supersearch mcp'?", "supersearch search mpc"]),
+    (["Verify", "a claim"], ["Did you mean 'supersearch verify'?"]),
+    (["asyncio"], ["unknown command 'asyncio'", "supersearch search asyncio"]),
+    (["python", "asyncio"], ["supersearch search 'python asyncio'"]),
+    (["serach", "foo", "--source=hn"], ["Did you mean 'supersearch search'?"]),
+    (["asyncio", "--sources", "hn"], ["unknown command 'asyncio'"]),
+    (["--cache-claer"], ["unknown option '--cache-claer'"]),
+    ([""], ["unknown command ''"]),
+])
+def test_mistyped_command_is_an_error_and_not_a_search(monkeypatch, capsys, args, words):
+    def unexpected_search(*_args, **_kwargs):
+        raise AssertionError("a mistyped command must not start a search")
+
+    monkeypatch.setattr(cli.DuckDuckGoSearch, "search", unexpected_search)
+    monkeypatch.setattr(sys, "argv", ["supersearch", *args])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    for word in words:
+        assert word in captured.err
+
+
+@pytest.mark.parametrize("args", [
+    ["sqlite vector search"],
+    ["search engines"],
+    ["sqlite vector search", "--unknown"],
+    ["asyncio", "--no-cache"],
+    ["asyncio", "--format=markdown", "-l"],
+])
+def test_legacy_queries_still_search(monkeypatch, args):
+    queries = []
+    monkeypatch.setattr(
+        cli.DuckDuckGoSearch, "search", lambda self, query, **_kwargs: queries.append(query)
+    )
+    monkeypatch.setattr(sys, "argv", ["supersearch", *args])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1  # The stub finds nothing.
+    assert queries == [args[0]]

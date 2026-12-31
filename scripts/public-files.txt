@@ -129,6 +129,7 @@ src/supersearch/exit_guard.py
 src/supersearch/expand.py
 src/supersearch/fact_audit.py
 src/supersearch/intelligence.py
+src/supersearch/mcp_server.py
 src/supersearch/product.py
 src/supersearch/receipt_coverage.py
 src/supersearch/rerank.py
@@ -188,6 +189,7 @@ tests/test_host_trial_harness.py
 tests/test_intelligence_ab.py
 tests/test_intelligence_live.py
 tests/test_main.py
+tests/test_mcp_server.py
 tests/test_portable_compare.py
 tests/test_portable_offline.py
 tests/test_portable_reading_list.py
