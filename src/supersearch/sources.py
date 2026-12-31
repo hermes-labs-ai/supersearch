@@ -14,6 +14,8 @@ Sources:
 """
 
 from collections import Counter
+from collections.abc import Callable, Iterable
+import json
 import os
 import queue as _queue
 import re
@@ -21,9 +23,10 @@ import threading
 import time
 import requests
 import xml.etree.ElementTree as ET
-from typing import Optional
+from typing import Any, Optional
 from .search import SearchResult, _is_web_url
 from . import __version__, antidetect, trace
+from .public_http import no_login
 from .diagnostics import capture_diagnostics, report
 
 # Per-engine timeouts (seconds). Individual engines should fail independently;
@@ -182,37 +185,75 @@ def _trim_query(query: str, max_keywords: int = 5) -> str:
     return " ".join(keywords[:max_keywords])
 
 
-def _expected_list(data: object, key: str, total: str | None = None) -> list:
-    """Return the result list of an API response, or raise if it is not one.
+# ---------------------------------------------------------------------------
+# Reading answers. Every source goes through these checks, so that a refusal or an answer
+# that cannot be read never counts as a search without matches.
+# ---------------------------------------------------------------------------
 
-    An error object in valid JSON must not read as a search without matches. Neither must
-    an empty list next to a match count, in the field ``total``, that is above zero.
-    ``key`` can be a path, such as ``results.companies``.
+
+def _stated_error(fields: dict) -> str:
+    """The error that an API answer states about itself, or an empty string."""
+    for key in ("message", "error", "errors", "error_message", "error_code", "detail"):
+        if value := fields.get(key):
+            return (value if isinstance(value, str) else json.dumps(value, default=str))[:200]
+    for key in ("status", "code", "status_code", "statusCode"):
+        value = str(fields.get(key, "")).strip().lower()
+        if value in ("error", "fail", "failed", "failure") or (value.isdecimal() and int(value) >= 400):
+            return f"{key} {value}"
+    return next((f"{key} is false" for key in ("success", "ok") if fields.get(key) is False), "")
+
+
+def _expected_list(data: object, key: str, total: str | None = None) -> list:
+    """Return the result list of an API answer, or raise if it is not one.
+
+    An error next to an empty list is a failure, and an error next to results is reported.
+    An empty list is also a failure if the match count in the field ``total`` is not zero.
+    ``key`` can be a path, such as ``data.result.items``.
     """
-    fields = data if isinstance(data, dict) else {}
-    rows = data
-    for part in key.split("."):
-        rows = rows.get(part) if isinstance(rows, dict) else None
-    key = part
+    rows, error = data, ""
+    for key in key.split("."):
+        error = error or (_stated_error(rows) if isinstance(rows, dict) else "")
+        rows = rows.get(key) if isinstance(rows, dict) else None
     if not isinstance(rows, list):
-        text = next((fields[k] for k in ("message", "error") if isinstance(fields.get(k), str)), "")
-        detail = f": {text[:200]}" if text else ""
-        raise ValueError(f"unexpected response without a list of {key}{detail}")
-    count = fields.get(total) if total else None
-    if not rows and type(count) is int and count > 0:
+        raise ValueError(f"unexpected response without a list of {key}{error and f': {error}'}")
+    if rows:
+        if error:
+            report(f"The answer holds results and an error: {error}")
+        return rows
+    if error:
+        raise ValueError(f"empty list of {key} next to an error: {error}")
+    count = data.get(total) if total and isinstance(data, dict) else None
+    if count is not None and (type(count) is not int or count != 0):
         raise ValueError(f"empty list of {key} although the service reports {count} matches")
     return rows
 
 
-def _identified(rows: list, *keys: str) -> list[dict]:
-    """Keep the records that have one of ``keys``. Without an ID there is no real link to them."""
-    kept = [
-        row for row in rows
-        if isinstance(row, dict) and any(str(row.get(key) or "").strip() for key in keys)
-    ]
-    if skipped := len(rows) - len(kept):
-        report(f"Skipped {skipped} result(s) without an ID")
-    return kept
+def _read_rows(rows: Iterable, read: Callable[[Any], Any], limit: int | None = None) -> list:
+    """Convert result rows with ``read``, and report how many it could not read.
+
+    ``limit`` stops the reading once there are that many results.
+    """
+    results: list = []
+    unreadable = 0
+    for row in rows:
+        if limit is not None and len(results) >= limit:
+            break
+        try:
+            results.append(read(row))
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            unreadable += 1
+    if unreadable:
+        report(f"Skipped {unreadable} result(s) that could not be read")
+    return results
+
+
+def _required(row: dict, *keys: str) -> str:
+    """The first of these fields that has a value. A row without its link or ID is unreadable."""
+    for key in keys:
+        value = row.get(key)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            return str(value)
+    raise ValueError(f"no {' or '.join(keys)}")
 
 
 def _is_public(repository: object) -> bool:
@@ -276,25 +317,22 @@ class HackerNewsSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            hits = _expected_list(resp.json(), "hits", total="nbHits")
-            results = []
-            for hit in _identified(hits, "objectID"):
-                item_id = hit["objectID"]
-                url = f"https://news.ycombinator.com/item?id={item_id}"
-                title = (
-                    hit.get("title") or hit.get("comment_text", "")[:80] or "HN Comment"
-                )
-                points = hit.get("points", 0)
-                num_comments = hit.get("num_comments", 0)
-                snippet = f"{points} pts | {num_comments} comments | by {hit.get('author', '?')}"
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+            return _read_rows(_expected_list(resp.json(), "hits", total="nbHits"), self._read)
         except requests.Timeout:
             report("HN search timeout")
             return []
         except Exception as e:
             report(f"HN search error: {e}")
             return []
+
+    @staticmethod
+    def _read(hit: dict) -> SearchResult:
+        url = f"https://news.ycombinator.com/item?id={_required(hit, 'objectID')}"
+        title = hit.get("title") or (hit.get("comment_text") or "")[:80] or "HN Comment"
+        points = hit.get("points", 0)
+        num_comments = hit.get("num_comments", 0)
+        snippet = f"{points} pts | {num_comments} comments | by {hit.get('author', '?')}"
+        return SearchResult(title=title, url=url, snippet=snippet)
 
     def get_thread(self, item_id: str) -> Optional[dict]:
         """Fetch a specific HN thread by item ID."""
@@ -360,6 +398,8 @@ class GitHubSearch:
                 f"{self.BASE_URL}/{kind}",
                 params={"q": query, "per_page": max_results},
                 headers=headers,
+                auth=no_login,
+                allow_redirects=False,
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             if resp.status_code == 429 or (
@@ -386,27 +426,21 @@ class GitHubSearch:
                     "GitHub search incomplete: GitHub stopped at its own time limit, "
                     "so matches may be missing"
                 )
-            results = []
-            for item in items:
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "html_url")
                 if kind == "repositories":
                     title = item.get("full_name", "")
-                    url = item.get("html_url", "")
-                    stars = item.get("stargazers_count", 0)
-                    desc = item.get("description") or ""
-                    snippet = f"⭐ {stars} | {desc}"
+                    snippet = f"⭐ {item.get('stargazers_count', 0)} | {item.get('description') or ''}"
                 elif kind == "issues":
                     title = item.get("title", "")
-                    url = item.get("html_url", "")
-                    state = item.get("state", "")
-                    snippet = f"[{state}] {item.get('body', '')[:120]}"
+                    snippet = f"[{item.get('state', '')}] {(item.get('body') or '')[:120]}"
                 else:
-                    title = (
-                        item.get("name") or item.get("path") or item.get("sha", "")[:8]
-                    )
-                    url = item.get("html_url", "")
+                    title = item.get("name") or item.get("path") or item.get("sha", "")[:8]
                     snippet = item.get("repository", {}).get("full_name", "")
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+                return SearchResult(title=title, url=url, snippet=snippet)
+
+            return _read_rows(items, read)
         except Exception as e:
             report(f"GitHub search error: {e}")
             return []
@@ -512,29 +546,28 @@ class ArxivSearch:
             total = root.findtext(self.TOTAL, "").strip()
             if not entries and max_results > 0 and total.isdecimal() and int(total) > 0:
                 raise ValueError(f"empty page although arXiv reports {total} matches")
-            results = []
+            papers = []
             for entry in entries:
                 if "arxiv.org/api/errors" in entry.findtext(f"{self.NS}id", ""):
                     reason = " ".join(entry.findtext(f"{self.NS}summary", "").split())
                     report(f"arXiv search error: {reason[:200] or 'error entry in the feed'}")
-                    continue
-                title_el = entry.find(f"{self.NS}title")
-                summary_el = entry.find(f"{self.NS}summary")
-                id_el = entry.find(f"{self.NS}id")
-                title = title_el.text.strip() if title_el is not None else ""
-                summary = (
-                    summary_el.text.strip()[:200] if summary_el is not None else ""
-                )
-                url = id_el.text.strip() if id_el is not None else ""
-                # Convert API URL to abstract page URL
-                url = url.replace("http://arxiv.org/abs/", "https://arxiv.org/abs/")
-                results.append(SearchResult(title=title, url=url, snippet=summary))
-            return results
+                else:
+                    papers.append(entry)
+            return _read_rows(papers, self._read)
         except Exception as e:
             report(f"arXiv search error: {e}")
             return []
         finally:
             _ARXIV_LOCK.release()
+
+    @classmethod
+    def _read(cls, entry: ET.Element) -> SearchResult:
+        fields = {
+            name: entry.findtext(f"{cls.NS}{name}", "").strip() for name in ("id", "title", "summary")
+        }
+        # Convert API URL to abstract page URL
+        url = _required(fields, "id").replace("http://arxiv.org/abs/", "https://arxiv.org/abs/")
+        return SearchResult(title=fields["title"], url=url, snippet=fields["summary"][:200])
 
 
 # ---------------------------------------------------------------------------
@@ -571,24 +604,21 @@ class SemanticScholarSearch:
             resp.raise_for_status()
             data = resp.json()
             if isinstance(data, dict) and "data" not in data and data.get("total") == 0:
-                return []  # Without matches, the list can be left out.
-            results = []
-            for paper in _identified(_expected_list(data, "data", total="total"), "url", "paperId"):
-                title = paper.get("title", "")
-                url = (
-                    paper.get("url")
-                    or f"https://www.semanticscholar.org/paper/{paper.get('paperId', '')}"
-                )
-                year = paper.get("year", "")
-                citations = paper.get("citationCount", 0)
-                authors = ", ".join(a["name"] for a in paper.get("authors", [])[:3])
-                abstract = (paper.get("abstract") or "")[:150]
-                snippet = f"{year} | {citations} citations | {authors} | {abstract}"
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+                data = {**data, "data": []}  # Without matches, the list can be left out.
+            return _read_rows(_expected_list(data, "data", total="total"), self._read)
         except Exception as e:
             report(f"Semantic Scholar search error: {e}")
             return []
+
+    @staticmethod
+    def _read(paper: dict) -> SearchResult:
+        url = paper.get("url") or f"https://www.semanticscholar.org/paper/{_required(paper, 'paperId')}"
+        authors = ", ".join(a.get("name") or "?" for a in (paper.get("authors") or [])[:3])
+        abstract = (paper.get("abstract") or "")[:150]
+        snippet = (
+            f"{paper.get('year', '')} | {paper.get('citationCount', 0)} citations | {authors} | {abstract}"
+        )
+        return SearchResult(title=paper.get("title", ""), url=url, snippet=snippet)
 
 
 # ---------------------------------------------------------------------------
@@ -629,19 +659,15 @@ class TwitterSearch:
             )
 
             results = []
-            for item in raw_results:
-                url = item.get("href", "")
+            for item in _read_rows(raw_results, lambda row: {**row, "href": _required(row, "href")}):
+                url = item["href"]
                 # Filter to actual tweet/post URLs (skip trending, help, transparency pages)
-                if not re.search(r"x\.com/\w+/status/\d+", url):
+                # and take the author's handle: x.com/<handle>/status/<id>
+                match = re.search(r"x\.com/(\w+)/status/\d+", url)
+                if not match:
                     continue
-                title = item.get("title", "")
-                snippet = item.get("body", "")
-                # Extract author handle from URL: x.com/<handle>/status/<id>
-                match = re.search(r"x\.com/(\w+)/status/", url)
-                author = f"@{match.group(1)}" if match else ""
-                if author:
-                    snippet = f"{author}: {snippet}"
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
+                snippet = f"@{match.group(1)}: {item.get('body') or ''}"
+                results.append(SearchResult(title=item.get("title") or "", url=url, snippet=snippet))
                 if len(results) >= max_results:
                     break
 
@@ -697,16 +723,18 @@ class SearXNGSearch:
             resp.raise_for_status()
             data = resp.json()
             rows = _expected_list(data, "results")
-            results = []
-            for item in rows[:max_results]:
-                title = item.get("title", "")
-                url = item.get("url", "")
-                snippet = item.get("content", "")
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
+            results = _read_rows(
+                rows,
+                lambda item: SearchResult(
+                    title=item.get("title") or "", url=_required(item, "url"), snippet=item.get("content") or ""
+                ),
+                max_results,
+            )
 
             log = trace.engine_log()
-            for name, count in Counter(row.get("engine") for row in rows).items():
-                if isinstance(name, str) and name:
+            engines = (row.get("engine") for row in rows if isinstance(row, dict))
+            for name, count in Counter(name for name in engines if isinstance(name, str)).items():
+                if name:
                     log.answered(name, count)
             silent = []
             for entry in data.get("unresponsive_engines") or []:
@@ -750,14 +778,14 @@ class MarginaliaSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            results = []
-            for item in _expected_list(resp.json(), "results")[:max_results]:
-                title = item.get("title", "") or item.get("url", "")
-                url = item.get("url", "")
-                snippet = item.get("description", "") or ""
-                if url:
-                    results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "url")
+                return SearchResult(
+                    title=item.get("title") or url, url=url, snippet=item.get("description") or ""
+                )
+
+            return _read_rows(_expected_list(resp.json(), "results"), read, max_results)
         except Exception as e:
             report(f"Marginalia search error: {e}")
             return []
@@ -794,14 +822,16 @@ class WibySearch:
             data = resp.json()
             # Wiby returns a list of {URL, Title, Snippet}
             entries = data if isinstance(data, list) else _expected_list(data, "results")
-            results = []
-            for item in entries[:max_results]:
-                url = item.get("URL") or item.get("url", "")
-                title = item.get("Title") or item.get("title", "") or url
-                snippet = item.get("Snippet") or item.get("snippet", "")
-                if url:
-                    results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "URL", "url")
+                return SearchResult(
+                    title=item.get("Title") or item.get("title") or url,
+                    url=url,
+                    snippet=item.get("Snippet") or item.get("snippet") or "",
+                )
+
+            return _read_rows(entries, read, max_results)
         except Exception as e:
             report(f"Wiby search error: {e}")
             return []
@@ -840,22 +870,20 @@ class QwantSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            mainline = _expected_list(resp.json(), "data.result.items.mainline")
-            results: list[SearchResult] = []
-            for group in mainline:
-                if group.get("type") != "web":
-                    continue
-                for item in group.get("items", [])[:max_results]:
-                    url = item.get("url", "")
-                    title = item.get("title", "") or url
-                    snippet = item.get("desc", "") or ""
-                    if url:
-                        results.append(
-                            SearchResult(title=title, url=url, snippet=snippet)
-                        )
-                if len(results) >= max_results:
-                    break
-            return results[:max_results]
+            rows: list = []
+            for group in _expected_list(resp.json(), "data.result.items.mainline"):
+                kind = group.get("type") if isinstance(group, dict) else None
+                items = group.get("items") if kind == "web" else None
+                if isinstance(items, list):
+                    rows.extend(items)
+                elif kind == "web" or not isinstance(kind, str):
+                    rows.append(None)  # A group that cannot be read. Images and ads are left out.
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "url")
+                return SearchResult(title=item.get("title") or url, url=url, snippet=item.get("desc") or "")
+
+            return _read_rows(rows, read, max_results)
         except Exception as e:
             report(f"Qwant search error: {e}")
             return []
@@ -910,7 +938,10 @@ def _checked_page(
         report(f"{engine} search blocked: the page is a captcha or browser check")
         return []
     if not results:
-        report(f"{engine} answered, but no results were parsed: blocked or empty, cannot tell")
+        report(
+            f"{engine} answered, but no results were parsed: blocked or empty, or its layout "
+            "may have changed. SuperSearch cannot tell"
+        )
     return results
 
 
@@ -1086,6 +1117,7 @@ def _ext_result_adapter(inner_cls):
 
     class _Adapted:
         accepts_deadline = getattr(inner_cls, "accepts_deadline", False)
+        unavailable = getattr(inner_cls, "unavailable", None)
 
         def __init__(self):
             self._inner = inner_cls()
@@ -1120,13 +1152,10 @@ def _ext_result_adapter(inner_cls):
                         if len(out) < max_results:
                             out.append(item)
                         continue
-                    if not isinstance(item, dict):
-                        report(f"{inner_cls.__name__} returned invalid result data")
-                        continue
-                    if item.get("error"):
+                    if isinstance(item, dict) and item.get("error"):
                         report(f"{inner_cls.__name__} search error: {item['error']}")
                         continue
-                    url = item.get("url", "") or ""
+                    url = item.get("url") if isinstance(item, dict) else None
                     if not url:
                         report(f"{inner_cls.__name__} returned invalid result data")
                         continue
@@ -1199,6 +1228,9 @@ def _run_one_source(
     deterministic; ``search_all`` opts in.
     """
     with capture_diagnostics() as diagnostics:
+        if reason := getattr(cls, "unavailable", None):
+            report(f"{source_name} is unavailable: {reason}")
+            return [], diagnostics
         try:
             if jitter_max > 0:
                 antidetect.jitter(0.0, jitter_max)

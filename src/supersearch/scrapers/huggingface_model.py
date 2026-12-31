@@ -16,6 +16,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from supersearch import public_http
+
 
 API_URL = "https://huggingface.co/api/models"
 README_URL_FMT = "https://huggingface.co/{model_id}/raw/main/README.md"
@@ -42,7 +44,7 @@ def fetch(model_id_or_url: str, timeout: int = 12, include_readme: bool = True) 
 
     headers = {"User-Agent": "SuperSearch-HuggingFace/1.0"}
     try:
-        resp = requests.get(f"{API_URL}/{model_id}", timeout=timeout, headers=headers)
+        resp = public_http.get(f"{API_URL}/{model_id}", timeout=timeout, headers=headers)
     except requests.RequestException as e:
         return {"model_id": model_id, "error": f"api request failed: {e}"}
 
@@ -84,7 +86,7 @@ def fetch(model_id_or_url: str, timeout: int = 12, include_readme: bool = True) 
 
     if include_readme:
         try:
-            r = requests.get(README_URL_FMT.format(model_id=model_id), timeout=timeout, headers=headers)
+            r = public_http.get(README_URL_FMT.format(model_id=model_id), timeout=timeout, headers=headers)
             if r.status_code == 200:
                 out["readme"] = r.text
             else:

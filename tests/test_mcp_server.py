@@ -248,6 +248,9 @@ def test_deadline_is_kept_and_a_late_source_is_reported():
     ({"query": None}, ["query:", "'string'"]),
     ({"query": "a\x00b"}, ["query:", "control character"]),
     ({"query": "a\nb"}, ["query:", "control character"]),
+    ({"query": "a\u2028b"}, ["query:", "line separator"]),
+    ({"query": "a\u2029b"}, ["query:", "line separator"]),
+    ({"query": "a\u0085b"}, ["query:", "control character"]),
     ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "19 names"]),
     ({"query": "q", "sources": [f"bad{i}" for i in range(19)]}, ["sources.0:", "more problems"]),
     ({"query": "q", "z" * 5000: 1}, ["additionalProperties"]),
@@ -420,13 +423,13 @@ def test_missing_extra_prints_the_install_command(monkeypatch, capsys):
     assert exc.value.code == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    # PyPI does not have the server yet, so a development version points to the repository.
-    assert "pip install 'hermes-supersearch[mcp] @ git+https://" in captured.err
+    # PyPI does not have the server yet, so a development version points to its checkout.
+    assert "checkout[mcp]'" in captured.err
 
 
 @pytest.mark.parametrize("version, requirement", [
     ("1.2.3", "'hermes-supersearch[mcp]==1.2.3'"),
-    ("1.2.3+dev", "'hermes-supersearch[mcp] @ git+https://github.com/hermes-labs-ai/supersearch'"),
+    ("1.2.3+dev", "'/full/path/to/your/supersearch/checkout[mcp]'"),
 ])
 def test_the_install_command_gets_a_version_with_the_server(version, requirement):
     assert mcp_server.install_command(version) == f"python -m pip install {requirement}"

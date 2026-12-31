@@ -301,9 +301,9 @@ def test_cli_rejects_nonfinite_deadline_without_emitting_invalid_json(capsys):
 
 
 def test_list_sources_is_machine_readable(monkeypatch, capsys):
-    monkeypatch.setattr(search_cli, "available_sources", lambda: ["ddg", "github"])
+    monkeypatch.setattr(product, "_source_map", lambda: {"ddg": object, "github": object})
     assert search_cli.main(["--list-sources"]) == 0
-    assert json.loads(capsys.readouterr().out) == {"sources": ["ddg", "github"]}
+    assert json.loads(capsys.readouterr().out) == {"sources": ["ddg", "github"], "unavailable": {}}
 
 
 def test_root_search_flushes_then_uses_hard_process_exit(monkeypatch, capsys):

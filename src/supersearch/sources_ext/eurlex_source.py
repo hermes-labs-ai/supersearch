@@ -7,6 +7,7 @@ from typing import Optional
 from xml.etree import ElementTree as ET
 
 from ..diagnostics import report
+from ..sources import _read_rows
 from ..trace import query_sent
 
 
@@ -60,8 +61,6 @@ class EurLexSource:
 
     def _sparql_search(self, query: str, limit: int) -> list[dict]:
         """Search using EUR-Lex SPARQL endpoint."""
-        results = []
-
         # Build SPARQL query to find documents matching keywords
         # Search across title and subject fields
         keywords = query.split()[:3]  # Use first 3 keywords
@@ -104,37 +103,31 @@ class EurLexSource:
             # Define namespace
             ns = {"sparql": "http://www.w3.org/2005/sparql-results#"}
 
-            celex_xpath = "sparql:binding[@name='celex']/sparql:literal"
-            title_xpath = "sparql:binding[@name='title']/sparql:literal"
-            date_xpath = "sparql:binding[@name='date']/sparql:literal"
+            rows = root.find("sparql:results", ns)
+            if rows is None:
+                raise ValueError("unexpected SPARQL response without a list of results")
 
-            for result in root.findall(".//sparql:result", ns):
-                celex_elem = result.find(celex_xpath, ns)
-                title_elem = result.find(title_xpath, ns)
-                date_elem = result.find(date_xpath, ns)
+            def read(row: ET.Element) -> dict:
+                def value(name: str) -> str:
+                    return row.findtext(f"sparql:binding[@name='{name}']/sparql:literal", "", ns).strip()
 
-                if celex_elem is not None:
-                    celex_id = celex_elem.text
-                    title = (title_elem.text if title_elem is not None
-                             else f"CELEX:{celex_id}")
-                    date = date_elem.text if date_elem is not None else None
+                celex_id = value("celex")
+                if not celex_id:
+                    raise ValueError("no CELEX number")
+                title = value("title") or f"CELEX:{celex_id}"
+                return {
+                    "title": title,
+                    "url": f"{self.BASE_URL}{self.LEGAL_CONTENT_PATH}?uri=CELEX:{celex_id}",
+                    "snippet": "",
+                    "date": value("date") or None,
+                    "doc_type": self._infer_doc_type(title),
+                    "celex_id": celex_id,
+                }
 
-                    url = (f"{self.BASE_URL}{self.LEGAL_CONTENT_PATH}"
-                           f"?uri=CELEX:{celex_id}")
-
-                    results.append({
-                        "title": title,
-                        "url": url,
-                        "snippet": "",
-                        "date": date,
-                        "doc_type": self._infer_doc_type(title),
-                        "celex_id": celex_id,
-                    })
-
+            return _read_rows(rows, read)
         except Exception as e:
             report(f"EUR-Lex search failed: {e}")
-
-        return results
+            return []
 
     def _direct_search(self, query: str, limit: int) -> list[dict]:
         """Fall back to direct CELEX lookups for known documents."""

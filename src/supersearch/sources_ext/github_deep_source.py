@@ -3,7 +3,8 @@ import time
 import requests
 from typing import Optional
 
-from ..sources import API_USER_AGENT, _expected_list, _public_only
+from ..public_http import no_login
+from ..sources import API_USER_AGENT, _expected_list, _public_only, _read_rows, _required
 from ..trace import query_sent
 
 
@@ -17,18 +18,31 @@ class GitHubDeepSource:
             "User-Agent": API_USER_AGENT,
             "Accept": "application/vnd.github.v3+json",
         }
-        if self.token:
-            self.headers["Authorization"] = f"token {self.token}"
         self.rate_limited = False
+        self._errors: list[str] = []
+
+    def _get(self, url: str, params: Optional[dict] = None, token: Optional[str] = None) -> requests.Response:
+        """One request, without a login unless a token is given.
+
+        A redirect is not followed. It could lead to a repository that is not public.
+        """
+        time.sleep(self.RATE_LIMIT_SLEEP)
+        headers = {**self.headers, "Authorization": f"token {token}"} if token else self.headers
+        return requests.get(
+            url, params=params, headers=headers, auth=no_login, allow_redirects=False, timeout=10
+        )
 
     def search(self, query: str, max_results: int = 10) -> dict:
         """
         Search GitHub repos matching query, then fetch issues + README from top-3.
         Returns combined results with source_type populated.
+
+        Only the search uses the token. A repository can turn private or move right after it,
+        so the details are requested as a stranger would. GitHub allows 60 such requests an hour.
         """
-        results = []
+        results: list[dict] = []
         self.rate_limited = False
-        self._errors: list[str] = []
+        self._errors = []
 
         # Step 1: Search repos. A login can also see private ones, which must stay out.
         if self.token:
@@ -41,14 +55,8 @@ class GitHubDeepSource:
         }
 
         try:
-            time.sleep(self.RATE_LIMIT_SLEEP)
             query_sent(query)
-            resp = requests.get(
-                f"{self.GITHUB_API}/search/repositories",
-                params=repo_params,
-                headers=self.headers,
-                timeout=10,
-            )
+            resp = self._get(f"{self.GITHUB_API}/search/repositories", repo_params, self.token)
 
             if resp.status_code == 429:
                 self.rate_limited = True
@@ -57,7 +65,11 @@ class GitHubDeepSource:
             resp.raise_for_status()
             data = resp.json()
             # Checked here, so that nothing more is requested about a private repository.
-            repos = _public_only(_expected_list(data, "items", total="total_count"))
+            repos = _read_rows(
+                _public_only(_expected_list(data, "items", total="total_count")),
+                lambda repo: (_required(repo["owner"], "login"), _required(repo, "name")),
+                3,
+            )
             if data.get("incomplete_results"):
                 self._errors.append("GitHub stopped at its own time limit, so matches may be missing")
         except Exception as e:
@@ -66,42 +78,10 @@ class GitHubDeepSource:
         # Step 2: For each repo, fetch issues + README. GitHub's wiki lives in
         # a separate repository, not at /repos/{owner}/{repo}/contents/wiki.
         # That endpoint usually returns 404 and cost three serial requests.
-        for repo in repos[:3]:
-            owner = repo["owner"]["login"]
-            repo_name = repo["name"]
-
-            # Fetch issues
-            issue_results = self._fetch_issues(owner, repo_name)
-            results.extend(issue_results)
-            if self.rate_limited:
-                break
-
-            # Add README if it exists
-            time.sleep(self.RATE_LIMIT_SLEEP)
-            try:
-                readme_resp = requests.get(
-                    f"{self.GITHUB_API}/repos/{owner}/{repo_name}/readme",
-                    headers=self.headers,
-                    timeout=10,
-                )
-                if readme_resp.status_code == 200:
-                    readme_data = readme_resp.json()
-                    results.append({
-                        "title": f"README: {repo_name}",
-                        "url": f"https://github.com/{owner}/{repo_name}#readme",
-                        "snippet": readme_data.get("download_url", ""),
-                        "source_type": "readme",
-                    })
-                elif readme_resp.status_code == 429:
-                    self.rate_limited = True
-                    break
-                elif readme_resp.status_code != 404:
-                    self._errors.append(
-                        f"README request for {owner}/{repo_name} returned HTTP "
-                        f"{readme_resp.status_code}"
-                    )
-            except Exception as e:
-                self._errors.append(f"README request for {owner}/{repo_name}: {e}")
+        for owner, repo_name in repos:
+            for fetch in (self._fetch_issues, self._fetch_readme):
+                if len(results) < max_results and not self.rate_limited:
+                    results.extend(fetch(owner, repo_name))
 
         response = {
             "results": results[:max_results],
@@ -124,14 +104,8 @@ class GitHubDeepSource:
         }
 
         try:
-            time.sleep(self.RATE_LIMIT_SLEEP)
             # An issue does not say whether its repository is private, so search logged out.
-            resp = requests.get(
-                f"{self.GITHUB_API}/search/issues",
-                params=params,
-                headers={k: v for k, v in self.headers.items() if k != "Authorization"},
-                timeout=10,
-            )
+            resp = self._get(f"{self.GITHUB_API}/search/issues", params)
 
             if resp.status_code == 429:
                 self.rate_limited = True
@@ -142,94 +116,81 @@ class GitHubDeepSource:
         except Exception as e:
             return {"results": [], "error": str(e), "rate_limited": False}
 
-        results = []
-        for issue in issues:
-            results.append({
-                "title": issue.get("title", ""),
-                "url": issue.get("html_url", ""),
-                "snippet": issue.get("body", "")[:200],
-                "source_type": "issue",
-            })
-
         return {
-            "results": results,
+            "results": _read_rows(issues, self._read_issue),
             "rate_limited": self.rate_limited,
         }
 
-    def _fetch_issues(self, owner: str, repo: str) -> list:
-        """Fetch top issues from a repo."""
-        results = []
-        params = {
-            "state": "all",
-            "per_page": 5,
-            "sort": "updated",
+    @staticmethod
+    def _read_issue(issue: dict) -> dict:
+        return {
+            "title": issue.get("title") or "",
+            "url": _required(issue, "html_url"),
+            "snippet": (issue.get("body") or "")[:200],
+            "source_type": "issue",
         }
 
+    def _detail(self, what: str, path: str, params: Optional[dict] = None) -> Optional[requests.Response]:
+        """Request one detail of a repository without a login, or say why there is none.
+
+        Messages do not name the repository, because it may no longer be public.
+        """
         try:
-            time.sleep(self.RATE_LIMIT_SLEEP)
-            resp = requests.get(
-                f"{self.GITHUB_API}/repos/{owner}/{repo}/issues",
-                params=params,
-                headers=self.headers,
-                timeout=10,
-            )
-
-            if resp.status_code == 429:
-                self.rate_limited = True
-                return results
-
-            if resp.status_code != 200:
-                self._errors.append(
-                    f"Issue request for {owner}/{repo} returned HTTP {resp.status_code}"
-                )
-                return results
-
-            issues = resp.json()
-            for issue in issues:
-                results.append({
-                    "title": issue.get("title", ""),
-                    "url": issue.get("html_url", ""),
-                    "snippet": issue.get("body", "")[:200] if issue.get("body") else "",
-                    "source_type": "issue",
-                })
+            resp = self._get(f"{self.GITHUB_API}/repos/{path}", params)
         except Exception as e:
-            self._errors.append(f"Issue request for {owner}/{repo}: {e}")
-
-        return results
-
-    def _fetch_wiki(self, owner: str, repo: str) -> list:
-        """Fetch wiki pages from a repo (if enabled)."""
-        results = []
-
-        try:
-            time.sleep(self.RATE_LIMIT_SLEEP)
-            resp = requests.get(
-                f"{self.GITHUB_API}/repos/{owner}/{repo}/contents/wiki",
-                headers=self.headers,
-                timeout=10,
+            self._errors.append(f"{what} request failed: {type(e).__name__}")
+            return None
+        status = resp.status_code
+        if status == 200:
+            return resp
+        if status == 429 or (
+            status == 403
+            and (resp.headers.get("X-RateLimit-Remaining") == "0" or resp.headers.get("Retry-After"))
+        ):
+            self.rate_limited = True
+            self._errors.append(
+                "GitHub's limit for requests without a login is used up (60 an hour), so the "
+                "remaining issues and READMEs were left out"
             )
+        elif 300 <= status < 400:
+            self._errors.append(
+                f"{what} request was redirected and not followed: the repository may have moved "
+                "or may no longer be public"
+            )
+        elif not (status == 404 and what == "README"):  # Many repositories have none.
+            self._errors.append(f"{what} request returned HTTP {status}")
+        return None
 
-            if resp.status_code == 429:
-                self.rate_limited = True
-                return results
+    def _fetch_readme(self, owner: str, repo: str) -> list:
+        resp = self._detail("README", f"{owner}/{repo}/readme")
+        if resp is None:
+            return []
+        try:
+            link = _required(resp.json(), "download_url", "html_url")
+        except Exception:
+            self._errors.append("A README answer could not be read")
+            return []
+        return [{
+            "title": f"README: {repo}",
+            "url": f"https://github.com/{owner}/{repo}#readme",
+            "snippet": link,
+            "source_type": "readme",
+        }]
 
-            if resp.status_code != 200:
-                return results
-
-            wiki_files = resp.json()
-            if isinstance(wiki_files, list):
-                for file in wiki_files[:3]:
-                    wiki_name = file.get('name', '')
-                    results.append({
-                        "title": f"Wiki: {wiki_name}",
-                        "url": f"https://github.com/{owner}/{repo}/wiki/{wiki_name}",
-                        "snippet": wiki_name,
-                        "source_type": "wiki",
-                    })
-        except Exception:  # wiki may be disabled or empty; not fatal
-            pass
-
-        return results
+    def _fetch_issues(self, owner: str, repo: str) -> list:
+        """Fetch top issues from a repo."""
+        params = {"state": "all", "per_page": 5, "sort": "updated"}
+        resp = self._detail("Issue", f"{owner}/{repo}/issues", params)
+        if resp is None:
+            return []
+        try:
+            issues = resp.json()
+            if not isinstance(issues, list):
+                issues = _expected_list(issues, "issues")
+        except Exception as e:
+            self._errors.append(f"Issue answer could not be read: {e}")
+            return []
+        return _read_rows(issues, self._read_issue)
 
     def fetch(self, url: str) -> Optional[str]:
         """Fetch content from a github.com URL (issue, wiki page, or PR)."""
@@ -237,11 +198,10 @@ class GitHubDeepSource:
             return None
 
         try:
-            time.sleep(self.RATE_LIMIT_SLEEP)
-            # Without the token: only public pages may be read.
-            headers = {k: v for k, v in self.headers.items() if k != "Authorization"}
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = self._get(url)
             resp.raise_for_status()
+            if resp.status_code != 200:
+                raise ValueError(f"HTTP {resp.status_code}, and redirects are not followed")
             return resp.text
         except Exception as e:
             return f"Error fetching {url}: {str(e)}"

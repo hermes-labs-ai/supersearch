@@ -27,6 +27,16 @@ def available_sources() -> list[str]:
     return list(_source_map())
 
 
+def unavailable_sources() -> dict[str, str]:
+    """Return the registered sources that cannot be searched today, each with the reason."""
+
+    return {
+        name: reason
+        for name, source in _source_map().items()
+        if (reason := getattr(source, "unavailable", None))
+    }
+
+
 def _validate(
     query: str,
     sources: list[str],

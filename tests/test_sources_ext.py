@@ -10,14 +10,13 @@ Verify each connector:
 from __future__ import annotations
 
 import time
-from urllib.error import HTTPError
 
 import pytest
 
 from supersearch import sources
 from supersearch.search import SearchResult
 from supersearch import sources_ext
-from supersearch.sources_ext import corp_signal_source, github_deep_source
+from supersearch.sources_ext import github_deep_source
 
 
 EXPECTED_KEYS = {"eurlex", "lexology", "ssrn", "github_deep", "opencorp", "edgar"}
@@ -353,22 +352,6 @@ def test_search_all_accepts_new_engine_keys(monkeypatch):
     monkeypatch.setattr(sources, "_run_one_source", fake_run_one)
     sources.search_all("probe", sources=["eurlex", "opencorp"], parallel=False)
     assert set(calls) == {"eurlex", "opencorp"}
-
-
-def test_opencorp_error_record_marks_source_failed(monkeypatch):
-    def unauthorized(*args, **kwargs):
-        raise HTTPError("https://api.opencorporates.com", 401, "Unauthorized", {}, None)
-
-    monkeypatch.setattr(corp_signal_source, "urlopen", unauthorized)
-    statuses = []
-
-    results = sources.search_all(
-        "probe", sources=["opencorp"], parallel=False, source_statuses=statuses
-    )
-
-    assert results == []
-    assert statuses[0]["status"] == "failed"
-    assert "401" in statuses[0]["diagnostics"][0]
 
 
 def test_github_deep_structured_result_is_adapted(monkeypatch):

@@ -1,10 +1,8 @@
 """
 SSRN and Lexology search sources for SuperSearch.
 
-SSRN: https://www.ssrn.com/index.cfm/en/search/ — legal papers, working papers, academic preprints
+SSRN: https://www.ssrn.com — legal papers, working papers. Blocked, so not searched.
 Lexology: https://www.lexology.com — law firm client alerts, practice notes, legal analysis
-
-Both sources return structured SearchResult objects compatible with SuperSearch.
 """
 
 import requests
@@ -18,8 +16,7 @@ from ddgs import DDGS
 try:
     from supersearch.diagnostics import report
     from supersearch.search import SearchResult, web_search
-    from supersearch.sources import _expected_list, _identified
-    from supersearch.trace import query_sent
+    from supersearch.sources import _read_rows, _required
 except ImportError:
     # Fallback definition for standalone testing
     @dataclass
@@ -34,16 +31,13 @@ except ImportError:
     def web_search(ddgs, query, *, max_results, deadline=None):
         return list(ddgs.text(query, max_results=max_results)), []
 
-    def _expected_list(data, key):
-        return data[key]
+    def _read_rows(rows, read):
+        return [read(row) for row in rows]
 
-    def _identified(rows, *keys):
-        return [row for row in rows if any(row.get(key) for key in keys)]
+    def _required(row, *keys):
+        return next(row[key] for key in keys if row.get(key))
 
     report = print
-
-    def query_sent(query: str) -> None:
-        pass
 
 
 # Try to import antidetect, fallback to basic headers
@@ -61,82 +55,15 @@ DEFAULT_ENGINE_TIMEOUT = 10
 
 
 class SSRNSource:
-    """
-    Search SSRN for academic papers, working papers, and legal scholarship.
+    """SSRN academic papers. The name stays, so that an existing command gets the reason."""
 
-    API: https://api.ssrn.com/content/v1/bindings/search
-    Status: BLOCKED by Cloudflare bot protection (as of 2026-04-20)
-
-    Returns empty list with honest failure signal if access is blocked.
-    """
-
-    BASE_URL = "https://api.ssrn.com/content/v1/bindings/search"
+    unavailable = (
+        "SSRN blocks automated searches with a Cloudflare check. Nothing was sent. "
+        "Try arxiv or semantic_scholar."
+    )
 
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
-        """
-        Search SSRN for papers and working papers.
-
-        Args:
-            query: Search query (e.g., "EU AI Act GDPR data governance")
-            max_results: Max results to return
-
-        Returns:
-            List of SearchResult objects, or empty list if access is blocked
-        """
-        try:
-            params = {
-                "query": query,
-                "start": 0,
-                "count": max_results,
-            }
-            query_sent(query)
-            resp = requests.get(
-                self.BASE_URL,
-                params=params,
-                headers=antidetect.random_headers(),
-                timeout=DEFAULT_ENGINE_TIMEOUT,
-            )
-
-            # Check for access denial
-            if resp.status_code == 403 or "Just a moment" in resp.text:
-                return [SearchResult(
-                    title="SSRN Access Blocked",
-                    url=self.BASE_URL,
-                    snippet="SSRN API is behind Cloudflare bot protection. Use web search instead.",
-                    sources=["ssrn_blocked"],
-                )]
-
-            resp.raise_for_status()
-            results = []
-            for paper in _identified(_expected_list(resp.json(), "papers"), "id"):
-                title = paper.get("title", "Untitled")
-                ssrn_id = paper.get("id", "")
-                url = f"https://ssrn.com/abstract={ssrn_id}" if ssrn_id else ""
-                snippet = paper.get("keywords_str", "")[:150]
-
-                if url:
-                    results.append(SearchResult(
-                        title=title,
-                        url=url,
-                        snippet=snippet,
-                    ))
-
-            return results
-        except requests.Timeout:
-            return [SearchResult(
-                title="SSRN Timeout",
-                url=self.BASE_URL,
-                snippet="SSRN search timed out",
-                sources=["ssrn_timeout"],
-            )]
-        except Exception as e:
-            report(f"SSRN search error: {e}")
-            return [SearchResult(
-                title=f"SSRN Error: {type(e).__name__}",
-                url=self.BASE_URL,
-                snippet=str(e)[:150],
-                sources=["ssrn_error"],
-            )]
+        raise RuntimeError(self.unavailable)
 
 
 class LexologySource:
@@ -170,21 +97,14 @@ class LexologySource:
             ddgs = DDGS(timeout=DEFAULT_ENGINE_TIMEOUT)
             site_query = f"site:lexology.com {query}"
 
-            results = []
             hits, notes = web_search(
                 ddgs, site_query, max_results=max_results, deadline=deadline
             )
-            for hit in hits:
-                title = hit.get("title", "")
-                url = hit.get("href", "")
-                snippet = hit.get("body", "")[:150]
-
-                if title and url:
-                    results.append(SearchResult(
-                        title=title,
-                        url=url,
-                        snippet=snippet,
-                    ))
+            results = _read_rows(hits, lambda hit: SearchResult(
+                title=_required(hit, "title"),
+                url=_required(hit, "href"),
+                snippet=(hit.get("body") or "")[:150],
+            ))
 
             if len(results) < max_results:
                 for note in notes:

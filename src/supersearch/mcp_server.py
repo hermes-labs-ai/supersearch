@@ -33,10 +33,11 @@ def install_command(version: str = __version__) -> str:
     """The command that adds the MCP extra to this version.
 
     PyPI has no copy of a development version, such as 1.2.3+dev, and an older release there
-    does not have the server.
+    does not have the server. Such a version comes from a checkout.
     """
-    source = " @ git+https://github.com/hermes-labs-ai/supersearch" if "+" in version else f"=={version}"
-    return f"python -m pip install 'hermes-supersearch[mcp]{source}'"
+    if "+" in version:
+        return "python -m pip install '/full/path/to/your/supersearch/checkout[mcp]'"
+    return f"python -m pip install 'hermes-supersearch[mcp]=={version}'"
 
 
 # Codex, among others, gives up on a tool call after 60 seconds by default.
@@ -81,6 +82,8 @@ Web results are saved on this computer and reused for 24 hours."""
 
 
 def input_schema() -> dict[str, Any]:
+    unavailable = product.unavailable_sources()
+    sources = [name for name in product.available_sources() if name not in unavailable]
     return {
         "type": "object",
         "properties": {
@@ -92,7 +95,7 @@ def input_schema() -> dict[str, Any]:
             },
             "sources": {
                 "type": "array",
-                "items": {"type": "string", "enum": product.available_sources()},
+                "items": {"type": "string", "enum": sources},
                 "minItems": 1,
                 "uniqueItems": True,
                 "default": list(product.DEFAULT_SOURCES),
@@ -238,8 +241,8 @@ def _argument_error(schema: dict[str, Any], arguments: dict[str, Any]) -> str | 
             message = f"must satisfy {error.validator} {error.validator_value}"
         problems.append(f"{name}: {message}" if name else message)
     query = arguments.get("query")
-    if isinstance(query, str) and any(unicodedata.category(c) in ("Cc", "Cs") for c in query):
-        problems.append("query: must be one line without a control character")
+    if isinstance(query, str) and any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in query):
+        problems.append("query: must be one line without a control character or line separator")
     return "; ".join(problems) or None
 
 
