@@ -211,9 +211,14 @@ the schema.
   [How to use it](AGENT-INTEGRATION.md#screen-results-before-model-reuse).
 - **New: coverage for a saved batch.** `supersearch receipt-coverage --batch batch.json` says
   which sources answered for each query, without searching again.
+- **Fixed: credentials in error messages.** Earlier versions could include a GitHub token
+  containing a line break or credentials from `SEARXNG_URL`, `OLLAMA_URL` or a proxy address in errors
+  or saved output, so upgrade to 0.14.0 and replace any affected token, key or password if that output
+  may have been saved or shared, including through CI or an agent.
 - **Private GitHub repositories stay out.** Up to 0.13.2, `github` and `github_deep` could put
   private repositories in your own results if you had set a `GITHUB_TOKEN` that can read them,
-  or stored a GitHub login in `~/.netrc`. This gave nobody else access. It matters if you
+  or stored a GitHub login in `~/.netrc`. This did not change repository
+  permissions, but anyone who received the results could read the details they contained. It matters if you
   passed those results to a model or saved them. Now only repositories marked as public are
   returned, and no details of others are requested. `github_deep` reads issues and READMEs without a
   login and does not follow redirects. That is limited to 60 requests an hour, about ten
