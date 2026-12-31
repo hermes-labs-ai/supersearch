@@ -112,6 +112,18 @@ def _unknown_command(args: list[str]) -> str | None:
     return "\n".join(lines)
 
 
+def _option_without_value(args: list[str]) -> str | None:
+    """Name a legacy option that lacks its value. Without this it would search somewhere else."""
+    for index, arg in enumerate(args):
+        value = args[index + 1] if index + 1 < len(args) else ""
+        if arg in ("--source=", "--scrape=", "--scrape") or (
+            arg == "--source" and (not value.strip() or value.startswith("-"))
+        ):
+            option = arg.rstrip("=")
+            return f"supersearch: {option} needs a value, such as {option}=NAME."
+    return None
+
+
 def main():
     """Main CLI entry point."""
     if len(sys.argv) < 2 or sys.argv[1] in {"-h", "--help"}:
@@ -120,7 +132,7 @@ def main():
             "\n       supersearch search --screen-receipt <receipt.json|-> [--pretty]"
             "\n       supersearch batch '<query>' ['<query>' ...] [--deadline SECONDS]"
             "\n       supersearch verify '<claim>' [--json] [--max-sources=N] [--deep] [--no-gates]"
-            "\n       supersearch '<query>' [legacy options]"
+            "\n       supersearch '<two or more words>' [legacy options]"
             "\n       legacy: [--deep] [--raw] [--out=<dir>]"
             " [--source=<name>] [--summarize] [--local] [--no-cache]"
             " [--expand] [--cache-clear] [--self-improve]"
@@ -199,7 +211,7 @@ def main():
                 print(f"  • {label}  ({len(result['triggers'][label])} sources)")
         sys.exit(0)
 
-    if problem := _unknown_command(sys.argv[1:]):
+    if problem := _option_without_value(sys.argv[2:]) or _unknown_command(sys.argv[1:]):
         print(problem, file=sys.stderr)
         sys.exit(2)
 

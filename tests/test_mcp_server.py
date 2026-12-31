@@ -37,6 +37,11 @@ def stub(name):
                 return []
             if f"{name}:slow" in query:
                 time.sleep(30)
+            if "flood" in query:
+                for i in range(400):
+                    report(f"{name} problem {i} " + "x" * 80)
+            if "web" in query and name == "ddg":
+                return RealWebSearch().search(query, max_results)
             if "pause" in query:
                 time.sleep(1)
             if "nothing" in query:
@@ -45,8 +50,15 @@ def stub(name):
             return [SearchResult(f"{name} {i} {query}", f"https://{name}.example/{i}", text,
                                  sources=[name]) for i in range(max_results)]
     return Stub
+from supersearch.search import DuckDuckGoSearch as RealWebSearch
+import ddgs
+ddgs.DDGS.text = lambda self, query, **options: [{"title": "T", "href": "https://e.example/", "body": ""}]
 stubs = {name: stub(name) for name in sources._source_map()}
 product._source_map = sources._source_map = lambda: stubs
+if "no-watcher" in sys.argv:
+    sys.argv.remove("no-watcher")
+    from supersearch import mcp_server
+    mcp_server._watch_stdout = lambda: None
 if "crash" in sys.argv:
     sys.argv.remove("crash")
     def search(*args, **kwargs): raise RuntimeError("secret detail")
@@ -87,8 +99,9 @@ def test_lists_one_read_only_open_world_tool():
     Draft202012Validator.check_schema(tool.input_schema)
     properties = tool.input_schema["properties"]
     assert properties["sources"]["items"]["enum"] == product.available_sources()
-    for status in SCHEMA["properties"]["status"]["enum"]:
-        assert f"`{status}`" in tool.description
+    for word in (*SCHEMA["properties"]["status"]["enum"], "degraded", "query_sent", "from_cache"):
+        assert f"`{word}`" in tool.description
+    assert len(tool.description) < 2048  # Claude Code cuts longer ones off.
 
 
 def test_returns_the_receipt_as_it_is():
@@ -100,6 +113,90 @@ def test_returns_the_receipt_as_it_is():
     assert [s["name"] for s in receipt["sources"]] == list(product.DEFAULT_SOURCES)
     assert receipt["result_count"] == len(receipt["results"]) == 12
     assert receipt["results"][0]["snippet"] == "snippet ?"  # Half a surrogate pair.
+
+
+def _receipt(sources=("ddg",), results=1, diagnostics=(), snippet="s", url="https://e.example/", **leg):
+    legs = [{"name": name, "status": "degraded", "result_count": results,
+             "diagnostics": list(diagnostics), "query_sent": "q", **leg} for name in sources]
+    rows = [{"rank": 0, "title": "t", "url": f"{url}{name}/{i}", "snippet": snippet,
+             "sources": [name], "score": None} for name in sources for i in range(results)]
+    return {"schema_version": "supersearch.search.v1", "query": "q", "status": "partial",
+            "sources": legs, "result_count": len(rows), "results": rows}
+
+
+def _size(receipt):
+    return len(json.dumps(receipt, ensure_ascii=False, separators=(",", ":")))
+
+
+def test_many_diagnostics_do_not_push_out_the_results():
+    short = mcp_server.fit(_receipt(results=10, diagnostics=[f"problem {i} " + "x" * 90 for i in range(400)]))
+    assert _size(short) <= mcp_server.MAX_RESPONSE_CHARS
+    assert len(short["results"]) == 10
+    said = short["sources"][0]["diagnostics"]
+    assert len(said) == 4 and said[-1].startswith("397 more")
+    assert said[2].startswith("problem 399")  # The last one sums up a web search.
+
+
+def test_the_sources_of_left_out_results_are_named():
+    short = mcp_server.fit(_receipt(("ddg", "hn", "github"), results=40, snippet="s" * 900))
+    left_out = {name: 40 - sum(name in r["sources"] for r in short["results"])
+                for name in ("ddg", "hn", "github")}
+    assert all(left_out.values())
+    for name, count in left_out.items():
+        assert f"{name} ({count})" in short["response_note"]
+
+
+def test_the_recorded_query_is_never_shortened():
+    sent = "SELECT " + "x" * 1223
+    receipt = _receipt(("ddg", "eurlex"), results=40, snippet="s" * 900, query_sent=sent)
+    receipt["query"] = "y" * 700
+    short = mcp_server.fit(receipt)
+    assert "response_note" in short
+    assert short["query"] == receipt["query"]
+    assert [s["query_sent"] for s in short["sources"]] == [sent, sent]
+
+
+@pytest.mark.parametrize("receipt, kept", [
+    (_receipt(snippet="s" * 90_000), 1),  # The only result, and too long as it is.
+    (_receipt(url="https://e.example/" + "u" * 40_000), 0),
+    (_receipt(tuple(product.available_sources()), diagnostics=["d" * 5000] * 50,
+              query_sent='"' * 700, engines=[{"name": "e" * 50}] * 40), 1),
+    (_receipt(new=["n" * 400] * 200), 1),  # A field this version does not know.
+    (_receipt(query_sent="q" * 60_000), 1),
+])
+def test_the_size_limit_always_holds(receipt, kept):
+    short = mcp_server.fit(receipt)
+    assert _size(short) <= mcp_server.MAX_RESPONSE_CHARS
+    assert (len(short["results"]) > 0) == bool(kept)
+    assert ("No result fits" in short["response_note"]) == (not kept)
+    assert [s["name"] for s in short["sources"]] == [s["name"] for s in receipt["sources"]]
+    assert all(s.get("query_sent", receipt["sources"][0]["query_sent"])
+               == receipt["sources"][0]["query_sent"] for s in short["sources"])
+
+
+def test_a_flood_of_diagnostics_reaches_the_client_within_the_limit():
+    result = call(query="flood", max_per_source=10)
+    assert len(result.content[0].text) <= mcp_server.MAX_RESPONSE_CHARS
+    assert receipt_of(result)["results"]
+
+
+@pytest.mark.parametrize("extra, saved", [((), False), (("--cache",), True)])
+def test_searches_are_saved_only_on_request(monkeypatch, tmp_path, extra, saved):
+    # The SDK's client hands on only a few variables, so set the folder in the server.
+    async def scenario(client):
+        [tool] = (await client.list_tools()).tools
+        replies = [await client.call_tool(mcp_server.TOOL_NAME, {"query": "web", "sources": ["ddg"]})
+                   for _ in range(2)]
+        return tool, [receipt_of(reply) for reply in replies]
+
+    monkeypatch.setattr(sys.modules[__name__], "SERVER", SERVER.replace(
+        "import socket", f"import os; os.environ['SUPERSEARCH_CACHE_DIR'] = {str(tmp_path)!r}\nimport socket", 1))
+    tool, (first, second) = with_client(scenario, *extra)
+    assert bool(list(tmp_path.iterdir())) == saved
+    assert second["sources"][0]["from_cache"] == saved
+    assert tool.annotations.read_only_hint == (not saved)
+    assert ("saved on this computer" in tool.description) == saved
+    assert first["cache"]["ddgs_ttl_seconds"] == (86400 if saved else 0)
 
 
 def test_unknown_receipt_fields_pass_through():
@@ -141,6 +238,13 @@ def test_deadline_is_kept_and_a_late_source_is_reported():
     ({"query": "q", "deadline_seconds": 0}, ["deadline_seconds:", "minimum of 1"]),
     ({"query": "q", "deadline_seconds": 51}, ["deadline_seconds:", "maximum of 50"]),
     ({"query": "q", "max_results": 5}, ["'max_results' was unexpected"]),
+    ({"query": "q", "max_results": None}, ["'max_results' was unexpected"]),
+    ({"query": None}, ["query:", "'string'"]),
+    ({"query": "a\x00b"}, ["query:", "control character"]),
+    ({"query": "a\nb"}, ["query:", "control character"]),
+    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "19 names"]),
+    ({"query": "q", "sources": [f"bad{i}" for i in range(19)]}, ["sources.0:", "more problems"]),
+    ({"query": "q", "z" * 5000: 1}, ["additionalProperties"]),
 ])
 def test_bad_arguments_are_explained(arguments, words):
     result = call(**arguments)
@@ -148,7 +252,7 @@ def test_bad_arguments_are_explained(arguments, words):
     assert result.structured_content is None
     text = result.content[0].text
     assert "nothing was searched" in text
-    assert len(text) < 1000
+    assert len(text) < 2500
     for word in words:
         assert word in text
 
@@ -203,9 +307,9 @@ def test_two_calls_at_once():
     assert elapsed < 1.9  # Each takes a second, so they overlapped.
 
 
-def start_raw():
+def start_raw(*extra):
     """Speak the older handshake by hand, to see every byte on stdout."""
-    process = subprocess.Popen(command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    process = subprocess.Popen(command(*extra), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, text=True)
     send(process, id=1, method="initialize", params={
         "protocolVersion": "2025-06-18", "capabilities": {},
@@ -245,6 +349,54 @@ def test_closing_stdin_does_not_wait_for_a_running_search():
     assert process.returncode == 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot watch a pipe")
+@pytest.mark.parametrize("query", [None, "pause", "hn:slow"])
+def test_closing_only_stdout_ends_the_server(query):
+    process = start_raw()
+    if query:
+        search(process, query)
+        time.sleep(0.3)
+    process.stdout.close()
+    try:
+        assert process.wait(timeout=8) == 0  # stdin is still open.
+        assert "Traceback" not in process.stderr.read()
+    finally:
+        process.kill()
+        process.stdin.close()
+        process.stderr.close()
+        process.wait()
+
+
+def test_a_failed_write_ends_the_server_without_the_watcher():
+    process = start_raw("no-watcher")
+    process.stdout.close()
+    search(process, "sqlite")
+    try:
+        assert process.wait(timeout=8) == 0
+        assert "Traceback" not in process.stderr.read()
+    finally:
+        process.kill()
+        process.stdin.close()
+        process.stderr.close()
+        process.wait()
+
+
+def test_a_cancelled_search_leaves_the_server_working():
+    process = start_raw()
+    search(process, "hn:slow")
+    time.sleep(0.3)
+    send(process, method="notifications/cancelled", params={"requestId": 2})
+    send(process, id=3, method="tools/call",
+         params={"name": mcp_server.TOOL_NAME, "arguments": {"query": "sqlite"}})
+    started = time.monotonic()
+    while (reply := json.loads(process.stdout.readline()))["id"] != 3:
+        pass
+    assert time.monotonic() - started < 5
+    assert reply["result"]["structuredContent"]["status"] == "ok"
+    process.communicate(timeout=10)
+    assert process.returncode == 0
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signal")
 def test_interrupt_stops_the_server_at_once():
     process = start_raw()
@@ -262,7 +414,16 @@ def test_missing_extra_prints_the_install_command(monkeypatch, capsys):
     assert exc.value.code == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "python -m pip install 'hermes-supersearch[mcp]'" in captured.err
+    # PyPI does not have the server yet, so a development version points to the repository.
+    assert "pip install 'hermes-supersearch[mcp] @ git+https://" in captured.err
+
+
+@pytest.mark.parametrize("version, requirement", [
+    ("1.2.3", "'hermes-supersearch[mcp]==1.2.3'"),
+    ("1.2.3+dev", "'hermes-supersearch[mcp] @ git+https://github.com/hermes-labs-ai/supersearch'"),
+])
+def test_the_install_command_gets_a_version_with_the_server(version, requirement):
+    assert mcp_server.install_command(version) == f"python -m pip install {requirement}"
 
 
 def test_the_limits_offered_are_ones_the_search_accepts(monkeypatch):

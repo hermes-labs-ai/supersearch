@@ -422,7 +422,8 @@ class DuckDuckGoSearch:
         # Entries under older keys lack the cap, or may be short because an engine refused.
         # They are left to expire.
         cache_key = f"ddgs:{self.backend}:limit={max_results}:whole"
-        if self.use_cache:
+        use_cache = self.use_cache and _cache.enabled
+        if use_cache:
             cached, cached_at = _cache.get_entry(
                 cache_key, query, ttl_seconds=self.cache_ttl
             ) or (None, 0.0)
@@ -467,7 +468,7 @@ class DuckDuckGoSearch:
                 for note in notes:
                     report(note)
             # Do not cache a partial answer: a repeat would report it as complete.
-            if self.use_cache and search_results and not skipped and not partial_hits:
+            if use_cache and search_results and not skipped and not partial_hits:
                 _cache.put(
                     cache_key,
                     query,

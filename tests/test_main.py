@@ -148,6 +148,29 @@ def test_mistyped_command_is_an_error_and_not_a_search(monkeypatch, capsys, args
         assert word in captured.err
 
 
+@pytest.mark.parametrize("args, option", [
+    (["sqlite vector search", "--source"], "--source"),
+    (["sqlite vector search", "--source", "--raw"], "--source"),
+    (["sqlite vector search", "--source", ""], "--source"),
+    (["sqlite vector search", "--source="], "--source"),
+    (["asyncio", "--source"], "--source"),
+    (["acme", "--scrape="], "--scrape"),
+    (["acme inc", "--scrape"], "--scrape"),
+])
+def test_an_option_without_its_value_is_an_error_and_not_a_search(monkeypatch, capsys, args, option):
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("an incomplete option must not start anything")
+
+    monkeypatch.setattr(cli.DuckDuckGoSearch, "search", unexpected)
+    monkeypatch.setattr(subprocess, "run", unexpected)
+    monkeypatch.setattr(sys, "argv", ["supersearch", *args])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and f"{option} needs a value" in captured.err
+
+
 @pytest.mark.parametrize("args", [
     ["sqlite vector search"],
     ["search engines"],

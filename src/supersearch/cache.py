@@ -16,6 +16,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+# ``supersearch mcp`` turns this off for its process unless it is started with --cache.
+enabled = True
+
 DEFAULT_TTL_SECONDS = 24 * 60 * 60  # 24h
 DEFAULT_CACHE_DIR = os.path.expanduser("~/.supersearch/cache")
 
