@@ -18,6 +18,7 @@ from ddgs import DDGS
 try:
     from supersearch.diagnostics import report
     from supersearch.search import SearchResult, web_search
+    from supersearch.trace import query_sent
 except ImportError:
     # Fallback definition for standalone testing
     @dataclass
@@ -33,6 +34,9 @@ except ImportError:
         return list(ddgs.text(query, max_results=max_results)), []
 
     report = print
+
+    def query_sent(query: str) -> None:
+        pass
 
 
 # Try to import antidetect, fallback to basic headers
@@ -78,6 +82,7 @@ class SSRNSource:
                 "start": 0,
                 "count": max_results,
             }
+            query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
@@ -187,6 +192,7 @@ class LexologySource:
                 sources=["lexology_timeout"],
             )]
         except Exception as e:
+            report(f"Lexology search error: {e}")
             return [SearchResult(
                 title=f"Lexology Error: {type(e).__name__}",
                 url="https://www.lexology.com",

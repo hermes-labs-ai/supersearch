@@ -14,6 +14,7 @@ from ddgs.exceptions import DDGSException, TimeoutException
 from . import cache as _cache
 from . import antidetect
 from . import exit_guard
+from . import trace
 from .diagnostics import report
 
 # Per-request socket timeout for ddgs-backed engines. ddgs asks engines one after
@@ -63,40 +64,97 @@ def _href(hit: Any) -> str | None:
 
 
 class _TimedClient:
-    """The HTTP client inside ddgs's own, with every request over by ``end``."""
+    """The HTTP client inside ddgs's own. It logs each response for engine ``name``.
 
-    def __init__(self, client: Any, end: float, timeout: float | None) -> None:
+    With an ``end``, every request is over by then.
+    """
+
+    def __init__(
+        self, client: Any, end: float | None, timeout: float | None, log: trace.EngineLog, name: str
+    ) -> None:
         self._client = client
         self._end = end
         self._timeout = timeout
+        self._log = log
+        self._name = name
+        self.calls = 0
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._client, name)
 
     def request(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
         exit_guard.check()
-        remaining = self._end - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError("request timed out")
-        timeout = kwargs.get("timeout") or self._timeout
-        if timeout is None or remaining < timeout:
-            kwargs["timeout"] = remaining
-        return self._client.request(*args, **kwargs)
+        if self._end is not None:
+            remaining = self._end - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("request timed out")
+            timeout = kwargs.get("timeout") or self._timeout
+            if timeout is None or remaining < timeout:
+                kwargs["timeout"] = remaining
+        try:
+            response = self._client.request(*args, **kwargs)
+        except Exception as exc:
+            # ddgs 9.1 and 9.2 hide this error and carry on with a made-up HTTP 500.
+            self._log.failed(self._name, exc)
+            raise
+        self._log.responded(self._name, getattr(response, "status_code", None))
+        return response
 
 
-def _timed(owner: Any, end: float, timeout: float | None) -> Any:
-    """Copy a ddgs object so that its requests are over by ``end``.
+def _engine_name(engine: Any) -> str:
+    # ddgs 9.1.0 to 9.2.3 engines have no name.
+    return getattr(engine, "name", None) or type(engine).__name__.lower()
 
-    Its HTTP client is private to ddgs. If it is not where every release so far has it,
-    the object is returned as it is, and its requests keep their own timeout.
+
+def _watched(
+    owner: Any, end: float | None, timeout: float | None, log: trace.EngineLog, name: str
+) -> Any:
+    """Copy a ddgs object so that its requests are logged, and over by ``end`` if given.
+
+    The original is left alone, because other searches may be using it. Its HTTP client
+    is private to ddgs. If it is not where every release so far has it, the object is
+    returned as it is: its requests keep their own timeout and their statuses stay unknown.
     """
     if hasattr(owner, "http_client"):
         owner = copy.copy(owner)
-        owner.http_client = _timed(owner.http_client, end, timeout)
+        owner.http_client = _watched(owner.http_client, end, timeout, log, name)
     elif hasattr(owner, "client"):
         owner = copy.copy(owner)
-        owner.client = _TimedClient(owner.client, end, timeout)
+        owner.client = client = _TimedClient(owner.client, end, timeout, log, name)
+        if send := getattr(owner, "request", None):
+
+            def request(*args: Any, **kwargs: Any) -> Any:
+                calls = client.calls
+                response = send(*args, **kwargs)
+                if client.calls == calls:  # It used some other client. Log what came back.
+                    log.responded(name, getattr(response, "status_code", None))
+                return response
+
+            owner.request = request
     return owner
+
+
+def _logged_engine(
+    engine: Any, end: float | None, timeout: float | None, log: trace.EngineLog
+) -> Any:
+    """Copy one engine so that its requests and its answer end up in ``log``."""
+    name = _engine_name(engine)
+    engine = copy.copy(_watched(engine, end, timeout, log, name))
+    ask = engine.search
+
+    def search(*args: Any, **kwargs: Any) -> Any:
+        log.asked(name)
+        try:
+            hits = ask(*args, **kwargs)
+        except BaseException as exc:
+            log.failed(name, exc)
+            raise
+        log.answered(name, len(hits or []))
+        return hits
+
+    engine.search = search
+    return engine
 
 
 class _Turns:
@@ -108,8 +166,11 @@ class _Turns:
     Every request ends just after the deadline, so no engine thread outlives it by long.
     """
 
-    def __init__(self, deadline: float, max_results: int, timeout: float | None) -> None:
+    def __init__(
+        self, deadline: float, max_results: int, timeout: float | None, log: trace.EngineLog
+    ) -> None:
         self.deadline = deadline
+        self._log = log
         self._timeout = timeout
         # Leave time to hand partial hits over before the collector stops waiting.
         self.cutoff = deadline - min(0.5, max(0.0, deadline - time.monotonic()) / 10)
@@ -127,7 +188,8 @@ class _Turns:
         self._left = len(engines)
         wrapped = [copy.copy(engine) for engine in engines]
         for turn, engine in zip(wrapped, engines):
-            engine = _timed(engine, self.deadline + REQUEST_GRACE, self._timeout)
+            end = self.deadline + REQUEST_GRACE
+            engine = _logged_engine(engine, end, self._timeout, self._log)
             turn.search = partial(self._ask, engine)
         return wrapped
 
@@ -135,8 +197,7 @@ class _Turns:
         return bool(self._late) and len(self._found) >= self.max_results
 
     def _ask(self, engine: Any, *args: Any, **kwargs: Any) -> list[Any]:
-        # ddgs 9.1.0 to 9.2.3 engines have no name.
-        name = getattr(engine, "name", None) or type(engine).__name__.lower()
+        name = _engine_name(engine)
         answer: list[tuple[list[Any], Exception | None]] = []
         turn_over = False
 
@@ -172,6 +233,7 @@ class _Turns:
             self._left -= 1
             if turn <= 0:  # Send nothing once the caller's time is up.
                 self._not_asked.append(name)
+                self._log.not_asked(name)
                 return []
             self._no_answer.append(name)
             self._running += 1
@@ -228,24 +290,59 @@ def web_search(
 ) -> tuple[list[dict], list[str]]:
     """Run one ddgs text search and keep its hits if engines stall.
 
-    ``deadline`` is a ``time.monotonic()`` value. Without one, this is a plain
-    ``ddgs.text`` call. Returns the hits, and notes naming the engines that were
-    asked but never answered and those there was no time to ask. Callers report
-    the notes if they are short of results.
+    ``deadline`` is a ``time.monotonic()`` value. Without one, ddgs keeps its own
+    timing. Returns the hits, and notes naming the engines that were asked but
+    never answered and those there was no time to ask. Callers report the notes if
+    they are short of results. Without any hits, the notes or the error also say
+    what each engine did, because ddgs says "No results found." either way.
     """
+    log = trace.engine_log()
+    trace.query_sent(query)
+    try:
+        rows, notes = _web_search(ddgs, query, max_results, deadline, log, options)
+    except Exception as exc:
+        explanation = log.explain_no_results()
+        if "No results found" not in str(exc):
+            if not log.rows():  # It failed before any engine was asked.
+                raise
+            explanation = f"{exc}. {explanation}"
+        raise DDGSException(explanation) from exc
+    # The notes already name engines that were silent or never asked.
+    if not rows and (
+        not notes or any(row["outcome"] not in ("no_answer", "not_asked") for row in log.rows())
+    ):
+        notes = [*notes, log.explain_no_results()]
+    return rows, notes
+
+
+def _web_search(
+    ddgs: Any,
+    query: str,
+    max_results: int,
+    deadline: float | None,
+    log: trace.EngineLog,
+    options: dict[str, Any],
+) -> tuple[list[dict], list[str]]:
     get_engines = getattr(ddgs, "_get_engines", None)
     if deadline is not None and get_engines is None:
         # ddgs 9.0 asks one engine, on this thread, so there are no turns to share.
         end = deadline + REQUEST_GRACE
         engines = getattr(ddgs, "_engines", None)
-        ddgs = _timed(ddgs, end, ENGINE_TIMEOUT)
+        ddgs = _watched(ddgs, end, ENGINE_TIMEOUT, log, "ddgs")
         if engines:
             ddgs = copy.copy(ddgs)
-            ddgs._engines = {"text": [_timed(e, end, ENGINE_TIMEOUT) for e in engines["text"]]}
+            ddgs._engines = {
+                "text": [_logged_engine(e, end, ENGINE_TIMEOUT, log) for e in engines["text"]]
+            }
     # A limit of 0 means no limit to ddgs.
     if deadline is None or get_engines is None or max_results < 1:
+        if get_engines is not None and hasattr(type(ddgs), "_get_engines"):
+            ddgs = copy.copy(ddgs)
+            ddgs._get_engines = lambda *args, **kwargs: [
+                _logged_engine(engine, None, None, log) for engine in get_engines(*args, **kwargs)
+            ]
         return list(ddgs.text(query, max_results=max_results, **options)), []
-    turns = _Turns(deadline, max_results, getattr(ddgs, "_timeout", None))
+    turns = _Turns(deadline, max_results, getattr(ddgs, "_timeout", None), log)
     ddgs = copy.copy(ddgs)
     ddgs._get_engines = lambda *args, **kwargs: turns.wrap(get_engines(*args, **kwargs))
     rows: list[dict] = []
@@ -288,13 +385,17 @@ class DuckDuckGoSearch:
         # Older entries lack the requested cap, so they are left to expire.
         cache_key = f"ddgs:{self.backend}:limit={max_results}"
         if self.use_cache:
-            cached = _cache.get(cache_key, query, ttl_seconds=self.cache_ttl)
+            cached, cached_at = _cache.get_entry(
+                cache_key, query, ttl_seconds=self.cache_ttl
+            ) or (None, 0.0)
             if isinstance(cached, list) and cached and all(
                 isinstance(item, dict) and _is_web_url(item.get("url"))
                 for item in cached
             ):
                 try:
-                    return [SearchResult(**item) for item in cached[:max_results]]
+                    hits = [SearchResult(**item) for item in cached[:max_results]]
+                    trace.cache_hit(cached_at)
+                    return hits
                 except TypeError:
                     pass
 

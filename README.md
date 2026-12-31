@@ -419,7 +419,8 @@ The search command writes exactly one versioned JSON document to stdout:
   "schema_version": "supersearch.search.v1",
   "status": "partial",
   "sources": [
-    {"name": "ddg", "status": "completed", "result_count": 3, "diagnostics": []},
+    {"name": "ddg", "status": "completed", "result_count": 3, "diagnostics": [],
+     "query_sent": "query", "from_cache": false, "cached_at": null},
     {"name": "github", "status": "failed", "result_count": 0, "diagnostics": ["..."]}
   ],
   "results": [
@@ -438,6 +439,11 @@ The search command writes exactly one versioned JSON document to stdout:
 `partial` is a usable result with at least one degraded, failed, or timed-out
 source. `unavailable` means source failures prevented any result. A completed
 source with zero matches is reported separately from a failed source.
+
+In this checkout, each source also shows the exact query it was sent and whether its
+results came from the local cache. Version 0.13.2 does not record these yet. If a web
+search finds nothing, the receipt lists what each engine answered. Some engines block
+with a normal-looking page, and then it says "blocked or empty, cannot tell".
 
 ## Search a question from several angles
 
@@ -569,6 +575,8 @@ The default path has no SuperSearch per-query fee and requires no paid API key,
 but it still uses your network and compute. Optional services, credentials, or
 local models have their own costs. DDGS-backed queries may be served from a
 local JSON cache for up to 24 hours. Direct fan-out sources bypass that cache.
+SuperSearch names itself to the Hacker News, GitHub and arXiv APIs. Its web source
+imitates a browser. The privacy page lists what every source is told.
 Set `SUPERSEARCH_CACHE_DIR` to an isolated directory for a sandbox. See the
 [privacy and network model](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/PRIVACY-COST.md) for on-disk retention, page
 fetching, and optional model endpoints.

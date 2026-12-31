@@ -239,6 +239,13 @@ def _posts(name, count):
     return [f"https://x.com/{name}/status/{index}" for index in range(count)]
 
 
+def _each_engine(said):
+    return "; ".join(f"{name} {said}" for name in sorted(LATENCY))
+
+
+UNCLEAR = "HTTP status not seen, no results parsed"  # The stubs send no HTTP request.
+
+
 def _no_answer(engines):
     return f"DDGS got no answer from: {', '.join(sorted(engines))}"
 
@@ -304,7 +311,11 @@ def test_stall_without_hits_that_ends_before_the_deadline_names_the_engine(web, 
 
     assert receipt["status"] == "unavailable"
     assert (leg["status"], leg["result_count"]) == ("failed", 0)
-    assert leg["diagnostics"] == [_no_answer(["mojeek"])]
+    assert leg["diagnostics"] == [
+        _no_answer(["mojeek"]),
+        "No web results: some engines refused or failed. The rest: blocked or empty, cannot "
+        f"tell ({_each_engine(UNCLEAR).replace(f'mojeek {UNCLEAR}', 'mojeek no answer')})",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -312,11 +323,13 @@ def test_stall_without_hits_that_ends_before_the_deadline_names_the_engine(web, 
     [
         ({"wikipedia": _posts("wikipedia", 1)}, (), "completed", 1, []),
         ({"wikipedia": _posts("wikipedia", 1)}, STALLS, "completed", 1, []),
-        ({}, (), "failed", 0, ["Error searching: No results found."]),
-        ({}, LATENCY, "failed", 0, ["Error searching: blocked"]),
+        ({}, (), "failed", 0, ["Error searching: No web results: blocked or empty, cannot tell "
+                             f"({_each_engine(UNCLEAR)})"]),
+        ({}, LATENCY, "failed", 0, ["Error searching: blocked. No web results: every engine refused "
+                                  f"or failed ({_each_engine('failed')})"]),
     ],
 )
-def test_searches_without_a_stall_report_as_before(web, hits, errors, status, count, diagnostics):
+def test_searches_without_a_stall_report_what_happened(web, hits, errors, status, count, diagnostics):
     _, leg, asked = web(hits, errors=errors if errors is not LATENCY else list(LATENCY))
 
     assert (leg["status"], leg["result_count"], leg["diagnostics"]) == (status, count, diagnostics)
@@ -374,7 +387,8 @@ def test_engines_are_still_asked_when_no_thread_can_start_for_them(web, monkeypa
     ("hits", "panics", "status", "count", "diagnostics"),
     [
         ({"wikipedia": _posts("wikipedia", 1)}, ["mojeek"], "completed", 1, []),
-        ({}, list(LATENCY), "failed", 0, ["Error searching: Panic: index out of range"]),
+        ({}, list(LATENCY), "failed", 0, ["Error searching: Panic: index out of range. No web results: "
+                                        f"every engine refused or failed ({_each_engine('failed')})"]),
     ],
 )
 def test_a_panic_in_an_engine_counts_as_an_engine_error(

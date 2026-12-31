@@ -49,6 +49,7 @@ include tests/test_self_improve.py
 include tests/test_sources.py
 include tests/test_sources_ext.py
 include tests/test_summarize.py
+include tests/test_truthful_receipts.py
 include tests/test_verify_deep.py
 include tests/test_verify_formatter.py
 include tests/test_verify_gates.py

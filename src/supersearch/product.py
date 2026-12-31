@@ -155,7 +155,7 @@ def search(
         "cache": {
             "policy": "source_default",
             "ddgs_ttl_seconds": DDGS_CACHE_TTL_SECONDS,
-            "note": "DDGS-backed retrieval may use the local cache; direct sources are not cached by the fan-out orchestrator.",
+            "note": "DDGS-backed retrieval may use the local cache; direct sources are not cached by the fan-out orchestrator. Each source says so in from_cache and cached_at.",
         },
         "sources": source_statuses,
         "result_count": len(results),

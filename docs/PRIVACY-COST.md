@@ -2,11 +2,36 @@
 
 ## Network
 
-SuperSearch is local orchestration, not offline search. It sends the literal
-query to each selected service and may send HTTP metadata such as user agent,
+SuperSearch is local orchestration, not offline search. It sends your
+query to each selected service, shortened for Hacker News and GitHub, and may send HTTP metadata such as user agent,
 IP address, locale, and optional service credentials. DDGS may contact one or
 more of its configured web backends. Selected direct adapters contact their
 named public services.
+
+### What each source is told about the client
+
+SuperSearch names itself to the public APIs of Hacker News, GitHub and arXiv with
+`supersearch/VERSION (+https://github.com/hermes-labs-ai/supersearch)`. It sends no
+browser headers to them. Up to 0.13.2 these three got the headers of a random browser.
+
+Other sources still look like a web browser:
+
+- `ddg`, `twitter`, `x` and `lexology` use DDGS. DDGS imitates a random browser and
+  operating system, including the way that browser sets up its connection, and reads
+  the results pages of several search engines. SuperSearch does not change this.
+- `ecosia` and `startpage` are results pages, read directly. `semantic_scholar`,
+  `marginalia`, `wiby`, `qwant` and `ssrn` are data services. All of these get the
+  headers of one browser, picked at random for each request.
+- Fetching a result page for research or verification also sends random browser headers.
+
+`eurlex`, `opencorp` and `edgar` get a user agent that contains "SuperSearch".
+`github_deep` uses the same name as `github`. `searxng` gets the default of the
+`requests` library.
+
+A blocked request is not repeated. Up to 0.13.2, `ecosia` and `startpage` tried once
+more as a different browser after HTTP 403, 429 or 503. That retry is gone. SuperSearch
+does not solve captchas. Check that a site's terms allow automated searches before you
+select a source that reads its pages.
 
 Page-fetching features such as deep verification and research can make requests
 to result URLs and follow redirects. Only use these features with untrusted

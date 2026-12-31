@@ -1,0 +1,387 @@
+"""A receipt says what each source did. All HTTP is replaced."""
+
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from ddgs.exceptions import DDGSException
+
+from supersearch import cache, fanout_search, sources
+from supersearch.receipt_coverage import project_coverage
+from supersearch.search import DuckDuckGoSearch, web_search
+from supersearch.trace import EngineLog, capture_trace
+
+ROOT = Path(__file__).resolve().parents[1]
+ATOM = b'<feed xmlns="http://www.w3.org/2005/Atom">%s</feed>'
+ARXIV_ERROR = ATOM % (
+    b"<entry><id>http://arxiv.org/api/errors#x</id><title>Error</title>"
+    b"<summary>bad id</summary></entry>"
+)
+ARXIV_LOST_PAGE = ATOM % (
+    b'<x:totalResults xmlns:x="http://a9.com/-/spec/opensearch/1.1/">12</x:totalResults>'
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPERSEARCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(sources, "_ARXIV_LAST_REQUEST", None)
+
+
+def _http(monkeypatch, status=200, **fields):
+    """Answer every request with one response. Returns the list of requests."""
+    asked = []
+
+    def get(url, **options):
+        asked.append((url, options))
+        response = Mock(status_code=status, headers={}, **fields)
+        if status >= 400:
+            response.raise_for_status.side_effect = RuntimeError(f"HTTP {status}")
+        return response
+
+    monkeypatch.setattr("requests.get", get)
+    monkeypatch.setattr("requests.request", lambda method, url, **options: get(url, **options))
+    return asked
+
+
+def _one(source, query="q", **options):
+    receipt = fanout_search(query, sources=[source], deadline_seconds=5, **options)
+    project_coverage(receipt)  # Status and counts agree with each other.
+    _validate(receipt)
+    return receipt, receipt["sources"][0]
+
+
+def _validate(receipt):
+    jsonschema = pytest.importorskip("jsonschema")
+    path = ROOT / "docs" / "search-receipt-v1.schema.json"
+    jsonschema.Draft202012Validator(
+        json.loads(path.read_text()), format_checker=jsonschema.FormatChecker()
+    ).validate(receipt)
+
+
+# --- Web source ----------------------------------------------------------------
+
+
+def _ddgs_http(monkeypatch, status):
+    http_client = pytest.importorskip("ddgs.http_client")
+
+    def request(self, method, url, **options):
+        if "wikipedia" in url:
+            return SimpleNamespace(status_code=200, text='["q",[],[],[]]')
+        if "grokipedia" in url:
+            return SimpleNamespace(status_code=200, text='{"results":[]}')
+        return SimpleNamespace(status_code=status, text="<html><body>x</body></html>")
+
+    monkeypatch.setattr(http_client.HttpClient, "request", request)
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+def test_a_blocked_web_search_does_not_look_like_an_unclear_one(monkeypatch, parallel):
+    _ddgs_http(monkeypatch, 403)
+    _, blocked = _one("ddg", parallel=parallel)
+    _ddgs_http(monkeypatch, 200)
+    _, unclear = _one("ddg", parallel=parallel)
+
+    assert blocked["status"] == unclear["status"] == "failed"
+    assert blocked["diagnostics"] != unclear["diagnostics"]
+    assert "refused or failed" in blocked["diagnostics"][-1]
+    assert "HTTP 403" in blocked["diagnostics"][-1]
+    assert "blocked or empty, cannot tell" in unclear["diagnostics"][-1]
+    assert "HTTP 403" not in unclear["diagnostics"][-1]
+    assert ("http_error", 403) in {(r["outcome"], r["http_status"]) for r in blocked["engines"]}
+    assert ("nothing_parsed", 200) in {(r["outcome"], r["http_status"]) for r in unclear["engines"]}
+    assert {row["http_status"] for row in unclear["engines"]} == {200}
+
+
+@pytest.mark.parametrize(
+    ("statuses", "said"),
+    [
+        ([403, 202], "every engine refused or failed (a HTTP 403; b HTTP 202)"),
+        ([200, 200], "blocked or empty, cannot tell "
+                     "(a HTTP 200, no results parsed; b HTTP 200, no results parsed)"),
+        ([429, 200], "some engines refused or failed. The rest: blocked or empty, cannot tell "
+                     "(a HTTP 429; b HTTP 200, no results parsed)"),
+    ],
+)
+def test_the_reason_never_claims_more_than_the_statuses_show(statuses, said):
+    log = EngineLog()
+    for name, status in zip("ab", statuses):
+        log.responded(name, status)
+        log.answered(name, 0)
+
+    assert log.explain_no_results() == f"No web results: {said}"
+
+
+class _Client:
+    """What ddgs calls ``HttpClient``: a wrapper around the client that sends the request."""
+
+    def __init__(self, answer):
+        self.client = SimpleNamespace(request=answer)
+
+    def request(self, *args):
+        try:
+            return self.client.request(*args)
+        except OSError:
+            return SimpleNamespace(status_code=500)  # As ddgs 9.1 and 9.2 do.
+
+
+class _Engine:
+    name = "brave"
+
+    def search(self, query):
+        self.http_client.request("GET", query)
+        return []
+
+
+class _Ddgs:
+    """Engines shared by every search, as ddgs shares them."""
+
+    def __init__(self, answer):
+        self.engine = _Engine()
+        self.engine.http_client = _Client(answer)
+
+    def _get_engines(self, category, backend):
+        return [self.engine]
+
+    def text(self, query, *, max_results):
+        for engine in self._get_engines("text", "auto"):
+            engine.search(query)
+        raise DDGSException("No results found.")
+
+
+def test_concurrent_searches_keep_their_engine_statuses_apart():
+    both_asked = threading.Barrier(2)
+
+    def answer(method, query, **options):
+        both_asked.wait(5)
+        return SimpleNamespace(status_code=int(query))
+
+    ddgs = _Ddgs(answer)
+    original = ddgs.engine.http_client.client
+
+    def search(status):
+        with capture_trace() as traced:
+            with pytest.raises(DDGSException):
+                web_search(ddgs, status, max_results=3, deadline=None)
+        return traced.fields()["engines"][0]["http_status"]
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(search, ["429", "202"])) == [429, 202]
+    assert ddgs.engine.http_client.client is original
+
+
+def test_a_made_up_status_is_not_reported():
+    def refuse(method, query, **options):
+        raise ConnectionError("no route")
+
+    with capture_trace() as traced, pytest.raises(DDGSException, match="brave failed"):
+        web_search(_Ddgs(refuse), "q", max_results=3, deadline=None)
+    (row,) = traced.fields()["engines"]
+    assert (row["outcome"], row["http_status"]) == ("error", None)
+
+
+# --- Query sent ----------------------------------------------------------------
+
+LONG = "open source Python library for structured LLM output with Pydantic"
+
+
+@pytest.mark.parametrize(
+    ("source", "field", "sent"),
+    [
+        ("github", "q", "open source Python library"),
+        ("hn", "query", "open source Python library structured"),
+        ("arxiv", "search_query", "all:open AND all:source AND all:Python AND all:library AND "
+                                  "all:structured AND all:LLM AND all:output AND all:Pydantic"),
+        ("semantic_scholar", "query", LONG),
+    ],
+)
+def test_receipt_holds_the_query_that_was_sent(monkeypatch, source, field, sent):
+    asked = _http(monkeypatch, json=lambda: {"items": [], "hits": []}, content=ATOM % b"")
+    receipt, leg = _one(source, LONG)
+
+    assert asked[0][1]["params"][field] == sent
+    assert (receipt["query"], leg["query_sent"]) == (LONG, sent)
+
+
+def test_no_query_is_recorded_when_none_was_sent(monkeypatch):
+    asked = _http(monkeypatch)
+    _, leg = _one("arxiv", "cats OR dogs")
+
+    assert (asked, leg["status"], leg["query_sent"]) == ([], "failed", None)
+
+
+def test_a_source_that_misses_the_deadline_still_shows_its_query(monkeypatch):
+    test_over = threading.Event()
+    monkeypatch.setattr("requests.get", lambda *args, **options: test_over.wait(5))
+    try:
+        receipt = fanout_search(LONG, sources=["github"], deadline_seconds=0.2)
+    finally:
+        test_over.set()
+
+    leg = receipt["sources"][0]
+    assert (leg["status"], leg["query_sent"]) == ("timed_out", "open source Python library")
+
+
+@pytest.mark.parametrize("source", sorted(sources._source_map()))
+def test_every_source_records_its_query(monkeypatch, source):
+    refuse = Mock(side_effect=OSError("offline"))
+    for name in ("requests.get", "requests.sessions.Session.request", "ddgs.DDGS.text"):
+        monkeypatch.setattr(name, refuse)
+    monkeypatch.setattr("supersearch.sources_ext.corp_signal_source.urlopen", refuse)
+    _, leg = _one(source, "sqlite")
+
+    assert "sqlite" in leg["query_sent"]
+
+
+# --- "completed" ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("source", "fields", "reason"),
+    [
+        ("hn", {"json": lambda: {"message": "index unavailable"}}, "index unavailable"),
+        ("hn", {"json": lambda: {"hits": None}}, "list of hits"),
+        ("github", {"json": lambda: {"message": "Validation Failed"}}, "Validation Failed"),
+        ("github", {"json": lambda: ["items"]}, "list of items"),
+        ("github", {"json": lambda: {"incomplete_results": True, "items": []}}, "incomplete"),
+        ("arxiv", {"content": b"<html><body>maintenance</body></html>"}, "Atom feed"),
+        ("arxiv", {"content": ARXIV_ERROR}, "bad id"),
+        ("arxiv", {"content": ARXIV_LOST_PAGE}, "reports 12 matches"),
+    ],
+)
+def test_an_answer_that_is_not_a_result_list_is_failed(monkeypatch, source, fields, reason):
+    _http(monkeypatch, **fields)
+    receipt, leg = _one(source)
+
+    assert (receipt["status"], receipt["results"]) == ("unavailable", [])
+    assert (leg["status"], leg["result_count"]) == ("failed", 0)
+    assert reason in leg["diagnostics"][0]
+
+
+@pytest.mark.parametrize("source", ["hn", "github", "arxiv"])
+def test_a_true_empty_answer_is_still_completed(monkeypatch, source):
+    _http(
+        monkeypatch,
+        json=lambda: {"hits": [], "items": [], "incomplete_results": False},
+        content=ATOM % b"",
+    )
+    receipt, leg = _one(source)
+
+    assert (receipt["status"], leg["status"], leg["diagnostics"]) == ("no_results", "completed", [])
+
+
+def test_incomplete_github_results_are_degraded(monkeypatch):
+    item = {"full_name": "a/b", "html_url": "https://github.com/a/b"}
+    _http(monkeypatch, json=lambda: {"incomplete_results": True, "items": [item]})
+    receipt, leg = _one("github")
+
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("partial", "degraded", 1)
+
+
+@pytest.mark.parametrize("source", ["startpage", "ecosia"])
+@pytest.mark.parametrize(
+    ("page", "reason"),
+    [
+        # Startpage sent this one with HTTP 200 on 2026-12-30.
+        ('<html><body><script id="anubis_challenge" type="application/json">{}</script>'
+         "<p>Verifying your request...</p></body></html>", "captcha or browser check"),
+        ('<html><body><main><form action="/sp/captcha"><div class="g-recaptcha"></div></form>'
+         '<p><a href="https://help.example/">Help</a></p></main></body></html>',
+         "captcha or browser check"),
+        ("<html><body><p>captcha</p></body></html>", "blocked or empty, cannot tell"),
+    ],
+)
+def test_a_page_without_results_is_not_completed(monkeypatch, source, page, reason):
+    _http(monkeypatch, text=page)
+    receipt, leg = _one(source)
+
+    assert (receipt["status"], leg["status"], receipt["results"]) == ("unavailable", "failed", [])
+    assert reason in leg["diagnostics"][0]
+
+
+def test_real_results_next_to_a_captcha_widget_are_kept(monkeypatch):
+    page = ('<html><body><div id="captcha-slot"></div><article>'
+            '<a data-test-id="result-link" href="https://example.org/">A</a></article></body></html>')
+    _http(monkeypatch, text=page)
+    _, leg = _one("ecosia")
+
+    assert (leg["status"], leg["result_count"]) == ("completed", 1)
+
+
+def test_cached_results_say_so(monkeypatch):
+    calls = []
+
+    def text(self, query, **options):
+        calls.append(query)
+        return [{"title": "A", "href": "https://example.org/", "body": ""}]
+
+    monkeypatch.setattr("ddgs.DDGS.text", text)
+    before = datetime.now(timezone.utc)
+    _, live = _one("ddg")
+    _, cached = _one("ddg")
+
+    assert calls == ["q"]
+    assert (live["query_sent"], live["from_cache"], live["cached_at"]) == ("q", False, None)
+    assert (cached["status"], cached["query_sent"], cached["from_cache"]) == ("completed", None, True)
+    stored = datetime.fromisoformat(cached["cached_at"].replace("Z", "+00:00"))
+    assert before <= stored <= datetime.now(timezone.utc)
+    assert "engines" not in cached
+
+
+@pytest.mark.parametrize("stored_at", ["NaN", '"soon"', "1e300", "null"])
+def test_a_cache_entry_without_a_usable_time_is_ignored(tmp_path, stored_at):
+    cache.put("ddgs", "q", ["kept"])
+    (path,) = tmp_path.iterdir()
+    entry = json.loads(path.read_text())
+    path.write_text(json.dumps(entry).replace(json.dumps(entry["ts"]), stored_at))
+
+    assert cache.get("ddgs", "q") is None
+
+
+# --- Identity ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("source", ["hn", "github", "arxiv", "github_deep"])
+def test_public_apis_are_told_who_is_calling(monkeypatch, source):
+    asked = _http(monkeypatch, json=lambda: {"hits": [], "items": []}, content=ATOM % b"")
+    _one(source)
+
+    headers = asked[0][1]["headers"]
+    assert headers["User-Agent"].startswith("supersearch/")
+    assert "Mozilla" not in headers["User-Agent"]
+    assert not any(name.startswith("Sec-") for name in headers)
+
+
+@pytest.mark.parametrize("source", ["startpage", "ecosia"])
+@pytest.mark.parametrize("status", [403, 429, 503])
+def test_a_blocked_page_is_asked_once(monkeypatch, source, status):
+    asked = _http(monkeypatch, status, text="")
+    _, leg = _one(source)
+
+    assert len(asked) == 1
+    assert leg["status"] == "failed" and str(status) in leg["diagnostics"][0]
+
+
+# --- Older receipts ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path", sorted((ROOT / "product_evaluation/results/live-final").glob("*.json")),
+    ids=lambda path: path.name,
+)
+def test_receipts_saved_before_these_fields_stay_valid(path):
+    receipt = json.loads(path.read_text())
+    assert "query_sent" not in receipt["sources"][0]
+    _validate(receipt)
+    project_coverage(receipt)
+
+
+def test_a_direct_search_without_a_receipt_still_works(monkeypatch):
+    monkeypatch.setattr("ddgs.DDGS.text", lambda self, query, **options: [])
+    assert DuckDuckGoSearch(use_cache=False).search("q") == []

@@ -1,12 +1,12 @@
 """
-Anti-detection utilities: User-Agent rotation, header randomization, jitter.
+Browser-like request headers and jitter.
 
-Used by search engines and the page fetcher to look less robotic. Rotation is
-deterministic-per-process (random.choice on each call) so failures are easy
-to reproduce by seeding `random` in tests.
+``random_headers`` returns the headers of a randomly chosen browser. The page fetcher and
+several optional sources send them, so those sites see a browser, not SuperSearch.
+docs/PRIVACY-COST.md lists which ones. The Hacker News, GitHub and arXiv sources do not
+use this module: they name SuperSearch.
 
-Conservative defaults: only real browser strings, only headers a real browser
-sends, and small jitter windows. Avoid anything that violates terms of service.
+A blocked request is reported, never repeated under another identity.
 """
 
 from __future__ import annotations
@@ -112,54 +112,3 @@ def jitter(min_seconds: float = 0.5, max_seconds: float = 2.0) -> None:
     lo = max(0.0, float(min_seconds))
     hi = max(lo, float(max_seconds))
     time.sleep(random.uniform(lo, hi))
-
-
-# HTTP status codes that indicate throttling or transient bot blocks.
-# On these, the retry helper rotates UA + headers and retries once before
-# surfacing the error to the caller.
-THROTTLE_STATUS: frozenset[int] = frozenset({429, 403, 503})
-
-
-def request_with_retry(
-    url: str,
-    *,
-    method: str = "GET",
-    params: Optional[dict] = None,
-    headers: Optional[dict] = None,
-    timeout: float = 10.0,
-    max_retries: int = 1,
-    **kwargs,
-):
-    """HTTP request wrapper with UA rotation on throttle.
-
-    - Uses ``random_headers()`` by default (``headers`` override or merge).
-    - On 429/403/503, rotates UA + headers and retries up to ``max_retries`` times.
-    - Does not retry on network exceptions — callers already handle those.
-
-    Returns the final ``requests.Response`` (may still be a throttled response
-    if all retries exhausted). Callers are expected to call ``raise_for_status``
-    themselves so this helper stays status-code agnostic.
-    """
-    import requests  # local import keeps antidetect importable without requests
-
-    attempt = 0
-    last_resp = None
-    while True:
-        req_headers = random_headers()
-        if headers:
-            req_headers.update(headers)
-        last_resp = requests.request(
-            method,
-            url,
-            params=params,
-            headers=req_headers,
-            timeout=timeout,
-            **kwargs,
-        )
-        if last_resp.status_code not in THROTTLE_STATUS:
-            return last_resp
-        if attempt >= max_retries:
-            return last_resp
-        attempt += 1
-        # brief jitter between retries so we don't hammer the endpoint
-        jitter(0.3, 1.2)

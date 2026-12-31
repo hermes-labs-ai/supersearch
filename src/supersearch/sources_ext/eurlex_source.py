@@ -6,6 +6,8 @@ from lxml import html as _lxml_html
 from typing import Optional
 from xml.etree import ElementTree as ET
 
+from ..trace import query_sent
+
 
 class EurLexSource:
     """Connector for EUR-Lex, the Official Journal of the EU.
@@ -91,6 +93,7 @@ class EurLexSource:
         }
 
         try:
+            query_sent(sparql_query)
             resp = self.session.post(
                 self.SPARQL_URL, data=params, timeout=self.timeout
             )

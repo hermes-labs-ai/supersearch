@@ -6,6 +6,8 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from ..trace import query_sent
+
 
 @dataclass
 class CompanySignal:
@@ -38,6 +40,7 @@ class OpenCorporatesSource:
 
         try:
             req = Request(url, headers={"User-Agent": "SuperSearch/v0.9"})
+            query_sent(query)
             with urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except URLError as e:
@@ -88,6 +91,7 @@ class SECEdgarSource:
 
         try:
             req = Request(url, headers={"User-Agent": "SuperSearch/v0.9"})
+            query_sent(query)
             with urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except URLError as e:

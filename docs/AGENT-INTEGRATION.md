@@ -94,8 +94,14 @@ worked elsewhere. This receipt cannot tell you whether arXiv had matches.
 | --- | ---: | --- | --- |
 | `failed` | 0 | Names a timeout | Retry the source. A longer `--deadline` does not raise the arXiv request timeout above 10 seconds. The request can take longer to finish. |
 | `timed_out` | 0 | `missed the 12s overall search deadline` | Search that source again with a longer `--deadline`. |
+| `failed` | 0 | `No web results: ...` | Read the reason. It lists each engine and its HTTP status. `blocked or empty, cannot tell` is not evidence that nothing exists. Try another source. |
 | `failed` | 0 | Any other reason | No usable response. Check for a local query error before assuming an outage. A rejected query may never reach the source. |
-| `completed` | 0 | `[]` | The source answered with no hits. Change the query or sources. |
+| `completed` | 0 | `[]` | The source answered with no hits for `query_sent`. That can be shorter than your question. Change the query or sources. |
+
+Receipts written by the command from this checkout also have `query_sent`,
+`from_cache` and `cached_at` for each source, and `engines` for web sources. The
+[architecture notes](ARCHITECTURE.md#result-and-source-provenance) explain them. Older
+receipts lack these fields and stay valid. Read a missing field as "not recorded".
 
 To retry only arXiv, use a new output file. This is a live search that sends
 your query to arXiv.
@@ -720,7 +726,8 @@ other extras you use.
 The command is stateless except for the DDGS query cache. If a host is
 interrupted, rerun the same command. A second run can differ because indexes,
 network availability, and caching change; preserve `retrieved_at` and the full
-receipt when reproducibility matters.
+receipt when reproducibility matters. If `from_cache` is true, the results are as old
+as `cached_at`.
 
 Do not automatically retry a `failed` source indefinitely. Prefer one bounded
 retry or continue with an explicitly partial receipt.

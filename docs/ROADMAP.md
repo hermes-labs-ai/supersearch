@@ -6,8 +6,8 @@ Roadmap items are hypotheses, not committed release promises.
 
 1. Split optional local-model dependencies from the retrieval-only wheel after
    clean-install compatibility is proven on supported Python versions.
-2. Add explicit per-result cache-hit and retrieval-time metadata without losing
-   source identity.
+2. Choose better keywords for the shortened Hacker News and GitHub queries. This
+   needs a labelled query set first: see [query shortening](ARCHITECTURE.md#query-shortening).
 3. Replace string diagnostics inside source adapters with typed error codes while
    retaining human messages.
 4. Add an opt-in cancellation-aware process isolation mode if real workloads

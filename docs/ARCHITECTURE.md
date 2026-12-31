@@ -87,6 +87,50 @@ returned no matches without diagnostics is `completed` with `result_count: 0`.
 A caught network/parser diagnostic and no results is `failed`. Results plus a
 diagnostic are `degraded`. Missing the total deadline is `timed_out`.
 
+Hacker News must answer with a `hits` list, GitHub with an `items` list and arXiv
+with an Atom feed. Anything else is a diagnostic, and so is an arXiv error entry.
+If GitHub sets `incomplete_results`, its search ran out of time: with results the
+source is `degraded`, and with none it is `failed`, because `degraded` always means
+that some results arrived.
+
+Each source also records:
+
+- `query_sent`: the exact query text in the request, or null if nothing was sent;
+- `from_cache` and `cached_at`: whether the results came from the local cache, and
+  when they were stored;
+- `engines`, for web sources only: what each engine behind DDGS did.
+
+These fields were added to `supersearch.search.v1` without a new version. They are
+optional in the schema, so older receipts stay valid. The schema rejects unknown
+fields, so a copy saved from 0.13.2 or earlier rejects newer receipts. Update the copy.
+
+### What each web engine did
+
+DDGS drops every answer that is not HTTP 200 and then says "No results found." for a
+block and an empty search alike. SuperSearch gives each search its own copy of the
+DDGS engines and reads the status there. It changes nothing that other searches or
+other users of DDGS share. `outcome` is one of:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `results` | The engine returned results. DDGS may have merged or cut some of them. |
+| `nothing_parsed` | It answered, but no results were read. Blocked or empty, cannot tell. |
+| `http_error` | Its status was not 200. 403 and 429 are blocks. DuckDuckGo also uses 202 for its bot check. |
+| `error` | The request failed or the answer could not be read. |
+| `no_answer` | It was asked and stayed silent. |
+| `not_asked` | Time ran out before its turn. |
+
+### Query shortening
+
+Hacker News and GitHub look for every word, so a full question often matches nothing.
+Longer queries are cut to the first five (Hacker News) or four (GitHub) words that are
+not stop words. On 2026-12-30, eight full questions were compared with their shortened
+form, four per service. Four of the eight full ones matched nothing. Where the full
+question did match, the shortened one also found the right project or story. For the
+other four the shortened query did return results, but most were loosely related or off topic. Shortening
+lost nothing and gained little, on a sample too small to choose a better rule. So the
+rule is unchanged and the receipt shows its effect.
+
 DDGS can return relative redirects without a destination that callers can open
 directly. SuperSearch skips DDGS results that lack an absolute HTTP(S) URL and
 records how many it skipped in the source diagnostics. It does not cache a
@@ -107,10 +151,9 @@ The DDGS wrapper uses a local JSON cache with a 24-hour TTL by default.
 Entries are scoped to the backend, query, and requested result limit so a
 repeat at a higher limit can retrieve additional results. An answer that is short
 of hits because engines stalled or were never asked is not cached.
-Direct source adapters in the fan-out are not cached by the orchestrator. The
-Product V1 receipt exposes that policy, but it does not yet expose per-result
-cache-hit state. A future cache API must preserve source and retrieval-time
-identity before it can become core.
+Direct source adapters in the fan-out are not cached by the orchestrator. A source
+that answers from the cache has `from_cache: true`, the time in `cached_at` and a null
+`query_sent`, because nothing was requested.
 
 ## Trust boundary
 

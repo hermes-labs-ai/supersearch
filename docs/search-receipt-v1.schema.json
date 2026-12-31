@@ -53,7 +53,37 @@
           "name": {"type": "string", "minLength": 1},
           "status": {"enum": ["completed", "degraded", "failed", "timed_out"]},
           "result_count": {"type": "integer", "minimum": 0},
-          "diagnostics": {"type": "array", "items": {"type": "string"}}
+          "diagnostics": {"type": "array", "items": {"type": "string"}},
+          "query_sent": {
+            "description": "Exact query text in the request to this source. Null if no request was sent.",
+            "type": ["string", "null"]
+          },
+          "from_cache": {
+            "description": "True if the results come from the local cache and nothing was requested.",
+            "type": "boolean"
+          },
+          "cached_at": {
+            "description": "When the cached results were stored. Null unless from_cache is true.",
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "engines": {
+            "description": "Web sources only: what each engine behind DDGS did in this search.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "outcome", "http_status", "result_count"],
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "outcome": {
+                  "enum": ["results", "nothing_parsed", "http_error", "error", "no_answer", "not_asked"]
+                },
+                "http_status": {"type": ["integer", "null"]},
+                "result_count": {"type": "integer", "minimum": 0}
+              }
+            }
+          }
         }
       }
     },

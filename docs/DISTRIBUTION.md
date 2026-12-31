@@ -168,6 +168,31 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
+## Unreleased
+
+- **Web searches without results say why.** The receipt lists each engine behind DDGS
+  with its HTTP status. If the engines answered but nothing could be read, it says
+  "blocked or empty, cannot tell". The old message was always "No results found."
+- **The receipt shows the query that was sent.** `query_sent` holds the exact text,
+  including the shortened queries for Hacker News and GitHub. The shortening itself
+  is unchanged.
+- **Fewer false `completed` sources.** Hacker News, GitHub and arXiv answers must have
+  the expected shape. arXiv error entries are no longer results. A GitHub search that
+  hit its time limit is `degraded`, or `failed` if it returned nothing. Startpage and
+  Ecosia pages without readable results are `failed`, and captcha pages are named.
+- **Cached results are marked** with `from_cache` and `cached_at`.
+- **SuperSearch names itself** to the Hacker News, GitHub and arXiv APIs instead of
+  posing as a browser.
+- **No second try as another browser.** Ecosia and Startpage are asked once. The
+  internal `antidetect.request_with_retry` and `antidetect.THROTTLE_STATUS` are removed.
+
+### Before you upgrade
+
+`supersearch.search.v1` keeps its version. The new fields are optional and saved
+receipts stay valid. The schema file rejects unknown fields, so replace any copy you
+validate against. Code that matches the text "No results found." must change. Some
+searches that exited 0 with no results now exit 3, because their source had failed.
+
 ## 0.13.2
 
 - The portable skill checks whether the local CLI supports

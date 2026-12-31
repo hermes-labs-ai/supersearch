@@ -3,6 +3,9 @@ import time
 import requests
 from typing import Optional
 
+from ..sources import API_USER_AGENT
+from ..trace import query_sent
+
 
 class GitHubDeepSource:
     GITHUB_API = "https://api.github.com"
@@ -11,6 +14,7 @@ class GitHubDeepSource:
     def __init__(self):
         self.token = os.environ.get("GITHUB_TOKEN")
         self.headers = {
+            "User-Agent": API_USER_AGENT,
             "Accept": "application/vnd.github.v3+json",
         }
         if self.token:
@@ -36,6 +40,7 @@ class GitHubDeepSource:
 
         try:
             time.sleep(self.RATE_LIMIT_SLEEP)
+            query_sent(query)
             resp = requests.get(
                 f"{self.GITHUB_API}/search/repositories",
                 params=repo_params,

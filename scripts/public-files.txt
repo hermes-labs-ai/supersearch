@@ -162,6 +162,7 @@ src/supersearch/sources_ext/eurlex_source.py
 src/supersearch/sources_ext/github_deep_source.py
 src/supersearch/sources_ext/ssrn_lexology_source.py
 src/supersearch/summarize.py
+src/supersearch/trace.py
 src/supersearch/verify/__init__.py
 src/supersearch/verify/__main__.py
 src/supersearch/verify/cli.py
@@ -206,6 +207,7 @@ tests/test_self_improve.py
 tests/test_sources.py
 tests/test_sources_ext.py
 tests/test_summarize.py
+tests/test_truthful_receipts.py
 tests/test_verify_deep.py
 tests/test_verify_formatter.py
 tests/test_verify_gates.py

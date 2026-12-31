@@ -22,13 +22,16 @@ import requests
 import xml.etree.ElementTree as ET
 from typing import Optional
 from .search import SearchResult, _is_web_url
-from . import antidetect
+from . import __version__, antidetect, trace
 from .diagnostics import capture_diagnostics, report
 
 # Per-engine timeouts (seconds). Individual engines should fail independently;
 # if one is slow, the orchestrator should move on without it.
 DEFAULT_ENGINE_TIMEOUT = 10
 DEFAULT_PARALLEL_TIMEOUT = 15
+
+# Sent to the public APIs of Hacker News, GitHub and arXiv, so they can tell who is calling.
+API_USER_AGENT = f"supersearch/{__version__} (+https://github.com/hermes-labs-ai/supersearch)"
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +180,19 @@ def _trim_query(query: str, max_keywords: int = 5) -> str:
     return " ".join(keywords[:max_keywords])
 
 
+def _expected_list(data: object, key: str) -> list:
+    """Return the result list of an API response, or raise if it is not one.
+
+    An error object in valid JSON must not read as a search without matches.
+    """
+    rows = data.get(key) if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        message = data.get("message") if isinstance(data, dict) else None
+        detail = f": {message[:200]}" if isinstance(message, str) else ""
+        raise ValueError(f"unexpected response without a list of {key}{detail}")
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # Hacker News (via Algolia API)
 # ---------------------------------------------------------------------------
@@ -210,16 +226,17 @@ class HackerNewsSearch:
             "hitsPerPage": max_results,
         }
         try:
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
-                headers=antidetect.random_headers(),
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/json"},
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            data = resp.json()
+            hits = _expected_list(resp.json(), "hits")
             results = []
-            for hit in data.get("hits", []):
+            for hit in hits:
                 item_id = hit.get("objectID", "")
                 url = f"https://news.ycombinator.com/item?id={item_id}"
                 title = (
@@ -241,7 +258,9 @@ class HackerNewsSearch:
         """Fetch a specific HN thread by item ID."""
         try:
             resp = requests.get(
-                f"https://hn.algolia.com/api/v1/items/{item_id}", timeout=10
+                f"https://hn.algolia.com/api/v1/items/{item_id}",
+                headers={"User-Agent": API_USER_AGENT},
+                timeout=10,
             )
             resp.raise_for_status()
             return resp.json()
@@ -266,7 +285,10 @@ class GitHubSearch:
 
     def __init__(self):
         self.token = os.environ.get("GITHUB_TOKEN")
-        self.extra_headers = {"Accept": "application/vnd.github+json"}
+        self.extra_headers = {
+            "User-Agent": API_USER_AGENT,
+            "Accept": "application/vnd.github+json",
+        }
         if self.token:
             self.extra_headers["Authorization"] = f"Bearer {self.token}"
 
@@ -283,12 +305,11 @@ class GitHubSearch:
         """
         query = _trim_query(query, max_keywords=4)
         try:
-            merged_headers = antidetect.random_headers()
-            merged_headers.update(self.extra_headers)
+            trace.query_sent(query)
             resp = requests.get(
                 f"{self.BASE_URL}/{kind}",
                 params={"q": query, "per_page": max_results},
-                headers=merged_headers,
+                headers=self.extra_headers,
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             if resp.status_code == 429 or (
@@ -307,8 +328,14 @@ class GitHubSearch:
                 return []
             resp.raise_for_status()
             data = resp.json()
+            items = _expected_list(data, "items")
+            if data.get("incomplete_results"):
+                report(
+                    "GitHub search incomplete: GitHub stopped at its own time limit, "
+                    "so matches may be missing"
+                )
             results = []
-            for item in data.get("items", []):
+            for item in items:
                 if kind == "repositories":
                     title = item.get("full_name", "")
                     url = item.get("html_url", "")
@@ -369,6 +396,7 @@ class ArxivSearch:
     accepts_deadline = True
     BASE_URL = "https://export.arxiv.org/api/query"
     NS = "{http://www.w3.org/2005/Atom}"
+    TOTAL = "{http://a9.com/-/spec/opensearch/1.1/}totalResults"
 
     def search(
         self, query: str, max_results: int = 5, *, deadline: float | None = None
@@ -415,17 +443,29 @@ class ArxivSearch:
                 "sortBy": "relevance",
                 "sortOrder": "descending",
             }
+            trace.query_sent(search_query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
-                headers=antidetect.random_headers(),
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/atom+xml"},
                 timeout=min(DEFAULT_ENGINE_TIMEOUT, remaining),
             )
             resp.raise_for_status()
 
             root = ET.fromstring(resp.content)
+            if root.tag != f"{self.NS}feed":
+                raise ValueError("unexpected response without an Atom feed")
+            entries = root.findall(f"{self.NS}entry")
+            # arXiv sometimes reports matches and sends none of them.
+            total = root.findtext(self.TOTAL, "").strip()
+            if not entries and max_results > 0 and total.isdecimal() and int(total) > 0:
+                raise ValueError(f"empty page although arXiv reports {total} matches")
             results = []
-            for entry in root.findall(f"{self.NS}entry"):
+            for entry in entries:
+                if "arxiv.org/api/errors" in entry.findtext(f"{self.NS}id", ""):
+                    reason = " ".join(entry.findtext(f"{self.NS}summary", "").split())
+                    report(f"arXiv search error: {reason[:200] or 'error entry in the feed'}")
+                    continue
                 title_el = entry.find(f"{self.NS}title")
                 summary_el = entry.find(f"{self.NS}summary")
                 id_el = entry.find(f"{self.NS}id")
@@ -469,6 +509,7 @@ class SemanticScholarSearch:
                 "limit": max_results,
                 "fields": "title,abstract,url,year,citationCount,authors",
             }
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
@@ -595,6 +636,7 @@ class SearXNGSearch:
                 "format": "json",
                 "categories": "general",
             }
+            trace.query_sent(query)
             resp = requests.get(
                 f"{self.url}/search", params=params, timeout=DEFAULT_ENGINE_TIMEOUT
             )
@@ -632,6 +674,7 @@ class MarginaliaSearch:
         try:
             headers = antidetect.random_headers()
             headers["Accept"] = "application/json"
+            trace.query_sent(query)
             resp = requests.get(
                 f"{self.BASE_URL}/{requests.utils.quote(query)}",
                 params={"count": max_results},
@@ -673,6 +716,7 @@ class WibySearch:
         try:
             headers = antidetect.random_headers()
             headers["Accept"] = "application/json"
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params={"q": query},
@@ -716,6 +760,7 @@ class QwantSearch:
         try:
             headers = antidetect.random_headers()
             headers["Accept"] = "application/json"
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params={
@@ -755,6 +800,48 @@ class QwantSearch:
             return []
 
 
+# Parts of a page that asks visitors to prove they are human. Only markup counts, because
+# the word "captcha" in the text may come from the query. A script's address is left out,
+# because Cloudflare adds a "challenge-platform" script to ordinary pages too. Its id
+# counts: Startpage's bot check (Anubis) is known by <script id="anubis_challenge">.
+_CHALLENGE_XPATH = " | ".join(
+    f"//{tag}[contains(translate(@{attribute}, 'ACEGHLNPT', 'aceghlnpt'), '{marker}')]"
+    for tag, attribute in (
+        ("form", "action"), ("form", "id"), ("iframe", "src"),
+        ("div", "id"), ("div", "class"), ("input", "name"), ("script", "id"),
+    )
+    for marker in ("captcha", "challenge")
+)
+_ECOSIA_RESULT_XPATH = (
+    "//article[.//a[@data-test-id='result-link']] | //div[contains(@class,'result__body')]"
+)
+
+
+def _checked_page(
+    engine: str, html_text: str, results: list[SearchResult], result_xpath: str | None = None
+) -> list[SearchResult]:
+    """Report a page from which no results were read, and say if it is a captcha page.
+
+    ``result_xpath`` finds real result blocks, for an engine whose parser can fall back to
+    any link. Links from a captcha page are not results.
+    """
+    from lxml import html as lxml_html
+
+    challenge = False
+    try:
+        tree = lxml_html.fromstring(html_text)
+        if not results or (result_xpath and not tree.xpath(result_xpath)):
+            challenge = bool(tree.xpath(_CHALLENGE_XPATH))
+    except Exception:
+        pass
+    if challenge:
+        report(f"{engine} search blocked: the page is a captcha or browser check")
+        return []
+    if not results:
+        report(f"{engine} answered, but no results were parsed: blocked or empty, cannot tell")
+    return results
+
+
 # ---------------------------------------------------------------------------
 # Ecosia (Bing-powered, HTML-scraped)
 # ---------------------------------------------------------------------------
@@ -773,13 +860,16 @@ class EcosiaSearch:
 
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         try:
-            resp = antidetect.request_with_retry(
+            trace.query_sent(query)
+            resp = requests.get(
                 self.BASE_URL,
                 params={"q": query},
+                headers=antidetect.random_headers(),
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            return _parse_ecosia_html(resp.text, max_results=max_results)
+            results = _parse_ecosia_html(resp.text, max_results=max_results)
+            return _checked_page("Ecosia", resp.text, results, _ECOSIA_RESULT_XPATH)
         except Exception as e:
             report(f"Ecosia search error: {e}")
             return []
@@ -802,9 +892,7 @@ def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResul
     results: list[SearchResult] = []
     seen: set[str] = set()
     # Prefer the structured result containers; fall back to any main-content anchor.
-    candidates = tree.xpath(
-        "//article[.//a[@data-test-id='result-link']] | //div[contains(@class,'result__body')]"
-    )
+    candidates = tree.xpath(_ECOSIA_RESULT_XPATH)
     if not candidates:
         candidates = tree.xpath("//main//a[starts-with(@href,'http')]/ancestor::*[1]")
 
@@ -840,22 +928,27 @@ def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResul
 class StartpageSearch:
     """
     Search via Startpage's HTML results page. Backed by Google.
-    No API key. Startpage is aggressive about bot detection — we rely on the
-    antidetect header pool + retry-on-throttle. Expect occasional 403s.
+    No API key. Sends one request with the headers of a randomly chosen browser.
+    Startpage often blocks that, and a block is reported, not retried.
     """
 
     BASE_URL = "https://www.startpage.com/do/search"
 
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         try:
-            resp = antidetect.request_with_retry(
+            trace.query_sent(query)
+            resp = requests.get(
                 self.BASE_URL,
                 params={"query": query, "cat": "web", "pl": "opensearch"},
-                headers={"Referer": "https://www.startpage.com/"},
+                headers={
+                    **antidetect.random_headers(),
+                    "Referer": "https://www.startpage.com/",
+                },
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            return _parse_startpage_html(resp.text, max_results=max_results)
+            results = _parse_startpage_html(resp.text, max_results=max_results)
+            return _checked_page("Startpage", resp.text, results)
         except Exception as e:
             report(f"Startpage search error: {e}")
             return []
@@ -1144,7 +1237,9 @@ def search_all(
         if name not in smap
     }
 
-    def _record_status(name: str, results: list, messages: list[str]) -> None:
+    def _record_status(
+        name: str, results: list, messages: list[str], traced: trace.SourceTrace
+    ) -> None:
         if messages and results:
             status = "degraded"
         elif messages:
@@ -1156,6 +1251,7 @@ def search_all(
             "status": status,
             "result_count": len(results),
             "diagnostics": list(messages),
+            **traced.fields(),
         }
 
     def _publish_statuses() -> None:
@@ -1169,11 +1265,12 @@ def search_all(
     if not parallel:
         by_source: dict = {}
         for name, cls in jobs:
-            results, messages = _run_one_source(
-                name, cls, query, max_per_source, jitter_max
-            )
+            with trace.capture_trace() as traced:
+                results, messages = _run_one_source(
+                    name, cls, query, max_per_source, jitter_max
+                )
             by_source[name] = results
-            _record_status(name, results, messages)
+            _record_status(name, results, messages, traced)
             if diagnostics is not None:
                 diagnostics.extend(f"{name}: {message}" for message in messages)
         merged = _merge_with_provenance(by_source)
@@ -1193,12 +1290,15 @@ def search_all(
     result_q: "_queue.Queue[tuple[str, list, list[str]]]" = _queue.Queue()
 
     deadline = time.monotonic() + overall_timeout
+    # Kept here, so that a source that misses the deadline still shows what it did.
+    traces = {name: trace.SourceTrace() for name, _cls in jobs}
 
     def _worker(name: str, cls) -> None:
         try:
-            res, messages = _run_one_source(
-                name, cls, query, max_per_source, jitter_max, deadline
-            )
+            with trace.capture_trace(traces[name]):
+                res, messages = _run_one_source(
+                    name, cls, query, max_per_source, jitter_max, deadline
+                )
         except Exception as e:  # defensive: _run_one_source already swallows
             message = f"Error from {name}: {e}"
             report(message)
@@ -1218,7 +1318,7 @@ def search_all(
         try:
             name, res, messages = result_q.get(timeout=remaining)
             by_source[name] = res
-            _record_status(name, res, messages)
+            _record_status(name, res, messages, traces[name])
             if diagnostics is not None:
                 diagnostics.extend(f"{name}: {message}" for message in messages)
         except _queue.Empty:
@@ -1241,6 +1341,7 @@ def search_all(
                 "diagnostics": [
                     f"missed the {overall_timeout:g}s overall search deadline"
                 ],
+                **traces[name].fields(),
             }
 
     # Re-key in caller's source order so output ordering is deterministic.

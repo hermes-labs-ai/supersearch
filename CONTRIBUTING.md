@@ -20,9 +20,12 @@ python -m pytest -v
 1. Create a scraper in `src/supersearch/`.
 2. Return `SearchResult` objects or use the documented adapter seam.
 3. Report failure through `diagnostics.report` so Product V1 can distinguish
-   failure from an empty search.
-4. Register the source in `_source_map`.
-5. Add offline parsing, exception, provenance, and timeout tests.
+   failure from an empty search. Check that the answer has the expected shape. An
+   error object in valid JSON is a failure, not zero matches.
+4. Call `trace.query_sent` with the exact query text just before the request, so the
+   receipt can show it.
+5. Register the source in `_source_map`.
+6. Add offline parsing, exception, provenance, and timeout tests.
 
 ## Code style
 
