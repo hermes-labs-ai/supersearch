@@ -6,6 +6,7 @@ from lxml import html as _lxml_html
 from typing import Optional
 from xml.etree import ElementTree as ET
 
+from ..diagnostics import report
 from ..trace import query_sent
 
 
@@ -47,17 +48,13 @@ class EurLexSource:
             List of dicts with keys: title, url, snippet, date, doc_type
         """
         limit = max_results or self.max_results
-        results = []
+        results = self._sparql_search(query, limit)
 
-        # Try SPARQL search for relevant keywords
-        try:
-            results = self._sparql_search(query, limit)
-        except Exception as e:
-            print(f"SPARQL search failed: {e}")
-
-        # If SPARQL returns nothing, use keyword-based direct lookup
+        # If the search returns nothing, a few well-known documents can still be listed.
         if not results:
             results = self._direct_search(query, limit)
+            if results:
+                report("EUR-Lex search returned nothing. These documents come from a built-in list.")
 
         return results[:limit]
 
@@ -101,6 +98,8 @@ class EurLexSource:
 
             # Parse XML response
             root = ET.fromstring(resp.content)
+            if root.tag != "{http://www.w3.org/2005/sparql-results#}sparql":
+                raise ValueError("unexpected response without SPARQL results")
 
             # Define namespace
             ns = {"sparql": "http://www.w3.org/2005/sparql-results#"}
@@ -133,7 +132,7 @@ class EurLexSource:
                     })
 
         except Exception as e:
-            print(f"SPARQL parsing failed: {e}")
+            report(f"EUR-Lex search failed: {e}")
 
         return results
 
@@ -144,8 +143,8 @@ class EurLexSource:
         # Map common queries to known CELEX IDs
         known_documents = {
             "AI Act": ("32024R1689", "Regulation 2024/1689 on Artificial Intelligence"),
-            "GDPR": ("31995L0046", "Directive 95/46/EC on Data Protection"),
-            "NIS Directive": ("32022D1925", "Directive 2022/2555/EU (NIS2)"),
+            "GDPR": ("32016R0679", "Regulation 2016/679 on Data Protection (GDPR)"),
+            "NIS Directive": ("32022L2555", "Directive 2022/2555 (NIS2)"),
             "Digital Services": ("32022R2065", "Digital Services Act 2022/2065"),
             "DORA": ("32022R2554", "Digital Operational Resilience Act"),
         }
@@ -221,7 +220,7 @@ class EurLexSource:
             return ""
 
         except Exception as e:
-            print(f"Error fetching document: {e}")
+            report(f"Error fetching document: {e}")
             return ""
 
     def _infer_doc_type(self, title: str) -> str:

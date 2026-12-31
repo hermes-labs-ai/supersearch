@@ -24,7 +24,7 @@ jobs:
             resolution: lowest
             suffix: ", minimum"
           - python-version: "3.10"
-            resolution: lowest
+            resolution: highest
             suffix: ", ddgs 9.0.0"
             ddgs: "9.0.0"
           - python-version: "3.10"

@@ -18,6 +18,7 @@ from ddgs import DDGS
 try:
     from supersearch.diagnostics import report
     from supersearch.search import SearchResult, web_search
+    from supersearch.sources import _expected_list, _identified
     from supersearch.trace import query_sent
 except ImportError:
     # Fallback definition for standalone testing
@@ -32,6 +33,12 @@ except ImportError:
 
     def web_search(ddgs, query, *, max_results, deadline=None):
         return list(ddgs.text(query, max_results=max_results)), []
+
+    def _expected_list(data, key):
+        return data[key]
+
+    def _identified(rows, *keys):
+        return [row for row in rows if any(row.get(key) for key in keys)]
 
     report = print
 
@@ -100,10 +107,8 @@ class SSRNSource:
                 )]
 
             resp.raise_for_status()
-            data = resp.json()
-
             results = []
-            for paper in data.get("papers", []):
+            for paper in _identified(_expected_list(resp.json(), "papers"), "id"):
                 title = paper.get("title", "Untitled")
                 ssrn_id = paper.get("id", "")
                 url = f"https://ssrn.com/abstract={ssrn_id}" if ssrn_id else ""
@@ -125,6 +130,7 @@ class SSRNSource:
                 sources=["ssrn_timeout"],
             )]
         except Exception as e:
+            report(f"SSRN search error: {e}")
             return [SearchResult(
                 title=f"SSRN Error: {type(e).__name__}",
                 url=self.BASE_URL,

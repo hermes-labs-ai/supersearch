@@ -13,6 +13,7 @@ Sources:
     - SearXNGSearch: Self-hosted SearXNG meta-search (optional, best coverage)
 """
 
+from collections import Counter
 import os
 import queue as _queue
 import re
@@ -30,7 +31,8 @@ from .diagnostics import capture_diagnostics, report
 DEFAULT_ENGINE_TIMEOUT = 10
 DEFAULT_PARALLEL_TIMEOUT = 15
 
-# Sent to the public APIs of Hacker News, GitHub and arXiv, so they can tell who is calling.
+# Sent to the public APIs of Hacker News, GitHub, arXiv and Semantic Scholar, so they can tell
+# who is calling.
 API_USER_AGENT = f"supersearch/{__version__} (+https://github.com/hermes-labs-ai/supersearch)"
 
 
@@ -185,9 +187,13 @@ def _expected_list(data: object, key: str, total: str | None = None) -> list:
 
     An error object in valid JSON must not read as a search without matches. Neither must
     an empty list next to a match count, in the field ``total``, that is above zero.
+    ``key`` can be a path, such as ``results.companies``.
     """
     fields = data if isinstance(data, dict) else {}
-    rows = fields.get(key)
+    rows = data
+    for part in key.split("."):
+        rows = rows.get(part) if isinstance(rows, dict) else None
+    key = part
     if not isinstance(rows, list):
         text = next((fields[k] for k in ("message", "error") if isinstance(fields.get(k), str)), "")
         detail = f": {text[:200]}" if text else ""
@@ -196,6 +202,17 @@ def _expected_list(data: object, key: str, total: str | None = None) -> list:
     if not rows and type(count) is int and count > 0:
         raise ValueError(f"empty list of {key} although the service reports {count} matches")
     return rows
+
+
+def _identified(rows: list, *keys: str) -> list[dict]:
+    """Keep the records that have one of ``keys``. Without an ID there is no real link to them."""
+    kept = [
+        row for row in rows
+        if isinstance(row, dict) and any(str(row.get(key) or "").strip() for key in keys)
+    ]
+    if skipped := len(rows) - len(kept):
+        report(f"Skipped {skipped} result(s) without an ID")
+    return kept
 
 
 def _is_public(repository: object) -> bool:
@@ -261,8 +278,8 @@ class HackerNewsSearch:
             resp.raise_for_status()
             hits = _expected_list(resp.json(), "hits", total="nbHits")
             results = []
-            for hit in hits:
-                item_id = hit.get("objectID", "")
+            for hit in _identified(hits, "objectID"):
+                item_id = hit["objectID"]
                 url = f"https://news.ycombinator.com/item?id={item_id}"
                 title = (
                     hit.get("title") or hit.get("comment_text", "")[:80] or "HN Comment"
@@ -548,13 +565,15 @@ class SemanticScholarSearch:
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
-                headers=antidetect.random_headers(),
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/json"},
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
             data = resp.json()
+            if isinstance(data, dict) and "data" not in data and data.get("total") == 0:
+                return []  # Without matches, the list can be left out.
             results = []
-            for paper in data.get("data", []):
+            for paper in _identified(_expected_list(data, "data", total="total"), "url", "paperId"):
                 title = paper.get("title", "")
                 url = (
                     paper.get("url")
@@ -677,12 +696,26 @@ class SearXNGSearch:
             )
             resp.raise_for_status()
             data = resp.json()
+            rows = _expected_list(data, "results")
             results = []
-            for item in data.get("results", [])[:max_results]:
+            for item in rows[:max_results]:
                 title = item.get("title", "")
                 url = item.get("url", "")
                 snippet = item.get("content", "")
                 results.append(SearchResult(title=title, url=url, snippet=snippet))
+
+            log = trace.engine_log()
+            for name, count in Counter(row.get("engine") for row in rows).items():
+                if isinstance(name, str) and name:
+                    log.answered(name, count)
+            silent = []
+            for entry in data.get("unresponsive_engines") or []:
+                name, reason = (*entry, "")[:2] if isinstance(entry, (list, tuple)) else (entry, "")
+                if name:
+                    log.failed(str(name), str(reason) or "failed")
+                    silent.append(f"{name} ({reason})" if reason else str(name))
+            if silent and len(results) < max_results:
+                report(f"SearXNG got no answer from: {', '.join(sorted(silent))}")
             return results
         except Exception as e:
             report(f"SearXNG search error: {e}")
@@ -717,9 +750,8 @@ class MarginaliaSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            data = resp.json()
             results = []
-            for item in data.get("results", [])[:max_results]:
+            for item in _expected_list(resp.json(), "results")[:max_results]:
                 title = item.get("title", "") or item.get("url", "")
                 url = item.get("url", "")
                 snippet = item.get("description", "") or ""
@@ -761,7 +793,7 @@ class WibySearch:
             resp.raise_for_status()
             data = resp.json()
             # Wiby returns a list of {URL, Title, Snippet}
-            entries = data if isinstance(data, list) else data.get("results", [])
+            entries = data if isinstance(data, list) else _expected_list(data, "results")
             results = []
             for item in entries[:max_results]:
                 url = item.get("URL") or item.get("url", "")
@@ -808,13 +840,7 @@ class QwantSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            data = resp.json()
-            mainline = (
-                data.get("data", {})
-                .get("result", {})
-                .get("items", {})
-                .get("mainline", [])
-            )
+            mainline = _expected_list(resp.json(), "data.result.items.mainline")
             results: list[SearchResult] = []
             for group in mainline:
                 if group.get("type") != "web":
@@ -838,34 +864,45 @@ class QwantSearch:
 # Parts of a page that asks visitors to prove they are human. Only markup counts, because
 # the word "captcha" in the text may come from the query. A script's address is left out,
 # because Cloudflare adds a "challenge-platform" script to ordinary pages too. Its id
-# counts: Startpage's bot check (Anubis) is known by <script id="anubis_challenge">.
-_CHALLENGE_XPATH = " | ".join(
-    f"//{tag}[contains(translate(@{attribute}, 'ACEGHLNPT', 'aceghlnpt'), '{marker}')]"
-    for tag, attribute in (
-        ("form", "action"), ("form", "id"), ("iframe", "src"),
-        ("div", "id"), ("div", "class"), ("input", "name"), ("script", "id"),
+# counts: Startpage's bot check (Anubis) is known by <script id="anubis_challenge">. The query
+# string and fragment of an address are left out too, because they can hold the search.
+def _challenge_xpath(axis: str) -> str:
+    return " | ".join(
+        f"{axis}{tag}[contains(translate("
+        f"substring-before(concat(substring-before(concat(@{attribute}, '?'), '?'), '#'), '#'), "
+        f"'ACEGHLNPT', 'aceghlnpt'), '{marker}')]"
+        for tag, attribute in (
+            ("form", "action"), ("form", "id"), ("iframe", "src"),
+            ("div", "id"), ("div", "class"), ("input", "name"), ("script", "id"),
+        )
+        for marker in ("captcha", "challenge")
     )
-    for marker in ("captcha", "challenge")
-)
+
+
+_CHALLENGE_XPATH = _challenge_xpath("//")
+_IN_CHALLENGE_XPATH = _challenge_xpath("ancestor-or-self::") + " | " + _challenge_xpath("descendant::")
 _ECOSIA_RESULT_XPATH = (
     "//article[.//a[@data-test-id='result-link']] | //div[contains(@class,'result__body')]"
+)
+_STARTPAGE_LINK_XPATH = (
+    "//a[contains(@class,'w-gl__result-url') or contains(@class,'result-link')]"
 )
 
 
 def _checked_page(
-    engine: str, html_text: str, results: list[SearchResult], result_xpath: str | None = None
+    engine: str, html_text: str, results: list[SearchResult], result_xpath: str
 ) -> list[SearchResult]:
     """Report a page from which no results were read, and say if it is a captcha page.
 
-    ``result_xpath`` finds real result blocks, for an engine whose parser can fall back to
-    any link. Links from a captcha page are not results.
+    ``result_xpath`` finds the engine's own result markup. If a captcha page has none, any
+    links that the parser found there are not results.
     """
     from lxml import html as lxml_html
 
     challenge = False
     try:
         tree = lxml_html.fromstring(html_text)
-        if not results or (result_xpath and not tree.xpath(result_xpath)):
+        if not results or not tree.xpath(result_xpath):
             challenge = bool(tree.xpath(_CHALLENGE_XPATH))
     except Exception:
         pass
@@ -887,8 +924,8 @@ class EcosiaSearch:
     Search via Ecosia's HTML page. Backed by Bing.
     No auth, but we scrape the rendered result list with lxml.
 
-    Parsing is deliberately lenient — each candidate ``<article>`` or ``.result``
-    block can change over time. Missing selectors return [] rather than crash.
+    Only Ecosia's own result blocks count. If that markup changes, the page is reported as
+    unreadable. Any other link on it could belong to a block page.
     """
 
     BASE_URL = "https://www.ecosia.org/search"
@@ -913,8 +950,6 @@ class EcosiaSearch:
 def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResult]:
     """Extract (title, url, snippet) triples from an Ecosia SERP.
 
-    Defensive: Ecosia's markup evolves. We look for any anchor that has a
-    plausible result-wrapper ancestor and falls back to any external href.
     Factored out so tests can feed fixture HTML directly.
     """
     from lxml import html as lxml_html
@@ -926,12 +961,9 @@ def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResul
 
     results: list[SearchResult] = []
     seen: set[str] = set()
-    # Prefer the structured result containers; fall back to any main-content anchor.
-    candidates = tree.xpath(_ECOSIA_RESULT_XPATH)
-    if not candidates:
-        candidates = tree.xpath("//main//a[starts-with(@href,'http')]/ancestor::*[1]")
-
-    for node in candidates:
+    for node in tree.xpath(_ECOSIA_RESULT_XPATH):
+        if node.xpath(_IN_CHALLENGE_XPATH):
+            continue
         link = node.xpath(".//a[@data-test-id='result-link'][1]")
         if not link:
             link = node.xpath(".//a[starts-with(@href,'http')][1]")
@@ -983,7 +1015,7 @@ class StartpageSearch:
             )
             resp.raise_for_status()
             results = _parse_startpage_html(resp.text, max_results=max_results)
-            return _checked_page("Startpage", resp.text, results)
+            return _checked_page("Startpage", resp.text, results, _STARTPAGE_LINK_XPATH)
         except Exception as e:
             report(f"Startpage search error: {e}")
             return []
@@ -1005,6 +1037,8 @@ def _parse_startpage_html(html_text: str, max_results: int = 5) -> list[SearchRe
         "//div[contains(@class,'w-gl__result') or contains(@class,'result')][.//a]"
     )
     for node in containers:
+        if node.xpath(_IN_CHALLENGE_XPATH):
+            continue
         link = node.xpath(
             ".//a[contains(@class,'w-gl__result-url') or contains(@class,'result-link')][1]"
         )

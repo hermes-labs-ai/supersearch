@@ -1,5 +1,6 @@
 """A receipt says what each source did. All HTTP is replaced."""
 
+import io
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -359,7 +360,7 @@ LONG = "open source Python library for structured LLM output with Pydantic"
     ],
 )
 def test_receipt_holds_the_query_that_was_sent(monkeypatch, source, field, sent):
-    asked = _http(monkeypatch, json=lambda: {"items": [], "hits": []}, content=ATOM % b"")
+    asked = _http(monkeypatch, json=lambda: {"items": [], "hits": [], "data": []}, content=ATOM % b"")
     receipt, leg = _one(source, LONG)
 
     assert asked[0][1]["params"][field] == sent
@@ -422,6 +423,121 @@ def test_an_answer_that_is_not_a_result_list_is_failed(monkeypatch, source, fiel
     assert reason in leg["diagnostics"][0]
 
 
+EXPECTED_LISTS = {
+    # source: (key named in the diagnostic, a true empty answer, matches reported but not sent)
+    "hn": ("hits", {"nbHits": 0, "hits": []}, {"nbHits": 7, "hits": []}),
+    "github": ("items", {"total_count": 0, "items": []}, {"total_count": 7, "items": []}),
+    "github_deep": ("items", {"total_count": 0, "items": []}, {"total_count": 7, "items": []}),
+    "semantic_scholar": ("data", {"total": 0, "offset": 0}, {"total": 7, "data": []}),
+    "searxng": ("results", {"results": []}, None),
+    "marginalia": ("results", {"results": []}, None),
+    "wiby": ("results", [], None),
+    "qwant": ("mainline", {"data": {"result": {"items": {"mainline": []}}}}, None),
+    "ssrn": ("papers", {"papers": []}, None),
+    "opencorp": ("companies", {"results": {"companies": []}}, None),
+    "edgar": ("results", {"results": []}, None),
+}
+
+
+def _json(monkeypatch, body):
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    asked = _http(monkeypatch, json=lambda: body, text=json.dumps(body))
+    monkeypatch.setattr(
+        "supersearch.sources_ext.corp_signal_source.urlopen",
+        lambda request, timeout: io.BytesIO(json.dumps(body).encode()),
+    )
+    return asked
+
+
+@pytest.mark.parametrize("body", [{"message": "index unavailable"}, {"error": "over quota"}, None, 7])
+@pytest.mark.parametrize("source", sorted(EXPECTED_LISTS))
+def test_an_answer_without_the_expected_list_is_failed(monkeypatch, source, body):
+    _json(monkeypatch, body)
+    receipt, leg = _one(source)
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("unavailable", "failed", 0)
+    assert f"list of {EXPECTED_LISTS[source][0]}" in leg["diagnostics"][0]
+    if isinstance(body, dict):
+        assert next(iter(body.values())) in leg["diagnostics"][0]
+
+
+@pytest.mark.parametrize("source", sorted(EXPECTED_LISTS))
+def test_an_empty_list_is_completed_unless_matches_were_reported(monkeypatch, source):
+    _, empty, lost = EXPECTED_LISTS[source]
+    _json(monkeypatch, empty)
+    receipt, leg = _one(source)
+    assert (receipt["status"], leg["status"], leg["diagnostics"]) == ("no_results", "completed", [])
+    if lost:
+        _json(monkeypatch, lost)
+        _, leg = _one(source)
+        assert leg["status"] == "failed" and "reports 7 matches" in leg["diagnostics"][0]
+
+
+@pytest.mark.parametrize(
+    ("source", "body"),
+    [
+        ("hn", {"hits": [{}, {"objectID": " "}, None, {"objectID": "1", "title": "Kept"}]}),
+        ("semantic_scholar", {"data": [{"title": "x"}, {"paperId": ""}, None,
+                                       {"paperId": "ab12", "title": "Kept"}]}),
+        ("ssrn", {"papers": [{"title": "x"}, {"id": ""}, None, {"id": 1, "title": "Kept"}]}),
+        ("edgar", {"results": [{"company_name": "x"}, {"cik_str": "1"}, None,
+                               {"cik_str": "1", "accession_number": "0-1", "company_name": "Kept"}]}),
+    ],
+)
+def test_no_link_is_made_up_for_a_record_without_an_id(monkeypatch, source, body):
+    _json(monkeypatch, body)
+    receipt, leg = _one(source, max_per_source=5)
+    assert (leg["status"], leg["result_count"]) == ("degraded", 1)
+    assert "3 result(s) without an ID" in leg["diagnostics"][0]
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_searxng_names_its_unresponsive_engines(monkeypatch, count):
+    rows = [{"title": "t", "url": f"https://e.example/{i}", "engine": "bing"} for i in range(count)]
+    _json(monkeypatch, {
+        "results": rows, "unresponsive_engines": [["google", "CAPTCHA"], ["qwant", "timeout"]],
+    })
+    _, leg = _one("searxng", max_per_source=3)
+    assert [(e["name"], e["outcome"], e["result_count"]) for e in leg["engines"]] == [
+        ("bing", "results", count), ("google", "error", 0), ("qwant", "no_answer", 0)]
+    if count == 3:  # As with DDGS, a refusal that cost nothing does not degrade the source.
+        assert (leg["status"], leg["diagnostics"]) == ("completed", [])
+    else:
+        assert leg["status"] == "degraded"
+        assert "google (CAPTCHA), qwant (timeout)" in leg["diagnostics"][0]
+
+
+SPARQL = '<sparql xmlns="http://www.w3.org/2005/sparql-results#"><results>%s</results></sparql>'
+EU_ROW = (
+    '<result><binding name="celex"><literal>32024R1689</literal></binding>'
+    '<binding name="title"><literal>AI Act</literal></binding></result>'
+)
+
+
+@pytest.mark.parametrize(
+    ("query", "status", "page", "state", "count", "said"),
+    [
+        ("q", 503, "", "failed", 0, "503"),
+        ("q", 200, "<html><body>maintenance</body></html>", "failed", 0, "SPARQL"),
+        ("q", 200, "not xml", "failed", 0, "EUR-Lex search failed"),
+        ("GDPR", 503, "", "degraded", 1, "built-in"),
+        ("GDPR", 200, SPARQL % "", "degraded", 1, "built-in"),
+        ("q", 200, SPARQL % "", "completed", 0, ""),
+        ("q", 200, SPARQL % EU_ROW, "completed", 1, ""),
+    ],
+)
+def test_eurlex_reports_a_failed_search(monkeypatch, capsys, query, status, page, state, count, said):
+    response = Mock(status_code=status, content=page.encode())
+    if status != 200:
+        response.raise_for_status.side_effect = RuntimeError(f"HTTP {status}")
+    monkeypatch.setattr("requests.Session.post", lambda *args, **options: response)
+    receipt, leg = _one("eurlex", query)
+    assert (leg["status"], leg["result_count"]) == (state, count)
+    assert said in " ".join(leg["diagnostics"])
+    assert capsys.readouterr().out == ""
+    if query == "GDPR":
+        assert "32016R0679" in receipt["results"][0]["url"]
+
+
 @pytest.mark.parametrize("source", ["hn", "github", "arxiv"])
 def test_a_true_empty_answer_is_still_completed(monkeypatch, source):
     _http(
@@ -461,6 +577,45 @@ def test_a_page_without_results_is_not_completed(monkeypatch, source, page, reas
 
     assert (receipt["status"], leg["status"], receipt["results"]) == ("unavailable", "failed", [])
     assert reason in leg["diagnostics"][0]
+
+
+HELP = '<a href="https://help.example/">Help</a>'
+LAYOUTS = {
+    "ecosia": '<article><a data-test-id="result-link" href="https://e.example/">A</a></article>',
+    "startpage": '<div class="result"><a class="result-link" href="https://e.example/">A</a></div>',
+}
+
+
+@pytest.mark.parametrize("source", ["startpage", "ecosia"])
+@pytest.mark.parametrize(
+    "page",
+    [
+        f"<main><p>Verify that you are human. {HELP}</p></main>",
+        f'<main><div class="captcha result"><p>{HELP}</p></div></main>',
+        f'<div class="result__body"><form action="/captcha">{HELP}</form></div>',
+        f'<div id="challenge-box"><article class="result">{HELP}</article></div>',
+        f'<form id="captcha-form"></form><div class="result-note">{HELP}</div>',
+        '<div class="captcha">' + LAYOUTS["ecosia"] + LAYOUTS["startpage"] + "</div>",
+    ],
+)
+def test_links_on_a_challenge_page_are_not_results(monkeypatch, source, page):
+    _http(monkeypatch, text=f"<html><body>{page}</body></html>")
+    receipt, leg = _one(source)
+    assert (receipt["status"], leg["status"], receipt["results"]) == ("unavailable", "failed", [])
+
+
+@pytest.mark.parametrize("source", ["startpage", "ecosia"])
+@pytest.mark.parametrize(
+    "tag", ['form action="/search?q=captcha"', 'iframe src="/ad?q=challenge"',
+            'form action="/search#captcha"'],
+)
+def test_a_query_about_captchas_is_not_a_challenge(monkeypatch, source, tag):
+    _http(monkeypatch, text=f"<html><body><{tag}></{tag.split()[0]}></body></html>")
+    _, leg = _one(source)
+    assert "blocked or empty, cannot tell" in leg["diagnostics"][0]
+    _http(monkeypatch, text=f"<html><body><{tag}></{tag.split()[0]}>{LAYOUTS[source]}</body></html>")
+    _, leg = _one(source)
+    assert (leg["status"], leg["result_count"]) == ("completed", 1)
 
 
 def test_real_results_next_to_a_captcha_widget_are_kept(monkeypatch):
@@ -505,9 +660,9 @@ def test_a_cache_entry_without_a_usable_time_is_ignored(tmp_path, stored_at):
 # --- Identity ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("source", ["hn", "github", "arxiv", "github_deep"])
+@pytest.mark.parametrize("source", ["hn", "github", "arxiv", "github_deep", "semantic_scholar"])
 def test_public_apis_are_told_who_is_calling(monkeypatch, source):
-    asked = _http(monkeypatch, json=lambda: {"hits": [], "items": []}, content=ATOM % b"")
+    asked = _http(monkeypatch, json=lambda: {"hits": [], "items": [], "data": []}, content=ATOM % b"")
     _one(source)
 
     headers = asked[0][1]["headers"]

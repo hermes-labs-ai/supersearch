@@ -6,6 +6,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from ..sources import _expected_list, _identified
 from ..trace import query_sent
 
 
@@ -49,7 +50,7 @@ class OpenCorporatesSource:
             return [{"error": f"Invalid JSON from OpenCorporates: {e}", "source": "opencorp"}]
 
         results = []
-        companies = data.get("results", {}).get("companies", [])
+        companies = _expected_list(data, "results.companies")
 
         for company in companies[:max_results]:
             record = {
@@ -100,9 +101,9 @@ class SECEdgarSource:
             return [{"error": f"Invalid JSON from SEC EDGAR: {e}", "source": "edgar"}]
 
         results = []
-        filings = data.get("results", [])
+        filings = _expected_list(data, "results")
 
-        for filing in filings[:max_results]:
+        for filing in _identified(filings[:max_results], "accession_number"):
             record = {
                 "company": filing.get("company_name", ""),
                 "cik": filing.get("cik_str", ""),
