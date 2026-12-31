@@ -24,6 +24,8 @@ import socket, sys, time
 sys.path.insert(0, sys.argv.pop(1))
 def denied(*args, **kwargs): raise AssertionError("network used")
 socket.socket.connect = socket.create_connection = socket.getaddrinfo = denied
+import primp  # The client of ddgs is native code, which the line above does not stop.
+primp.Client = denied
 from supersearch import product, sources
 from supersearch.__main__ import main
 from supersearch.diagnostics import report
@@ -50,9 +52,14 @@ def stub(name):
             return [SearchResult(f"{name} {i} {query}", f"https://{name}.example/{i}", text,
                                  sources=[name]) for i in range(max_results)]
     return Stub
-from supersearch.search import DuckDuckGoSearch as RealWebSearch
-import ddgs
-ddgs.DDGS.text = lambda self, query, **options: [{"title": "T", "href": "https://e.example/", "body": ""}]
+from supersearch.search import DuckDuckGoSearch
+class FakeDdgs:
+    def text(self, query, **options):
+        return [{"title": "T", "href": "https://e.example/", "body": ""}]
+class RealWebSearch(DuckDuckGoSearch):
+    def __init__(self):
+        super().__init__()
+        self.ddgs = FakeDdgs()
 stubs = {name: stub(name) for name in sources._source_map()}
 product._source_map = sources._source_map = lambda: stubs
 if "no-watcher" in sys.argv:
@@ -190,7 +197,7 @@ def test_searches_are_saved_only_on_request(monkeypatch, tmp_path, extra, saved)
         return tool, [receipt_of(reply) for reply in replies]
 
     monkeypatch.setattr(sys.modules[__name__], "SERVER", SERVER.replace(
-        "import socket", f"import os; os.environ['SUPERSEARCH_CACHE_DIR'] = {str(tmp_path)!r}\nimport socket", 1))
+        "import socket,", f"import os; os.environ['SUPERSEARCH_CACHE_DIR'] = {str(tmp_path)!r}\nimport socket,", 1))
     tool, (first, second) = with_client(scenario, *extra)
     assert bool(list(tmp_path.iterdir())) == saved
     assert second["sources"][0]["from_cache"] == saved
