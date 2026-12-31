@@ -85,6 +85,7 @@ def test_github_search_parses_repos():
             {
                 "full_name": "org/repo",
                 "html_url": "https://github.com/org/repo",
+                "private": False,
                 "stargazers_count": 100,
                 "description": "a thing",
             },

@@ -277,7 +277,7 @@ def test_a_true_empty_answer_is_still_completed(monkeypatch, source):
 
 
 def test_incomplete_github_results_are_degraded(monkeypatch):
-    item = {"full_name": "a/b", "html_url": "https://github.com/a/b"}
+    item = {"full_name": "a/b", "html_url": "https://github.com/a/b", "private": False}
     _http(monkeypatch, json=lambda: {"incomplete_results": True, "items": [item]})
     receipt, leg = _one("github")
 
@@ -366,6 +366,72 @@ def test_a_blocked_page_is_asked_once(monkeypatch, source, status):
 
     assert len(asked) == 1
     assert leg["status"] == "failed" and str(status) in leg["diagnostics"][0]
+
+
+# --- Private repositories -------------------------------------------------------
+
+
+def _github_repo(name, **visibility):
+    return {
+        "full_name": f"acme/{name}", "name": name, "owner": {"login": "acme"},
+        "html_url": f"https://github.com/acme/{name}", "description": f"{name} text", **visibility,
+    }
+
+
+@pytest.mark.parametrize("token", [None, "stub-token"])
+@pytest.mark.parametrize("source", ["github", "github_deep"])
+def test_private_repositories_never_reach_the_receipt(monkeypatch, source, token):
+    if token:
+        monkeypatch.setenv("GITHUB_TOKEN", token)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    repos = [
+        _github_repo("secret-a", private=True, visibility="private"),
+        _github_repo("secret-b"),  # Not marked either way.
+        _github_repo("secret-c", private=False, visibility="internal"),
+        _github_repo("open", private=False, visibility="public"),
+    ]
+    asked = []
+
+    def get(url, **options):
+        asked.append((url, options))
+        if "/search/" in url:
+            data = {"total_count": 4, "items": repos}
+        elif url.endswith("/issues"):
+            data = [{"title": "Issue", "html_url": "https://github.com/acme/open/issues/1"}]
+        else:
+            data = {"download_url": "https://example.org/readme"}
+        return Mock(status_code=200, headers={}, json=lambda: data)
+
+    monkeypatch.setattr("requests.get", get)
+    receipt, leg = _one(source)
+
+    assert "secret" not in json.dumps(receipt)
+    assert not any("secret" in url for url, _ in asked)  # No details were fetched.
+    assert receipt["results"] and all("/open" in row["url"] for row in receipt["results"])
+    assert (leg["status"], "3" in leg["diagnostics"][0]) == ("degraded", True)
+    # With a login, GitHub is also asked for public repositories only.
+    assert leg["query_sent"] == asked[0][1]["params"]["q"] == ("q is:public" if token else "q")
+
+
+@pytest.mark.parametrize("kind", ["code", "commits"])
+def test_other_github_searches_skip_private_repositories(monkeypatch, kind):
+    monkeypatch.setenv("GITHUB_TOKEN", "stub-token")
+    items = [
+        {"name": n, "html_url": f"https://github.com/acme/{n}", "repository": {"private": p}}
+        for n, p in (("secret", True), ("open", False))
+    ]
+    _http(monkeypatch, json=lambda: {"items": items})
+    assert [hit.title for hit in sources.GitHubSearch().search("q", kind=kind)] == ["open"]
+
+
+def test_issue_searches_do_not_use_the_login(monkeypatch):
+    # GitHub does not say whether an issue belongs to a private repository.
+    monkeypatch.setenv("GITHUB_TOKEN", "stub-token")
+    asked = _http(monkeypatch, json=lambda: {"items": []})
+    sources.GitHubSearch().search("q", kind="issues")
+    sources._source_map()["github_deep"]()._inner.search_issues("q")
+    assert len(asked) == 2
+    assert not any("Authorization" in options["headers"] for _, options in asked)
 
 
 # --- Older receipts ------------------------------------------------------------

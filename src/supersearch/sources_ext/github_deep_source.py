@@ -3,7 +3,7 @@ import time
 import requests
 from typing import Optional
 
-from ..sources import API_USER_AGENT
+from ..sources import API_USER_AGENT, _expected_list, _public_only
 from ..trace import query_sent
 
 
@@ -30,7 +30,9 @@ class GitHubDeepSource:
         self.rate_limited = False
         self._errors: list[str] = []
 
-        # Step 1: Search repos
+        # Step 1: Search repos. A login can also see private ones, which must stay out.
+        if self.token:
+            query += " is:public"
         repo_params = {
             "q": query,
             "sort": "stars",
@@ -53,7 +55,11 @@ class GitHubDeepSource:
                 return {"results": results, "rate_limited": True}
 
             resp.raise_for_status()
-            repos = resp.json().get("items", [])
+            data = resp.json()
+            # Checked here, so that nothing more is requested about a private repository.
+            repos = _public_only(_expected_list(data, "items", total="total_count"))
+            if data.get("incomplete_results"):
+                self._errors.append("GitHub stopped at its own time limit, so matches may be missing")
         except Exception as e:
             return {"results": [], "error": str(e), "rate_limited": False}
 
@@ -119,10 +125,11 @@ class GitHubDeepSource:
 
         try:
             time.sleep(self.RATE_LIMIT_SLEEP)
+            # An issue does not say whether its repository is private, so search logged out.
             resp = requests.get(
                 f"{self.GITHUB_API}/search/issues",
                 params=params,
-                headers=self.headers,
+                headers={k: v for k, v in self.headers.items() if k != "Authorization"},
                 timeout=10,
             )
 
@@ -131,7 +138,7 @@ class GitHubDeepSource:
                 return {"results": [], "rate_limited": True}
 
             resp.raise_for_status()
-            issues = resp.json().get("items", [])
+            issues = _expected_list(resp.json(), "items", total="total_count")
         except Exception as e:
             return {"results": [], "error": str(e), "rate_limited": False}
 
@@ -231,7 +238,9 @@ class GitHubDeepSource:
 
         try:
             time.sleep(self.RATE_LIMIT_SLEEP)
-            resp = requests.get(url, headers=self.headers, timeout=10)
+            # Without the token: only public pages may be read.
+            headers = {k: v for k, v in self.headers.items() if k != "Authorization"}
+            resp = requests.get(url, headers=headers, timeout=10)
             resp.raise_for_status()
             return resp.text
         except Exception as e:

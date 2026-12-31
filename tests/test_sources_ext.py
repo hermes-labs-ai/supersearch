@@ -463,7 +463,7 @@ def test_github_deep_search_skips_nonexistent_wiki_contents_api(monkeypatch):
         calls.append(url)
         if url.endswith("/search/repositories"):
             return Response({"items": [
-                {"owner": {"login": "example"}, "name": f"repo-{i}"}
+                {"owner": {"login": "example"}, "name": f"repo-{i}", "private": False}
                 for i in range(3)
             ]})
         if url.endswith("/issues"):
@@ -497,7 +497,7 @@ def test_github_deep_partial_request_failure_is_degraded(monkeypatch):
     def get(url, **kwargs):
         if url.endswith("/search/repositories"):
             return Response(200, {"items": [{
-                "owner": {"login": "example"}, "name": "project"
+                "owner": {"login": "example"}, "name": "project", "private": False
             }]})
         if url.endswith("/issues"):
             return Response(503)

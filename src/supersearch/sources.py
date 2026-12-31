@@ -180,17 +180,42 @@ def _trim_query(query: str, max_keywords: int = 5) -> str:
     return " ".join(keywords[:max_keywords])
 
 
-def _expected_list(data: object, key: str) -> list:
+def _expected_list(data: object, key: str, total: str | None = None) -> list:
     """Return the result list of an API response, or raise if it is not one.
 
-    An error object in valid JSON must not read as a search without matches.
+    An error object in valid JSON must not read as a search without matches. Neither must
+    an empty list next to a match count, in the field ``total``, that is above zero.
     """
-    rows = data.get(key) if isinstance(data, dict) else None
+    fields = data if isinstance(data, dict) else {}
+    rows = fields.get(key)
     if not isinstance(rows, list):
-        message = data.get("message") if isinstance(data, dict) else None
-        detail = f": {message[:200]}" if isinstance(message, str) else ""
+        text = next((fields[k] for k in ("message", "error") if isinstance(fields.get(k), str)), "")
+        detail = f": {text[:200]}" if text else ""
         raise ValueError(f"unexpected response without a list of {key}{detail}")
+    count = fields.get(total) if total else None
+    if not rows and type(count) is int and count > 0:
+        raise ValueError(f"empty list of {key} although the service reports {count} matches")
     return rows
+
+
+def _is_public(repository: object) -> bool:
+    """Whether GitHub marks a repository as public. Without a mark, assume it is not."""
+    return (
+        isinstance(repository, dict)
+        and repository.get("private") is False
+        and repository.get("visibility", "public") == "public"
+    )
+
+
+def _public_only(items: list, repository_key: str | None = None) -> list:
+    """Drop repositories that a login can see and the public cannot. Say how many, not which."""
+    public = [
+        item for item in items
+        if isinstance(item, dict) and _is_public(item.get(repository_key) if repository_key else item)
+    ]
+    if left_out := len(items) - len(public):
+        report(f"GitHub search left out {left_out} result(s) not marked as public")
+    return public
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +259,7 @@ class HackerNewsSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            hits = _expected_list(resp.json(), "hits")
+            hits = _expected_list(resp.json(), "hits", total="nbHits")
             results = []
             for hit in hits:
                 item_id = hit.get("objectID", "")
@@ -302,14 +327,22 @@ class GitHubSearch:
             query: Search query
             max_results: Max results
             kind: 'repositories', 'code', 'issues', 'commits'
+
+        Only public repositories are returned, whatever the token can see.
         """
         query = _trim_query(query, max_keywords=4)
+        headers = dict(self.extra_headers)
+        if kind == "repositories" and self.token:
+            query += " is:public"
+        elif kind == "issues":
+            # An issue does not say whether its repository is private, so search logged out.
+            headers.pop("Authorization", None)
         try:
             trace.query_sent(query)
             resp = requests.get(
                 f"{self.BASE_URL}/{kind}",
                 params={"q": query, "per_page": max_results},
-                headers=self.extra_headers,
+                headers=headers,
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             if resp.status_code == 429 or (
@@ -328,7 +361,9 @@ class GitHubSearch:
                 return []
             resp.raise_for_status()
             data = resp.json()
-            items = _expected_list(data, "items")
+            items = _expected_list(data, "items", total="total_count")
+            if kind != "issues":
+                items = _public_only(items, None if kind == "repositories" else "repository")
             if data.get("incomplete_results"):
                 report(
                     "GitHub search incomplete: GitHub stopped at its own time limit, "
