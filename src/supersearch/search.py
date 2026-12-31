@@ -138,23 +138,32 @@ def _watched(
 def _logged_engine(
     engine: Any, end: float | None, timeout: float | None, log: trace.EngineLog
 ) -> Any:
-    """Copy one engine so that its requests and its answer end up in ``log``."""
+    """Copy one engine so that its requests and its answer end up in ``log``.
+
+    An engine that does not allow this is returned as it is, and the log says so.
+    """
     name = _engine_name(engine)
-    engine = copy.copy(_watched(engine, end, timeout, log, name))
-    ask = engine.search
 
     def search(*args: Any, **kwargs: Any) -> Any:
         log.asked(name)
         try:
             hits = ask(*args, **kwargs)
+            if hits is not None and not isinstance(hits, list):
+                hits = list(hits)
         except BaseException as exc:
             log.failed(name, exc)
             raise
         log.answered(name, len(hits or []))
         return hits
 
-    engine.search = search
-    return engine
+    try:
+        watched = copy.copy(_watched(engine, end, timeout, log, name))
+        ask = watched.search
+        watched.search = search
+    except Exception:  # A ddgs release with other internals must not cost the results.
+        log.not_seen(name)
+        return engine
+    return watched
 
 
 class _Turns:
@@ -186,11 +195,17 @@ class _Turns:
 
     def wrap(self, engines: list[Any]) -> list[Any]:
         self._left = len(engines)
-        wrapped = [copy.copy(engine) for engine in engines]
-        for turn, engine in zip(wrapped, engines):
+        wrapped = []
+        for engine in engines:
             end = self.deadline + REQUEST_GRACE
-            engine = _logged_engine(engine, end, self._timeout, self._log)
-            turn.search = partial(self._ask, engine)
+            logged = _logged_engine(engine, end, self._timeout, self._log)
+            try:
+                turn = copy.copy(engine)
+                turn.search = partial(self._ask, logged)
+            except Exception:  # It takes no turns, but it can still be asked.
+                self._log.not_seen(_engine_name(engine))
+                turn = engine
+            wrapped.append(turn)
         return wrapped
 
     def _late_hits_suffice(self) -> bool:
@@ -291,10 +306,10 @@ def web_search(
     """Run one ddgs text search and keep its hits if engines stall.
 
     ``deadline`` is a ``time.monotonic()`` value. Without one, ddgs keeps its own
-    timing. Returns the hits, and notes naming the engines that were asked but
-    never answered and those there was no time to ask. Callers report the notes if
-    they are short of results. Without any hits, the notes or the error also say
-    what each engine did, because ddgs says "No results found." either way.
+    timing. Returns the hits, and notes naming the engines that refused, failed, never
+    answered or were not asked for lack of time. Callers report the notes if they are
+    short of results. Without any hits, the notes or the error also say what each
+    engine did, because ddgs says "No results found." either way.
     """
     log = trace.engine_log()
     trace.query_sent(query)
@@ -304,11 +319,14 @@ def web_search(
         explanation = log.explain_no_results()
         if "No results found" not in str(exc):
             if not log.rows():  # It failed before any engine was asked.
+                trace.query_sent(None)
                 raise
             explanation = f"{exc}. {explanation}"
         raise DDGSException(explanation) from exc
+    if rows:
+        return rows, [*notes, *log.explain_short_results()]
     # The notes already name engines that were silent or never asked.
-    if not rows and (
+    if (
         not notes or any(row["outcome"] not in ("no_answer", "not_asked") for row in log.rows())
     ):
         notes = [*notes, log.explain_no_results()]
@@ -324,29 +342,48 @@ def _web_search(
     options: dict[str, Any],
 ) -> tuple[list[dict], list[str]]:
     get_engines = getattr(ddgs, "_get_engines", None)
-    if deadline is not None and get_engines is None:
+    if get_engines is None:
         # ddgs 9.0 asks one engine, on this thread, so there are no turns to share.
-        end = deadline + REQUEST_GRACE
+        end = None if deadline is None else deadline + REQUEST_GRACE
         engines = getattr(ddgs, "_engines", None)
-        ddgs = _watched(ddgs, end, ENGINE_TIMEOUT, log, "ddgs")
-        if engines:
-            ddgs = copy.copy(ddgs)
-            ddgs._engines = {
-                "text": [_logged_engine(e, end, ENGINE_TIMEOUT, log) for e in engines["text"]]
-            }
-    # A limit of 0 means no limit to ddgs.
-    if deadline is None or get_engines is None or max_results < 1:
-        if get_engines is not None and hasattr(type(ddgs), "_get_engines"):
-            ddgs = copy.copy(ddgs)
-            ddgs._get_engines = lambda *args, **kwargs: [
-                _logged_engine(engine, None, None, log) for engine in get_engines(*args, **kwargs)
-            ]
+        try:
+            ddgs = _watched(ddgs, end, ENGINE_TIMEOUT, log, "ddgs")
+            if engines:
+                ddgs = copy.copy(ddgs)
+                ddgs._engines = {
+                    "text": [_logged_engine(e, end, ENGINE_TIMEOUT, log) for e in engines["text"]]
+                }
+        except Exception:
+            log.not_seen("ddgs")
+        rows = list(ddgs.text(query, max_results=max_results, **options))
+        if not engines:  # Nothing else saw how many results the answer held.
+            log.answered("ddgs", len(rows))
+        return rows, []
+
+    # A limit of 0 means no limit to ddgs, so there is no telling when hits suffice.
+    turns = None
+    if deadline is not None and max_results > 0:
+        turns = _Turns(deadline, max_results, getattr(ddgs, "_timeout", None), log)
+
+    def engines_to_ask(*args: Any, **kwargs: Any) -> Any:
+        found = get_engines(*args, **kwargs)
+        if not isinstance(found, list):
+            log.not_seen("ddgs")
+            return found
+        if turns:
+            return turns.wrap(found)
+        return [_logged_engine(engine, None, None, log) for engine in found]
+
+    try:
+        watched = copy.copy(ddgs)
+        watched._get_engines = engines_to_ask
+        ddgs = watched
+    except Exception:
+        log.not_seen("ddgs")
+    if turns is None:
         return list(ddgs.text(query, max_results=max_results, **options)), []
-    turns = _Turns(deadline, max_results, getattr(ddgs, "_timeout", None), log)
-    ddgs = copy.copy(ddgs)
-    ddgs._get_engines = lambda *args, **kwargs: turns.wrap(get_engines(*args, **kwargs))
-    rows: list[dict] = []
     error: DDGSException | None = None
+    rows = []
     try:
         rows = list(ddgs.text(query, max_results=max_results, **options))
     except DDGSException as exc:
@@ -382,8 +419,9 @@ class DuckDuckGoSearch:
             List of SearchResult objects
         """
         # A short scouting pass must not serve as a deeper lookup's cache.
-        # Older entries lack the requested cap, so they are left to expire.
-        cache_key = f"ddgs:{self.backend}:limit={max_results}"
+        # Entries under older keys lack the cap, or may be short because an engine refused.
+        # They are left to expire.
+        cache_key = f"ddgs:{self.backend}:limit={max_results}:whole"
         if self.use_cache:
             cached, cached_at = _cache.get_entry(
                 cache_key, query, ttl_seconds=self.cache_ttl

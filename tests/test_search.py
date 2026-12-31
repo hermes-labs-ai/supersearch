@@ -322,7 +322,9 @@ def test_stall_without_hits_that_ends_before_the_deadline_names_the_engine(web, 
     ("hits", "errors", "status", "count", "diagnostics"),
     [
         ({"wikipedia": _posts("wikipedia", 1)}, (), "completed", 1, []),
-        ({"wikipedia": _posts("wikipedia", 1)}, STALLS, "completed", 1, []),
+        ({"wikipedia": _posts("wikipedia", 1)}, STALLS, "degraded", 1,
+         ["Some DDGS engines refused or failed: "
+          + "; ".join(f"{name} failed" for name in sorted(STALLS))]),
         ({}, (), "failed", 0, ["Error searching: No web results: blocked or empty, cannot tell "
                              f"({_each_engine(UNCLEAR)})"]),
         ({}, LATENCY, "failed", 0, ["Error searching: blocked. No web results: every engine refused "
@@ -386,7 +388,8 @@ def test_engines_are_still_asked_when_no_thread_can_start_for_them(web, monkeypa
 @pytest.mark.parametrize(
     ("hits", "panics", "status", "count", "diagnostics"),
     [
-        ({"wikipedia": _posts("wikipedia", 1)}, ["mojeek"], "completed", 1, []),
+        ({"wikipedia": _posts("wikipedia", 1)}, ["mojeek"], "degraded", 1,
+         ["Some DDGS engines refused or failed: mojeek failed"]),
         ({}, list(LATENCY), "failed", 0, ["Error searching: Panic: index out of range. No web results: "
                                         f"every engine refused or failed ({_each_engine('failed')})"]),
     ],
@@ -573,7 +576,8 @@ def test_engines_of_the_installed_ddgs_keep_their_hits(stalled, monkeypatch):
 
     assert requested.is_set(), f"{second} was never asked"
     assert [hit.url for hit in hits] == [page]
-    assert notes == ([_no_answer([second])] if stalled else [])
+    refused = f"Some DDGS engines refused or failed: {second} HTTP 503"
+    assert notes == [_no_answer([second]) if stalled else refused]
 
 
 def test_a_result_limit_of_zero_still_means_no_limit():

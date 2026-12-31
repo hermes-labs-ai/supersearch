@@ -86,7 +86,7 @@ def test_product_ddgs_discards_relative_redirects_and_reports_degraded_coverage(
     monkeypatch.setattr(cache, "DEFAULT_CACHE_DIR", tmp_cache_dir)
     query = "test software listings"
     assert cache.put(
-        "ddgs:auto:limit=3",
+        "ddgs:auto:limit=3:whole",
         query,
         [{"title": "Relative", "url": "/go/v1/opaque", "snippet": ""}],
     )

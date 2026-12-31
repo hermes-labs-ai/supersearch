@@ -26,7 +26,7 @@ class EngineLog:
 
     def _entry(self, name: str) -> dict[str, Any]:
         return self._engines.setdefault(
-            name, {"statuses": [], "failure": None, "count": None, "asked": True}
+            name, {"statuses": [], "failure": None, "count": None, "asked": True, "seen": True}
         )
 
     def asked(self, name: str) -> None:
@@ -37,14 +37,19 @@ class EngineLog:
         with self._lock:
             self._entry(name)["asked"] = False
 
+    def not_seen(self, name: str) -> None:
+        """This engine could not be watched, so nothing can be said about it."""
+        with self._lock:
+            self._entry(name)["seen"] = False
+
     def responded(self, name: str, status: object) -> None:
         if type(status) is int:
             with self._lock:
                 self._entry(name)["statuses"].append(status)
 
-    def failed(self, name: str, error: BaseException) -> None:
+    def failed(self, name: str, error: BaseException | str) -> None:
         with self._lock:
-            self._entry(name)["failure"] = type(error).__name__
+            self._entry(name)["failure"] = error if isinstance(error, str) else type(error).__name__
 
     def answered(self, name: str, count: int) -> None:
         with self._lock:
@@ -62,7 +67,9 @@ class EngineLog:
             statuses, failure = entry["statuses"], entry["failure"]
             # An engine can send several requests. One that was turned away explains a miss.
             status = next((s for s in statuses if s != 200), statuses[-1] if statuses else None)
-            if entry["count"]:
+            if not entry["seen"]:
+                outcome, status = "not_seen", None
+            elif entry["count"]:
                 outcome, status = "results", statuses[-1] if statuses else None
             elif not entry["asked"]:
                 outcome = "not_asked"
@@ -82,10 +89,23 @@ class EngineLog:
             })
         return rows
 
+    def explain_short_results(self) -> list[str]:
+        """Name the engines that may be why a web search has fewer results than requested."""
+        rows = self.rows()
+        notes = []
+        for label, outcomes in (
+            ("Some DDGS engines refused or failed", ("http_error", "error")),
+            ("SuperSearch cannot see what some DDGS engines did", ("not_seen",)),
+        ):
+            if named := [row for row in rows if row["outcome"] in outcomes]:
+                details = [_describe(row) if row["outcome"] != "not_seen" else row["name"] for row in named]
+                notes.append(f"{label}: {'; '.join(details)}")
+        return notes
+
     def explain_no_results(self) -> str:
         """Say what is known about a web search without results, and what is not."""
         rows = self.rows()
-        unclear = [row for row in rows if row["outcome"] == "nothing_parsed"]
+        unclear = [row for row in rows if row["outcome"] in ("nothing_parsed", "not_seen")]
         if len(unclear) == len(rows):
             verdict = "blocked or empty, cannot tell"
         elif unclear:
@@ -105,6 +125,7 @@ def _describe(row: dict[str, Any]) -> str:
         "error": f"{status}, could not be read" if row["http_status"] else "failed",
         "no_answer": "no answer",
         "not_asked": "not asked",
+        "not_seen": "(SuperSearch cannot see what it did)",
     }[row["outcome"]]
 
 
@@ -145,8 +166,8 @@ def capture_trace(trace: SourceTrace | None = None) -> Iterator[SourceTrace]:
         _STATE.trace = previous
 
 
-def query_sent(query: str) -> None:
-    """Record the query text in the request this source is about to send."""
+def query_sent(query: str | None) -> None:
+    """Record the query text in the request this source is about to send, or None for no request."""
     if trace := getattr(_STATE, "trace", None):
         trace.query_sent = query
 

@@ -4,6 +4,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -186,6 +187,162 @@ def test_a_made_up_status_is_not_reported():
     assert (row["outcome"], row["http_status"]) == ("error", None)
 
 
+class _HitEngine(_Engine):
+    def search(self, query):
+        super().search(query)
+        host = "x.com/a/status" if "x.com" in query else f"{self.name}.example"
+        return [{"title": "t", "href": f"https://{host}/{i}"} for i in range(self.count)]
+
+
+class _Mixed:
+    """A ddgs whose engines each answer with their own status and number of hits."""
+
+    def __init__(self, **engines):
+        self.all = []
+        for name, (status, count) in engines.items():
+            engine = _HitEngine()
+            engine.name, engine.count = name, count
+            engine.http_client = _Client(lambda *a, s=status, **k: SimpleNamespace(status_code=s))
+            self.all.append(engine)
+
+    def _get_engines(self, category, backend):
+        return self.all
+
+    def text(self, query, *, max_results, **options):
+        hits = []
+        for engine in self._get_engines("text", "auto"):
+            hits += engine.search(query)
+        return hits[:max_results]
+
+
+def _use_ddgs(monkeypatch, ddgs):
+    for module in ("ddgs", "supersearch.search", "supersearch.sources_ext.ssrn_lexology_source"):
+        monkeypatch.setattr(f"{module}.DDGS", lambda **options: ddgs)
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("source", ["ddg", "twitter", "x", "lexology"])
+def test_short_results_with_refused_engines_are_degraded_and_not_cached(
+    monkeypatch, tmp_path, source, parallel
+):
+    _use_ddgs(monkeypatch, _Mixed(yahoo=(200, 1), brave=(403, 0), mojeek=(429, 0)))
+    receipt, leg = _one(source, max_per_source=3, parallel=parallel)
+
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("partial", "degraded", 1)
+    assert "brave HTTP 403; mojeek HTTP 429" in leg["diagnostics"][0]
+    assert "yahoo" not in leg["diagnostics"][0]
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "engines",
+    [
+        {"yahoo": (200, 3), "brave": (403, 0)},  # Enough results. The refusal cost nothing.
+        {"yahoo": (200, 1), "brave": (200, 0)},  # Few results, and no engine refused.
+    ],
+)
+def test_other_web_results_are_completed_and_cached(monkeypatch, tmp_path, engines):
+    _use_ddgs(monkeypatch, _Mixed(**engines))
+    _, leg = _one("ddg", max_per_source=3)
+    assert (leg["status"], leg["diagnostics"]) == ("completed", [])
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+class _Ddgs90:
+    """ddgs 9.0: one client and no engine objects. ``text`` returns [] for an empty page."""
+
+    def __init__(self, status, count):
+        self.client = SimpleNamespace(request=lambda *a, **k: SimpleNamespace(status_code=status))
+        self.count = count
+
+    def text(self, query, *, max_results, **options):
+        if self.client.request("GET", query).status_code != 200:
+            raise DDGSException("https://www.bing.com/search 403 Ratelimit")
+        return [{"title": "t", "href": f"https://e.example/{i}"} for i in range(self.count)]
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize(
+    ("status", "count", "state", "outcome", "said"),
+    [
+        (200, 1, "completed", "results", ""),
+        (200, 0, "failed", "nothing_parsed", "blocked or empty, cannot tell"),
+        (403, 0, "failed", "http_error", "refused or failed"),
+    ],
+)
+def test_ddgs_90_receipts_agree_with_themselves(
+    monkeypatch, parallel, status, count, state, outcome, said
+):
+    _use_ddgs(monkeypatch, _Ddgs90(status, count))
+    _, leg = _one("ddg", parallel=parallel)
+    (row,) = leg["engines"]
+    assert (leg["status"], leg["result_count"]) == (state, count)
+    assert (row["outcome"], row["http_status"], row["result_count"]) == (outcome, status, count)
+    assert said in " ".join(leg["diagnostics"])
+
+
+@pytest.mark.skipif(find_spec("ddgs.http_client") is not None, reason="only ddgs 9.0 has no http_client")
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("found", [2, 0])
+def test_the_installed_ddgs_90_is_counted_correctly(monkeypatch, found, parallel):
+    page = "".join(
+        f'<li class="b_algo"><h2><a href="https://e.example/{i}">t</a></h2><p>b</p></li>'
+        for i in range(found)
+    )
+    html = f"<html><body><ol>{page or 'nothing'}</ol></body></html>"
+    client = Mock(request=Mock(return_value=Mock(status_code=200, text=html)))
+    monkeypatch.setattr("primp.Client", lambda **options: client)
+    monkeypatch.setattr("ddgs.DDGS._sleep", lambda self, sleeptime=0: None)
+    _, leg = _one("ddg", max_per_source=2, parallel=parallel)
+    (row,) = leg["engines"]
+    assert (leg["status"], leg["result_count"], row["result_count"], row["http_status"]) == (
+        "completed" if found else "failed", found, found, 200
+    )
+    assert row["outcome"] == ("results" if found else "nothing_parsed")
+
+
+class _SealedEngine:
+    """A future engine whose ``search`` cannot be replaced."""
+
+    name = "brave"
+    hits = [{"title": "t", "href": "https://e.example/", "body": ""}]
+
+    @property
+    def search(self):
+        return lambda query: self.hits
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("found", [True, False])
+def test_an_engine_that_cannot_be_watched_still_searches(monkeypatch, tmp_path, parallel, found):
+    if not found:
+        monkeypatch.setattr(_SealedEngine, "hits", [])
+    ddgs = _Mixed()
+    ddgs.all = [_SealedEngine()]
+    _use_ddgs(monkeypatch, ddgs)
+    receipt, leg = _one("ddg", parallel=parallel, max_per_source=3)
+
+    assert len(receipt["results"]) == found
+    assert leg["engines"] == [
+        {"name": "brave", "outcome": "not_seen", "http_status": None, "result_count": 0}
+    ]
+    assert leg["status"] == ("degraded" if found else "failed")
+    said = " ".join(leg["diagnostics"])
+    assert "cannot see" in said and "every engine" not in said
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_no_query_is_recorded_when_ddgs_stops_before_asking(monkeypatch):
+    class Broken(_Mixed):
+        def text(self, query, **options):
+            raise DDGSException("Invalid backend")
+
+    _use_ddgs(monkeypatch, Broken())
+    _, leg = _one("ddg")
+    assert (leg["status"], leg["query_sent"]) == ("failed", None)
+    assert "Invalid backend" in leg["diagnostics"][0]
+
+
 # --- Query sent ----------------------------------------------------------------
 
 LONG = "open source Python library for structured LLM output with Pydantic"
@@ -231,8 +388,9 @@ def test_a_source_that_misses_the_deadline_still_shows_its_query(monkeypatch):
 @pytest.mark.parametrize("source", sorted(sources._source_map()))
 def test_every_source_records_its_query(monkeypatch, source):
     refuse = Mock(side_effect=OSError("offline"))
-    for name in ("requests.get", "requests.sessions.Session.request", "ddgs.DDGS.text"):
+    for name in ("requests.get", "requests.sessions.Session.request"):
         monkeypatch.setattr(name, refuse)
+    monkeypatch.setattr("primp.Client", lambda **options: Mock(request=refuse))
     monkeypatch.setattr("supersearch.sources_ext.corp_signal_source.urlopen", refuse)
     _, leg = _one(source, "sqlite")
 
