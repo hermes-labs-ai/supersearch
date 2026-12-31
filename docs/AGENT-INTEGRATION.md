@@ -1,8 +1,13 @@
 # Agent integration
 
-SuperSearch uses a framework-neutral CLI/JSON and Python boundary. Product V1
-does not add LangChain, CrewAI, or MCP wrappers because they would duplicate a
-contract those hosts can already call.
+SuperSearch has a framework-neutral CLI/JSON and Python boundary, and an
+optional [MCP server](#mcp-server) for agent apps that cannot run shell commands.
+
+This guide used to rule out an MCP server because it would duplicate the CLI.
+That holds for agents with a shell, and they can keep using the CLI. It left out
+apps that only speak MCP, which had to write their own wrapper. The server
+returns the same receipt as the CLI and adds no search features. LangChain and
+CrewAI wrappers are still not planned, because both can call the CLI or Python API.
 
 ## Verify the offline kit
 
@@ -35,6 +40,98 @@ The optional terminal examples in the replay use Python 3.10+ or Node.js 22+.
 The same folder contains the license and `SHA256SUMS` for all nine payload
 files. For a source rebuild, see [distribution](DISTRIBUTION.md#rebuild-the-offline-kit).
 
+## MCP server
+
+`supersearch mcp` serves one read-only tool, `search_public_sources`, over stdio.
+An agent app starts it and stops it. It listens on no port.
+
+### Install
+
+The server is not in a PyPI release yet. Version 0.13.2 treats `mcp` as a search
+query, so install from the repository. This needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
+
+```sh
+uv tool install 'hermes-supersearch[mcp] @ git+https://github.com/hermes-labs-ai/supersearch'
+supersearch mcp --help
+```
+
+The second command must print `usage: supersearch mcp`. If it does not, an older
+copy comes first on your `PATH`. In a virtual environment, use
+`python -m pip install` with the same quoted requirement.
+
+### Add it to your app
+
+**Claude Code** ([docs](https://code.claude.com/docs/en/mcp))
+
+```sh
+claude mcp add supersearch -- "$(command -v supersearch)" mcp
+claude mcp get supersearch
+```
+
+**Codex** ([docs](https://learn.chatgpt.com/docs/extend/mcp))
+
+```sh
+codex mcp add supersearch -- "$(command -v supersearch)" mcp
+codex mcp list
+```
+
+**Cursor** ([docs](https://cursor.com/docs/mcp)). Add this to `.cursor/mcp.json`
+in a project, or to `~/.cursor/mcp.json` for every project.
+
+```json
+{
+  "mcpServers": {
+    "supersearch": {
+      "type": "stdio",
+      "command": "supersearch",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**VS Code with Copilot** ([docs](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)).
+Add this to `.mcp.json` in the workspace root, or to `~/.copilot/mcp-config.json`
+for every workspace. The older `.vscode/mcp.json` format is deprecated.
+
+```json
+{
+  "mcpServers": {
+    "supersearch": {
+      "type": "stdio",
+      "command": "supersearch",
+      "args": ["mcp"],
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+An app opened from the desktop may not have your shell's `PATH`. If it cannot
+find `supersearch`, use the full path that `command -v supersearch` prints.
+
+### Arguments and results
+
+| Argument | Default | Allowed |
+| --- | --- | --- |
+| `query` | required | 1 to 500 characters |
+| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources` |
+| `max_per_source` | 3 | 1 to 10 |
+| `deadline_seconds` | 15 | 1 to 50. Some apps, including Codex, stop waiting for a tool after 60 seconds. |
+
+The result is the receipt described in this guide, as text and as structured
+content. An `unavailable` receipt and a rejected argument are both marked as
+errors. An empty search is not. Only the receipt has a `status`.
+
+A response over 30,000 characters is shortened. It then has a `response_note`
+that says how many results were left out, so it no longer matches the receipt
+schema. Use the CLI when you need a complete receipt to save.
+
+Queries go to the selected services, as they do from the CLI. See
+[privacy](PRIVACY-COST.md). Set `GITHUB_TOKEN`, `SUPERSEARCH_CACHE_DIR` and other
+settings in the app's `env` option for the server.
+
 ## CLI contract
 
 ```bash
@@ -53,6 +150,20 @@ supersearch search "<literal query>" \
 Agents should branch on `status` and each item in `sources` before using
 `results`. A `partial` receipt is not an error to hide: pass its missing-source
 state into downstream reasoning.
+
+### Commands and legacy queries
+
+The first argument decides what runs.
+
+- A command name, such as `search` or `mcp`, runs that command.
+- Text with a space in it, such as `supersearch "sqlite vector search"`, is a
+  legacy query. So is a single word with only legacy options after it, such as
+  `supersearch asyncio --source=hn`.
+- Anything else exits `2` with a suggestion and searches nothing. This covers
+  `supersearch serach "foo"` and a bare `supersearch asyncio`.
+
+Version 0.13.2 and earlier search for the first argument in that last case. Use
+`supersearch search asyncio` to search for one word on any version.
 
 ### Check provider coverage in a saved receipt
 

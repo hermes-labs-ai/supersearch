@@ -47,7 +47,8 @@ it constructs a local reranker and calls local summarization by default, its
 `--local` flag does not change that default, `--summarize` emits a subagent
 prompt rather than performing a hosted summary, and progress text shares stdout
 with JSON. Product V1 therefore adds an explicit `supersearch search` command
-instead of documenting the legacy path as core.
+instead of documenting the legacy path as core. A mistyped command no longer
+falls through to it.
 
 ## Dependency truth
 

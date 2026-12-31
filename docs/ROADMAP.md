@@ -22,8 +22,10 @@ Roadmap items are hypotheses, not committed release promises.
 
 ## Not planned for core
 
-- framework-logo adapters that only wrap JSON or Python;
+- framework-logo adapters that only wrap JSON or Python. The MCP server is an
+  exception to an earlier version of this rule. It is a wrapper too, but apps
+  that only speak MCP cannot call the CLI or Python;
 - answer synthesis as the default search behavior;
 - truth or certification labels;
-- a daemon or hosted SuperSearch account service.
+- a background daemon (an agent app starts and stops the MCP server) or hosted SuperSearch account service.
 

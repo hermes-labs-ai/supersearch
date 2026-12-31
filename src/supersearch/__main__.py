@@ -1,8 +1,10 @@
 """CLI entry point for SuperSearch."""
 
+import difflib
 import sys
 import json
 import os
+import shlex
 from typing import Any
 from . import __version__
 from .search import DuckDuckGoSearch
@@ -63,6 +65,53 @@ def format_markdown(output: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+COMMANDS = ("search", "batch", "verify", "research", "receipt-coverage", "mcp")
+LEGACY_FLAGS = {
+    "--deep", "-d", "--raw", "-r", "--summarize", "-s", "--local", "-l",
+    "--expand", "-e", "--no-cache", "--intelligence",
+}
+LEGACY_OPTIONS = ("--out=", "--source=", "--format=", "--scrape=")
+
+
+def _unknown_command(args: list[str]) -> str | None:
+    """Explain why these arguments are not a legacy search, or return None if they are one.
+
+    A first argument with a space in it is a quoted query. A single word is a query only with
+    a legacy option and nothing else after it. Otherwise it is a mistyped or missing command,
+    and must not be sent to a search engine.
+    """
+    word, rest = args[0], args[1:]
+    if len(word.split()) > 1 or any(arg.startswith("--scrape=") for arg in rest):
+        return None
+    others = []
+    has_option = False
+    skip = False
+    for arg in rest:
+        if skip:
+            skip = False
+        elif arg in LEGACY_FLAGS or arg.startswith(LEGACY_OPTIONS):
+            has_option = True
+        elif arg == "--source":
+            has_option = skip = True
+        else:
+            others.append(arg)
+    if word and not word.startswith("-") and has_option and not others:
+        return None
+
+    if word.startswith("-"):
+        return f"supersearch: unknown option {word!r}. Run 'supersearch --help' for usage."
+    close = difflib.get_close_matches(word.lower(), COMMANDS, n=1)
+    if close:
+        hint = f"Did you mean 'supersearch {close[0]}'?"
+    else:
+        hint = "Run 'supersearch --help' for the commands."
+    lines = [f"supersearch: unknown command {word!r}. {hint}"]
+    query = " ".join([word, *(arg for arg in others if not arg.startswith("-"))]).strip()
+    if query and not (close and others):
+        lines.append(f"To search for it, run: supersearch search {shlex.quote(query)}")
+    return "\n".join(lines)
+
+
 def main():
     """Main CLI entry point."""
     if len(sys.argv) < 2 or sys.argv[1] in {"-h", "--help"}:
@@ -77,6 +126,7 @@ def main():
             " [--expand] [--cache-clear] [--self-improve]"
             "\n       supersearch research '<topic>' [--depth=N] [--max-pages=N] [--out=<dir>] [--no-gates]"
             "\n       supersearch receipt-coverage [--batch] <receipt.json|->"
+            "\n       supersearch mcp    start an MCP server for agent apps (requires [mcp])"
             "\n       supersearch --version"
         )
         sys.exit(0 if len(sys.argv) >= 2 else 1)
@@ -116,6 +166,11 @@ def main():
         sys.argv = ["supersearch research", *sys.argv[2:]]
         sys.exit(research_main())
 
+    if sys.argv[1] == "mcp":
+        from .mcp_server import main as mcp_main
+
+        sys.exit(mcp_main(sys.argv[2:]))
+
     # Admin one-shots
     if "--cache-clear" in sys.argv:
         from . import cache as _cache
@@ -143,6 +198,10 @@ def main():
             for label in sorted(result["triggers"]):
                 print(f"  • {label}  ({len(result['triggers'][label])} sources)")
         sys.exit(0)
+
+    if problem := _unknown_command(sys.argv[1:]):
+        print(problem, file=sys.stderr)
+        sys.exit(2)
 
     query = sys.argv[1]
     do_summarize = "--summarize" in sys.argv or "-s" in sys.argv

@@ -35,6 +35,7 @@ include tests/test_host_trial_harness.py
 include tests/test_intelligence_ab.py
 include tests/test_intelligence_live.py
 include tests/test_main.py
+include tests/test_mcp_server.py
 include tests/test_portable_compare.py
 include tests/test_product.py
 include tests/test_rerank.py
