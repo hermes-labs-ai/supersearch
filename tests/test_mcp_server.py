@@ -58,8 +58,7 @@ class FakeDdgs:
         return [{"title": "T", "href": "https://e.example/", "body": ""}]
 class RealWebSearch(DuckDuckGoSearch):
     def __init__(self):
-        super().__init__()
-        self.ddgs = FakeDdgs()
+        self.ddgs, self.backend, self.use_cache, self.cache_ttl = FakeDdgs(), "auto", True, 86400
 stubs = {name: stub(name) for name in sources._source_map()}
 product._source_map = sources._source_map = lambda: stubs
 if "no-watcher" in sys.argv:
