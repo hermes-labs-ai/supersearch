@@ -1,8 +1,10 @@
 """CLI entry point for SuperSearch."""
 
+import difflib
 import sys
 import json
 import os
+import shlex
 from typing import Any
 from . import __version__
 from .search import DuckDuckGoSearch
@@ -63,6 +65,86 @@ def format_markdown(output: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+COMMANDS = ("search", "batch", "verify", "research", "receipt-coverage", "mcp")
+LEGACY_FLAGS = {
+    "--deep", "-d", "--raw", "-r", "--summarize", "-s", "--local", "-l",
+    "--expand", "-e", "--no-cache", "--intelligence",
+}
+LEGACY_OPTIONS = ("--out=", "--source=", "--format=", "--scrape=")
+
+
+def _unknown_command(args: list[str]) -> str | None:
+    """Explain why these arguments are not a legacy search, or return None if they are one.
+
+    A first argument with a space in it is a quoted query. A single word is a query only with
+    a legacy option and nothing else after it. Otherwise it is a mistyped or missing command,
+    and must not be sent to a search engine.
+    """
+    word, rest = args[0], args[1:]
+    if len(word.split()) > 1 or any(arg.startswith("--scrape=") for arg in rest):
+        return None
+    others = []
+    has_option = False
+    skip = False
+    for arg in rest:
+        if skip:
+            skip = False
+        elif arg in LEGACY_FLAGS or arg.startswith(LEGACY_OPTIONS):
+            has_option = True
+        elif arg == "--source":
+            has_option = skip = True
+        else:
+            others.append(arg)
+    if word and not word.startswith("-") and has_option and not others:
+        return None
+
+    if word.startswith("-"):
+        return f"supersearch: unknown option {word!r}. Run 'supersearch --help' for usage."
+    close = difflib.get_close_matches(word.lower(), COMMANDS, n=1)
+    if close:
+        hint = f"Did you mean 'supersearch {close[0]}'?"
+    else:
+        hint = "Run 'supersearch --help' for the commands."
+    lines = [f"supersearch: unknown command {word!r}. {hint}"]
+    query = " ".join([word, *(arg for arg in others if not arg.startswith("-"))]).strip()
+    if query and not (close and others):
+        lines.append(f"To search for it, run: supersearch search {shlex.quote(query)}")
+    return "\n".join(lines)
+
+
+def _option_without_value(args: list[str]) -> str | None:
+    """Name a legacy option that lacks its value. Without this it would search somewhere else."""
+    for index, arg in enumerate(args):
+        value = args[index + 1] if index + 1 < len(args) else ""
+        if arg in ("--source=", "--scrape=", "--scrape") or (
+            arg == "--source" and (not value.strip() or value.startswith("-"))
+        ):
+            option = arg.rstrip("=")
+            return f"supersearch: {option} needs a value, such as {option}=NAME."
+    return None
+
+
+def _refuse_source(source: str) -> None:
+    """Exit before anything is sent if the old form cannot search the source it names.
+
+    The reason and the exit codes are those of ``supersearch search --sources``.
+    """
+    from .product import available_sources, unavailable_sources
+
+    if source in ("multi", "all"):
+        return
+    if reason := unavailable_sources().get(source):
+        print(f"supersearch: {source} is unavailable: {reason}", file=sys.stderr)
+        sys.exit(3)
+    if source not in available_sources():
+        names = [name for name in available_sources() if name not in unavailable_sources()]
+        print(
+            f"supersearch: unknown source {source!r}. Choose from: {', '.join([*names, 'all'])}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
 def main():
     """Main CLI entry point."""
     if len(sys.argv) < 2 or sys.argv[1] in {"-h", "--help"}:
@@ -71,12 +153,13 @@ def main():
             "\n       supersearch search --screen-receipt <receipt.json|-> [--pretty]"
             "\n       supersearch batch '<query>' ['<query>' ...] [--deadline SECONDS]"
             "\n       supersearch verify '<claim>' [--json] [--max-sources=N] [--deep] [--no-gates]"
-            "\n       supersearch '<query>' [legacy options]"
+            "\n       supersearch '<two or more words>' [legacy options]"
             "\n       legacy: [--deep] [--raw] [--out=<dir>]"
             " [--source=<name>] [--summarize] [--local] [--no-cache]"
             " [--expand] [--cache-clear] [--self-improve]"
             "\n       supersearch research '<topic>' [--depth=N] [--max-pages=N] [--out=<dir>] [--no-gates]"
             "\n       supersearch receipt-coverage [--batch] <receipt.json|->"
+            "\n       supersearch mcp    start an MCP server for agent apps (requires [mcp])"
             "\n       supersearch --version"
         )
         sys.exit(0 if len(sys.argv) >= 2 else 1)
@@ -116,6 +199,11 @@ def main():
         sys.argv = ["supersearch research", *sys.argv[2:]]
         sys.exit(research_main())
 
+    if sys.argv[1] == "mcp":
+        from .mcp_server import main as mcp_main
+
+        sys.exit(mcp_main(sys.argv[2:]))
+
     # Admin one-shots
     if "--cache-clear" in sys.argv:
         from . import cache as _cache
@@ -143,6 +231,10 @@ def main():
             for label in sorted(result["triggers"]):
                 print(f"  • {label}  ({len(result['triggers'][label])} sources)")
         sys.exit(0)
+
+    if problem := _option_without_value(sys.argv[2:]) or _unknown_command(sys.argv[1:]):
+        print(problem, file=sys.stderr)
+        sys.exit(2)
 
     query = sys.argv[1]
     do_summarize = "--summarize" in sys.argv or "-s" in sys.argv
@@ -193,19 +285,19 @@ def main():
         )
         sys.exit(result.returncode)
 
-    # Source selection: --source hn / --source github / --source arxiv / --source all
+    # Source selection: --source hn / --source=github / --source all. The last one counts.
     source = "multi"
-    for arg in sys.argv[2:]:
+    for index, arg in enumerate(sys.argv[2:], 2):
         if arg.startswith("--source="):
             source = arg.split("=", 1)[1]
-        elif arg == "--source" and sys.argv.index(arg) + 1 < len(sys.argv):
-            idx = sys.argv.index(arg)
-            source = sys.argv[idx + 1]
+        elif arg == "--source":
+            source = sys.argv[index + 1]
+    _refuse_source(source)
 
     print(f"🔍 Searching for: {query} [{source}]\n")
 
     # Search
-    if do_intelligence:
+    if do_intelligence and source == "multi":  # A named source is never replaced.
         from . import routing
         from .sources import search_all
 
@@ -219,58 +311,13 @@ def main():
         from .sources import search_all
 
         results = search_all(query, max_per_source=3)
-    elif source == "hn":
-        from .sources import HackerNewsSearch
-
-        searcher = HackerNewsSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "github":
-        from .sources import GitHubSearch
-
-        searcher = GitHubSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "arxiv":
-        from .sources import ArxivSearch
-
-        searcher = ArxivSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "semantic_scholar":
-        from .sources import SemanticScholarSearch
-
-        searcher = SemanticScholarSearch()
-        results = searcher.search(query, max_results=5)
-    elif source in ("twitter", "x"):
-        from .sources import TwitterSearch
-
-        searcher = TwitterSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "marginalia":
-        from .sources import MarginaliaSearch
-
-        searcher = MarginaliaSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "wiby":
-        from .sources import WibySearch
-
-        searcher = WibySearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "qwant":
-        from .sources import QwantSearch
-
-        searcher = QwantSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "ecosia":
-        from .sources import EcosiaSearch
-
-        searcher = EcosiaSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "startpage":
-        from .sources import StartpageSearch
-
-        searcher = StartpageSearch()
-        results = searcher.search(query, max_results=5)
     elif source == "ddg":
         searcher = DuckDuckGoSearch(backend="duckduckgo", use_cache=use_cache)
+        results = searcher.search(query, max_results=5)
+    elif source != "multi":
+        from .sources import _source_map
+
+        searcher = _source_map()[source]()
         results = searcher.search(query, max_results=5)
     else:
         # Default: multi-engine (Brave, DDG, Bing, Yahoo, Mojeek, Yandex)

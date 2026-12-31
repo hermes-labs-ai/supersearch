@@ -13,22 +13,31 @@ Sources:
     - SearXNGSearch: Self-hosted SearXNG meta-search (optional, best coverage)
 """
 
+from collections import Counter
+from collections.abc import Callable, Iterable
+import json
 import os
 import queue as _queue
 import re
 import threading
 import time
+import unicodedata
 import requests
 import xml.etree.ElementTree as ET
-from typing import Optional
+from typing import Any, Optional
 from .search import SearchResult, _is_web_url
-from . import antidetect
+from . import __version__, antidetect, trace
+from .public_http import no_login
 from .diagnostics import capture_diagnostics, report
 
 # Per-engine timeouts (seconds). Individual engines should fail independently;
 # if one is slow, the orchestrator should move on without it.
 DEFAULT_ENGINE_TIMEOUT = 10
 DEFAULT_PARALLEL_TIMEOUT = 15
+
+# Sent to the public APIs of Hacker News, GitHub, arXiv and Semantic Scholar, so they can tell
+# who is calling.
+API_USER_AGENT = f"supersearch/{__version__} (+https://github.com/hermes-labs-ai/supersearch)"
 
 
 # ---------------------------------------------------------------------------
@@ -178,6 +187,134 @@ def _trim_query(query: str, max_keywords: int = 5) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Reading answers. Every source goes through these checks, so that a refusal or an answer
+# that cannot be read never counts as a search without matches.
+# ---------------------------------------------------------------------------
+
+
+QUOTE_CHARS = 200
+
+
+def _clean(value: object) -> str:
+    """Text from a service on one line, without control or invisible formatting characters."""
+    text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
+    kept = (" " if c.isspace() else c for c in text if c.isspace() or unicodedata.category(c)[0] != "C")
+    return " ".join("".join(kept).split())
+
+
+def _messages(fields: dict) -> list[str]:
+    """What ``message`` and ``detail`` say, other than that all is well."""
+    texts = [_clean(fields[key]) for key in ("message", "detail") if fields.get(key)]
+    return [text for text in texts if text and text.casefold() not in ("ok", "success")]
+
+
+def _stated_error(fields: dict) -> str:
+    """The error that the structure of an API answer states, or an empty string.
+
+    That is an error field with content, a failing status, or ``success`` false. The wording of
+    a message is never judged, because an unknown refusal would pass for an empty answer.
+    """
+    signs = [_clean(fields[key]) for key in ("error", "errors", "error_message", "error_code") if fields.get(key)]
+    for key in ("status", "code", "status_code", "statusCode"):
+        value = str(fields.get(key, "")).strip().lower()
+        if value in ("error", "fail", "failed", "failure") or (value.isdecimal() and int(value) >= 400):
+            signs.append(f"{key} {value}")
+    signs += [f"{key} is false" for key in ("success", "ok") if fields.get(key) is False]
+    return next((sign[:QUOTE_CHARS] for sign in signs if sign), "")
+
+
+def _expected_list(data: object, key: str, total: str | None = None) -> list:
+    """Return the result list of an API answer, or raise if it is not one.
+
+    An error next to an empty list is a failure, and an error next to results is reported.
+    An empty list is also a failure if the match count in the field ``total`` is not zero.
+    Any other message goes to the trace, and :func:`_quote_messages` puts it in the receipt.
+    ``key`` can be a path, such as ``data.result.items``.
+    """
+    rows, error = data, ""
+    messages: list[str] = []
+    for key in key.split("."):
+        if isinstance(rows, dict):
+            error = error or _stated_error(rows)
+            messages += _messages(rows)
+        rows = rows.get(key) if isinstance(rows, dict) else None
+    quotes = ", ".join(_quote(text) for text in dict.fromkeys(messages))
+    said = f". The source sent this message: {quotes}" if quotes else ""
+    if not isinstance(rows, list):
+        raise ValueError(f"unexpected response without a list of {key}{error and f': {error}'}{said}")
+    if error:
+        error += said
+        if not rows:
+            raise ValueError(f"empty list of {key} next to an error: {error}")
+        report(f"The answer holds results and an error: {error}")
+        return rows
+    count = data.get(total) if total and isinstance(data, dict) and not rows else None
+    if count is not None and (type(count) is not int or count != 0):
+        raise ValueError(f"empty list of {key} although the service reports {count} matches{said}")
+    if messages and not trace.service_messages(messages):
+        report(f"The source sent this message: {quotes}")  # There is no receipt.
+    return rows
+
+
+def _quote(text: str) -> str:
+    return f"{json.dumps(text[:QUOTE_CHARS], ensure_ascii=False)} (untrusted text from the service)"
+
+
+def _quote_messages(traced: trace.SourceTrace, found: bool) -> list[str]:
+    """Quote what a service said next to its answer."""
+    intro = "note: answered with results and" if found else "no results, and the source sent"
+    return [f"{intro} this message: {_quote(text)}" for text in dict.fromkeys(traced.messages)]
+
+
+def _read_rows(rows: Iterable, read: Callable[[Any], Any], limit: int | None = None) -> list:
+    """Convert result rows with ``read``, and report how many it could not read.
+
+    ``limit`` stops the reading once there are that many results.
+    """
+    results: list = []
+    unreadable = 0
+    for row in rows:
+        if limit is not None and len(results) >= limit:
+            break
+        try:
+            results.append(read(row))
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            unreadable += 1
+    if unreadable:
+        report(f"Skipped {unreadable} result(s) that could not be read")
+    return results
+
+
+def _required(row: dict, *keys: str) -> str:
+    """The first of these fields that has a value. A row without its link or ID is unreadable."""
+    for key in keys:
+        value = row.get(key)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            return str(value)
+    raise ValueError(f"no {' or '.join(keys)}")
+
+
+def _is_public(repository: object) -> bool:
+    """Whether GitHub marks a repository as public. Without a mark, assume it is not."""
+    return (
+        isinstance(repository, dict)
+        and repository.get("private") is False
+        and repository.get("visibility", "public") == "public"
+    )
+
+
+def _public_only(items: list, repository_key: str | None = None) -> list:
+    """Drop repositories that a login can see and the public cannot. Say how many, not which."""
+    public = [
+        item for item in items
+        if isinstance(item, dict) and _is_public(item.get(repository_key) if repository_key else item)
+    ]
+    if left_out := len(items) - len(public):
+        report(f"GitHub search left out {left_out} result(s) not marked as public")
+    return public
+
+
+# ---------------------------------------------------------------------------
 # Hacker News (via Algolia API)
 # ---------------------------------------------------------------------------
 
@@ -210,26 +347,15 @@ class HackerNewsSearch:
             "hitsPerPage": max_results,
         }
         try:
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
-                headers=antidetect.random_headers(),
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/json"},
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            data = resp.json()
-            results = []
-            for hit in data.get("hits", []):
-                item_id = hit.get("objectID", "")
-                url = f"https://news.ycombinator.com/item?id={item_id}"
-                title = (
-                    hit.get("title") or hit.get("comment_text", "")[:80] or "HN Comment"
-                )
-                points = hit.get("points", 0)
-                num_comments = hit.get("num_comments", 0)
-                snippet = f"{points} pts | {num_comments} comments | by {hit.get('author', '?')}"
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+            return _read_rows(_expected_list(resp.json(), "hits", total="nbHits"), self._read)
         except requests.Timeout:
             report("HN search timeout")
             return []
@@ -237,11 +363,22 @@ class HackerNewsSearch:
             report(f"HN search error: {e}")
             return []
 
+    @staticmethod
+    def _read(hit: dict) -> SearchResult:
+        url = f"https://news.ycombinator.com/item?id={_required(hit, 'objectID')}"
+        title = hit.get("title") or (hit.get("comment_text") or "")[:80] or "HN Comment"
+        points = hit.get("points", 0)
+        num_comments = hit.get("num_comments", 0)
+        snippet = f"{points} pts | {num_comments} comments | by {hit.get('author', '?')}"
+        return SearchResult(title=title, url=url, snippet=snippet)
+
     def get_thread(self, item_id: str) -> Optional[dict]:
         """Fetch a specific HN thread by item ID."""
         try:
             resp = requests.get(
-                f"https://hn.algolia.com/api/v1/items/{item_id}", timeout=10
+                f"https://hn.algolia.com/api/v1/items/{item_id}",
+                headers={"User-Agent": API_USER_AGENT},
+                timeout=10,
             )
             resp.raise_for_status()
             return resp.json()
@@ -266,7 +403,10 @@ class GitHubSearch:
 
     def __init__(self):
         self.token = os.environ.get("GITHUB_TOKEN")
-        self.extra_headers = {"Accept": "application/vnd.github+json"}
+        self.extra_headers = {
+            "User-Agent": API_USER_AGENT,
+            "Accept": "application/vnd.github+json",
+        }
         if self.token:
             self.extra_headers["Authorization"] = f"Bearer {self.token}"
 
@@ -280,15 +420,24 @@ class GitHubSearch:
             query: Search query
             max_results: Max results
             kind: 'repositories', 'code', 'issues', 'commits'
+
+        Only public repositories are returned, whatever the token can see.
         """
         query = _trim_query(query, max_keywords=4)
+        headers = dict(self.extra_headers)
+        if kind == "repositories" and self.token:
+            query += " is:public"
+        elif kind == "issues":
+            # An issue does not say whether its repository is private, so search logged out.
+            headers.pop("Authorization", None)
         try:
-            merged_headers = antidetect.random_headers()
-            merged_headers.update(self.extra_headers)
+            trace.query_sent(query)
             resp = requests.get(
                 f"{self.BASE_URL}/{kind}",
                 params={"q": query, "per_page": max_results},
-                headers=merged_headers,
+                headers=headers,
+                auth=no_login,
+                allow_redirects=False,
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             if resp.status_code == 429 or (
@@ -307,27 +456,29 @@ class GitHubSearch:
                 return []
             resp.raise_for_status()
             data = resp.json()
-            results = []
-            for item in data.get("items", []):
+            items = _expected_list(data, "items", total="total_count")
+            if kind != "issues":
+                items = _public_only(items, None if kind == "repositories" else "repository")
+            if data.get("incomplete_results"):
+                report(
+                    "GitHub search incomplete: GitHub stopped at its own time limit, "
+                    "so matches may be missing"
+                )
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "html_url")
                 if kind == "repositories":
                     title = item.get("full_name", "")
-                    url = item.get("html_url", "")
-                    stars = item.get("stargazers_count", 0)
-                    desc = item.get("description") or ""
-                    snippet = f"⭐ {stars} | {desc}"
+                    snippet = f"⭐ {item.get('stargazers_count', 0)} | {item.get('description') or ''}"
                 elif kind == "issues":
                     title = item.get("title", "")
-                    url = item.get("html_url", "")
-                    state = item.get("state", "")
-                    snippet = f"[{state}] {item.get('body', '')[:120]}"
+                    snippet = f"[{item.get('state', '')}] {(item.get('body') or '')[:120]}"
                 else:
-                    title = (
-                        item.get("name") or item.get("path") or item.get("sha", "")[:8]
-                    )
-                    url = item.get("html_url", "")
+                    title = item.get("name") or item.get("path") or item.get("sha", "")[:8]
                     snippet = item.get("repository", {}).get("full_name", "")
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+                return SearchResult(title=title, url=url, snippet=snippet)
+
+            return _read_rows(items, read)
         except Exception as e:
             report(f"GitHub search error: {e}")
             return []
@@ -369,6 +520,7 @@ class ArxivSearch:
     accepts_deadline = True
     BASE_URL = "https://export.arxiv.org/api/query"
     NS = "{http://www.w3.org/2005/Atom}"
+    TOTAL = "{http://a9.com/-/spec/opensearch/1.1/}totalResults"
 
     def search(
         self, query: str, max_results: int = 5, *, deadline: float | None = None
@@ -415,34 +567,45 @@ class ArxivSearch:
                 "sortBy": "relevance",
                 "sortOrder": "descending",
             }
+            trace.query_sent(search_query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
-                headers=antidetect.random_headers(),
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/atom+xml"},
                 timeout=min(DEFAULT_ENGINE_TIMEOUT, remaining),
             )
             resp.raise_for_status()
 
             root = ET.fromstring(resp.content)
-            results = []
-            for entry in root.findall(f"{self.NS}entry"):
-                title_el = entry.find(f"{self.NS}title")
-                summary_el = entry.find(f"{self.NS}summary")
-                id_el = entry.find(f"{self.NS}id")
-                title = title_el.text.strip() if title_el is not None else ""
-                summary = (
-                    summary_el.text.strip()[:200] if summary_el is not None else ""
-                )
-                url = id_el.text.strip() if id_el is not None else ""
-                # Convert API URL to abstract page URL
-                url = url.replace("http://arxiv.org/abs/", "https://arxiv.org/abs/")
-                results.append(SearchResult(title=title, url=url, snippet=summary))
-            return results
+            if root.tag != f"{self.NS}feed":
+                raise ValueError("unexpected response without an Atom feed")
+            entries = root.findall(f"{self.NS}entry")
+            # arXiv sometimes reports matches and sends none of them.
+            total = root.findtext(self.TOTAL, "").strip()
+            if not entries and max_results > 0 and total.isdecimal() and int(total) > 0:
+                raise ValueError(f"empty page although arXiv reports {total} matches")
+            papers = []
+            for entry in entries:
+                if "arxiv.org/api/errors" in entry.findtext(f"{self.NS}id", ""):
+                    reason = " ".join(entry.findtext(f"{self.NS}summary", "").split())
+                    report(f"arXiv search error: {reason[:200] or 'error entry in the feed'}")
+                else:
+                    papers.append(entry)
+            return _read_rows(papers, self._read)
         except Exception as e:
             report(f"arXiv search error: {e}")
             return []
         finally:
             _ARXIV_LOCK.release()
+
+    @classmethod
+    def _read(cls, entry: ET.Element) -> SearchResult:
+        fields = {
+            name: entry.findtext(f"{cls.NS}{name}", "").strip() for name in ("id", "title", "summary")
+        }
+        # Convert API URL to abstract page URL
+        url = _required(fields, "id").replace("http://arxiv.org/abs/", "https://arxiv.org/abs/")
+        return SearchResult(title=fields["title"], url=url, snippet=fields["summary"][:200])
 
 
 # ---------------------------------------------------------------------------
@@ -469,31 +632,31 @@ class SemanticScholarSearch:
                 "limit": max_results,
                 "fields": "title,abstract,url,year,citationCount,authors",
             }
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params=params,
-                headers=antidetect.random_headers(),
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/json"},
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
             data = resp.json()
-            results = []
-            for paper in data.get("data", []):
-                title = paper.get("title", "")
-                url = (
-                    paper.get("url")
-                    or f"https://www.semanticscholar.org/paper/{paper.get('paperId', '')}"
-                )
-                year = paper.get("year", "")
-                citations = paper.get("citationCount", 0)
-                authors = ", ".join(a["name"] for a in paper.get("authors", [])[:3])
-                abstract = (paper.get("abstract") or "")[:150]
-                snippet = f"{year} | {citations} citations | {authors} | {abstract}"
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+            # Without matches, "data is a list of 0 papers", so a missing list is a failure:
+            # https://api.semanticscholar.org/graph/v1/swagger.json (read on 2026-12-31).
+            return _read_rows(_expected_list(data, "data", total="total"), self._read)
         except Exception as e:
             report(f"Semantic Scholar search error: {e}")
             return []
+
+    @staticmethod
+    def _read(paper: dict) -> SearchResult:
+        url = paper.get("url") or f"https://www.semanticscholar.org/paper/{_required(paper, 'paperId')}"
+        authors = ", ".join(a.get("name") or "?" for a in (paper.get("authors") or [])[:3])
+        abstract = (paper.get("abstract") or "")[:150]
+        snippet = (
+            f"{paper.get('year', '')} | {paper.get('citationCount', 0)} citations | {authors} | {abstract}"
+        )
+        return SearchResult(title=paper.get("title", ""), url=url, snippet=snippet)
 
 
 # ---------------------------------------------------------------------------
@@ -534,19 +697,15 @@ class TwitterSearch:
             )
 
             results = []
-            for item in raw_results:
-                url = item.get("href", "")
+            for item in _read_rows(raw_results, lambda row: {**row, "href": _required(row, "href")}):
+                url = item["href"]
                 # Filter to actual tweet/post URLs (skip trending, help, transparency pages)
-                if not re.search(r"x\.com/\w+/status/\d+", url):
+                # and take the author's handle: x.com/<handle>/status/<id>
+                match = re.search(r"x\.com/(\w+)/status/\d+", url)
+                if not match:
                     continue
-                title = item.get("title", "")
-                snippet = item.get("body", "")
-                # Extract author handle from URL: x.com/<handle>/status/<id>
-                match = re.search(r"x\.com/(\w+)/status/", url)
-                author = f"@{match.group(1)}" if match else ""
-                if author:
-                    snippet = f"{author}: {snippet}"
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
+                snippet = f"@{match.group(1)}: {item.get('body') or ''}"
+                results.append(SearchResult(title=item.get("title") or "", url=url, snippet=snippet))
                 if len(results) >= max_results:
                     break
 
@@ -595,17 +754,34 @@ class SearXNGSearch:
                 "format": "json",
                 "categories": "general",
             }
+            trace.query_sent(query)
             resp = requests.get(
                 f"{self.url}/search", params=params, timeout=DEFAULT_ENGINE_TIMEOUT
             )
             resp.raise_for_status()
             data = resp.json()
-            results = []
-            for item in data.get("results", [])[:max_results]:
-                title = item.get("title", "")
-                url = item.get("url", "")
-                snippet = item.get("content", "")
-                results.append(SearchResult(title=title, url=url, snippet=snippet))
+            rows = _expected_list(data, "results")
+            results = _read_rows(
+                rows,
+                lambda item: SearchResult(
+                    title=item.get("title") or "", url=_required(item, "url"), snippet=item.get("content") or ""
+                ),
+                max_results,
+            )
+
+            log = trace.engine_log()
+            engines = (row.get("engine") for row in rows if isinstance(row, dict))
+            for name, count in Counter(name for name in engines if isinstance(name, str)).items():
+                if name:
+                    log.answered(name, count)
+            silent = []
+            for entry in data.get("unresponsive_engines") or []:
+                name, reason = (*entry, "")[:2] if isinstance(entry, (list, tuple)) else (entry, "")
+                if name:
+                    log.failed(str(name), str(reason) or "failed")
+                    silent.append(f"{name} ({reason})" if reason else str(name))
+            if silent and len(results) < max_results:
+                report(f"SearXNG got no answer from: {', '.join(sorted(silent))}")
             return results
         except Exception as e:
             report(f"SearXNG search error: {e}")
@@ -632,6 +808,7 @@ class MarginaliaSearch:
         try:
             headers = antidetect.random_headers()
             headers["Accept"] = "application/json"
+            trace.query_sent(query)
             resp = requests.get(
                 f"{self.BASE_URL}/{requests.utils.quote(query)}",
                 params={"count": max_results},
@@ -639,15 +816,14 @@ class MarginaliaSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            data = resp.json()
-            results = []
-            for item in data.get("results", [])[:max_results]:
-                title = item.get("title", "") or item.get("url", "")
-                url = item.get("url", "")
-                snippet = item.get("description", "") or ""
-                if url:
-                    results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "url")
+                return SearchResult(
+                    title=item.get("title") or url, url=url, snippet=item.get("description") or ""
+                )
+
+            return _read_rows(_expected_list(resp.json(), "results"), read, max_results)
         except Exception as e:
             report(f"Marginalia search error: {e}")
             return []
@@ -673,6 +849,7 @@ class WibySearch:
         try:
             headers = antidetect.random_headers()
             headers["Accept"] = "application/json"
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params={"q": query},
@@ -682,15 +859,17 @@ class WibySearch:
             resp.raise_for_status()
             data = resp.json()
             # Wiby returns a list of {URL, Title, Snippet}
-            entries = data if isinstance(data, list) else data.get("results", [])
-            results = []
-            for item in entries[:max_results]:
-                url = item.get("URL") or item.get("url", "")
-                title = item.get("Title") or item.get("title", "") or url
-                snippet = item.get("Snippet") or item.get("snippet", "")
-                if url:
-                    results.append(SearchResult(title=title, url=url, snippet=snippet))
-            return results
+            entries = data if isinstance(data, list) else _expected_list(data, "results")
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "URL", "url")
+                return SearchResult(
+                    title=item.get("Title") or item.get("title") or url,
+                    url=url,
+                    snippet=item.get("Snippet") or item.get("snippet") or "",
+                )
+
+            return _read_rows(entries, read, max_results)
         except Exception as e:
             report(f"Wiby search error: {e}")
             return []
@@ -716,6 +895,7 @@ class QwantSearch:
         try:
             headers = antidetect.random_headers()
             headers["Accept"] = "application/json"
+            trace.query_sent(query)
             resp = requests.get(
                 self.BASE_URL,
                 params={
@@ -728,31 +908,79 @@ class QwantSearch:
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            data = resp.json()
-            mainline = (
-                data.get("data", {})
-                .get("result", {})
-                .get("items", {})
-                .get("mainline", [])
-            )
-            results: list[SearchResult] = []
-            for group in mainline:
-                if group.get("type") != "web":
-                    continue
-                for item in group.get("items", [])[:max_results]:
-                    url = item.get("url", "")
-                    title = item.get("title", "") or url
-                    snippet = item.get("desc", "") or ""
-                    if url:
-                        results.append(
-                            SearchResult(title=title, url=url, snippet=snippet)
-                        )
-                if len(results) >= max_results:
-                    break
-            return results[:max_results]
+            rows: list = []
+            for group in _expected_list(resp.json(), "data.result.items.mainline"):
+                kind = group.get("type") if isinstance(group, dict) else None
+                items = group.get("items") if kind == "web" else None
+                if isinstance(items, list):
+                    rows.extend(items)
+                elif kind == "web" or not isinstance(kind, str):
+                    rows.append(None)  # A group that cannot be read. Images and ads are left out.
+
+            def read(item: dict) -> SearchResult:
+                url = _required(item, "url")
+                return SearchResult(title=item.get("title") or url, url=url, snippet=item.get("desc") or "")
+
+            return _read_rows(rows, read, max_results)
         except Exception as e:
             report(f"Qwant search error: {e}")
             return []
+
+
+# Parts of a page that asks visitors to prove they are human. Only markup counts, because
+# the word "captcha" in the text may come from the query. A script's address is left out,
+# because Cloudflare adds a "challenge-platform" script to ordinary pages too. Its id
+# counts: Startpage's bot check (Anubis) is known by <script id="anubis_challenge">. The query
+# string and fragment of an address are left out too, because they can hold the search.
+def _challenge_xpath(axis: str) -> str:
+    return " | ".join(
+        f"{axis}{tag}[contains(translate("
+        f"substring-before(concat(substring-before(concat(@{attribute}, '?'), '?'), '#'), '#'), "
+        f"'ACEGHLNPT', 'aceghlnpt'), '{marker}')]"
+        for tag, attribute in (
+            ("form", "action"), ("form", "id"), ("iframe", "src"),
+            ("div", "id"), ("div", "class"), ("input", "name"), ("script", "id"),
+        )
+        for marker in ("captcha", "challenge")
+    )
+
+
+_CHALLENGE_XPATH = _challenge_xpath("//")
+_IN_CHALLENGE_XPATH = _challenge_xpath("ancestor-or-self::") + " | " + _challenge_xpath("descendant::")
+_ECOSIA_RESULT_XPATH = (
+    "//article[.//a[@data-test-id='result-link']] | //div[contains(@class,'result__body')]"
+)
+_STARTPAGE_LINK_XPATH = (
+    "//a[contains(@class,'w-gl__result-url') or contains(@class,'result-link')]"
+)
+
+
+def _checked_page(
+    engine: str, html_text: str, results: list[SearchResult], result_xpath: str
+) -> list[SearchResult]:
+    """Report a page from which no results were read, and say if it is a captcha page.
+
+    ``result_xpath`` finds the engine's own result markup. If a captcha page has none, any
+    links that the parser found there are not results.
+    """
+    from lxml import html as lxml_html
+
+    challenge = False
+    try:
+        tree = lxml_html.fromstring(html_text)
+        if not results or not tree.xpath(result_xpath):
+            challenge = bool(tree.xpath(_CHALLENGE_XPATH))
+    except Exception:
+        pass
+    if challenge:
+        report(f"{engine} search blocked: the page is a captcha or browser check")
+        return []
+    if not results:
+        report(
+            f"{engine} answered, but no results were parsed: blocked or empty, or its layout "
+            "may have changed. SuperSearch cannot tell"
+        )
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -765,21 +993,24 @@ class EcosiaSearch:
     Search via Ecosia's HTML page. Backed by Bing.
     No auth, but we scrape the rendered result list with lxml.
 
-    Parsing is deliberately lenient — each candidate ``<article>`` or ``.result``
-    block can change over time. Missing selectors return [] rather than crash.
+    Only Ecosia's own result blocks count. If that markup changes, the page is reported as
+    unreadable. Any other link on it could belong to a block page.
     """
 
     BASE_URL = "https://www.ecosia.org/search"
 
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         try:
-            resp = antidetect.request_with_retry(
+            trace.query_sent(query)
+            resp = requests.get(
                 self.BASE_URL,
                 params={"q": query},
+                headers=antidetect.random_headers(),
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            return _parse_ecosia_html(resp.text, max_results=max_results)
+            results = _parse_ecosia_html(resp.text, max_results=max_results)
+            return _checked_page("Ecosia", resp.text, results, _ECOSIA_RESULT_XPATH)
         except Exception as e:
             report(f"Ecosia search error: {e}")
             return []
@@ -788,8 +1019,6 @@ class EcosiaSearch:
 def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResult]:
     """Extract (title, url, snippet) triples from an Ecosia SERP.
 
-    Defensive: Ecosia's markup evolves. We look for any anchor that has a
-    plausible result-wrapper ancestor and falls back to any external href.
     Factored out so tests can feed fixture HTML directly.
     """
     from lxml import html as lxml_html
@@ -801,14 +1030,9 @@ def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResul
 
     results: list[SearchResult] = []
     seen: set[str] = set()
-    # Prefer the structured result containers; fall back to any main-content anchor.
-    candidates = tree.xpath(
-        "//article[.//a[@data-test-id='result-link']] | //div[contains(@class,'result__body')]"
-    )
-    if not candidates:
-        candidates = tree.xpath("//main//a[starts-with(@href,'http')]/ancestor::*[1]")
-
-    for node in candidates:
+    for node in tree.xpath(_ECOSIA_RESULT_XPATH):
+        if node.xpath(_IN_CHALLENGE_XPATH):
+            continue
         link = node.xpath(".//a[@data-test-id='result-link'][1]")
         if not link:
             link = node.xpath(".//a[starts-with(@href,'http')][1]")
@@ -840,22 +1064,27 @@ def _parse_ecosia_html(html_text: str, max_results: int = 5) -> list[SearchResul
 class StartpageSearch:
     """
     Search via Startpage's HTML results page. Backed by Google.
-    No API key. Startpage is aggressive about bot detection — we rely on the
-    antidetect header pool + retry-on-throttle. Expect occasional 403s.
+    No API key. Sends one request with the headers of a randomly chosen browser.
+    Startpage often blocks that, and a block is reported, not retried.
     """
 
     BASE_URL = "https://www.startpage.com/do/search"
 
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         try:
-            resp = antidetect.request_with_retry(
+            trace.query_sent(query)
+            resp = requests.get(
                 self.BASE_URL,
                 params={"query": query, "cat": "web", "pl": "opensearch"},
-                headers={"Referer": "https://www.startpage.com/"},
+                headers={
+                    **antidetect.random_headers(),
+                    "Referer": "https://www.startpage.com/",
+                },
                 timeout=DEFAULT_ENGINE_TIMEOUT,
             )
             resp.raise_for_status()
-            return _parse_startpage_html(resp.text, max_results=max_results)
+            results = _parse_startpage_html(resp.text, max_results=max_results)
+            return _checked_page("Startpage", resp.text, results, _STARTPAGE_LINK_XPATH)
         except Exception as e:
             report(f"Startpage search error: {e}")
             return []
@@ -877,6 +1106,8 @@ def _parse_startpage_html(html_text: str, max_results: int = 5) -> list[SearchRe
         "//div[contains(@class,'w-gl__result') or contains(@class,'result')][.//a]"
     )
     for node in containers:
+        if node.xpath(_IN_CHALLENGE_XPATH):
+            continue
         link = node.xpath(
             ".//a[contains(@class,'w-gl__result-url') or contains(@class,'result-link')][1]"
         )
@@ -924,6 +1155,8 @@ def _ext_result_adapter(inner_cls):
 
     class _Adapted:
         accepts_deadline = getattr(inner_cls, "accepts_deadline", False)
+        unavailable = getattr(inner_cls, "unavailable", None)
+        built_in = getattr(inner_cls, "built_in", None)
 
         def __init__(self):
             self._inner = inner_cls()
@@ -958,13 +1191,10 @@ def _ext_result_adapter(inner_cls):
                         if len(out) < max_results:
                             out.append(item)
                         continue
-                    if not isinstance(item, dict):
-                        report(f"{inner_cls.__name__} returned invalid result data")
-                        continue
-                    if item.get("error"):
+                    if isinstance(item, dict) and item.get("error"):
                         report(f"{inner_cls.__name__} search error: {item['error']}")
                         continue
-                    url = item.get("url", "") or ""
+                    url = item.get("url") if isinstance(item, dict) else None
                     if not url:
                         report(f"{inner_cls.__name__} returned invalid result data")
                         continue
@@ -1037,6 +1267,13 @@ def _run_one_source(
     deterministic; ``search_all`` opts in.
     """
     with capture_diagnostics() as diagnostics:
+        if reason := getattr(cls, "unavailable", None):
+            report(f"{source_name} is unavailable: {reason}")
+            built_in = getattr(cls, "built_in", None)
+            results = built_in(query, max_per_source) if built_in else []
+            if results:
+                report("These results come from a built-in list, not from a search.")
+            return results, diagnostics
         try:
             if jitter_max > 0:
                 antidetect.jitter(0.0, jitter_max)
@@ -1144,18 +1381,28 @@ def search_all(
         if name not in smap
     }
 
-    def _record_status(name: str, results: list, messages: list[str]) -> None:
-        if messages and results:
-            status = "degraded"
-        elif messages:
-            status = "failed"
+    def _record_status(
+        name: str, results: list, messages: list[str], traced: trace.SourceTrace
+    ) -> None:
+        said = _quote_messages(traced, bool(results))
+        if messages:
+            status = "degraded" if results else "failed"
+        elif said and not results:  # A refusal or a remark, cannot tell.
+            status = "failed"  # ``degraded`` always has results. The comparison tools check it.
+            for line in said:
+                report(f"{name}: {line}")
         else:
             status = "completed"
+        if diagnostics is not None:
+            # A note next to results is not a failure, so it is only in the receipt.
+            problems = messages if results else [*messages, *said]
+            diagnostics.extend(f"{name}: {message}" for message in problems)
         status_by_name[name] = {
             "name": name,
             "status": status,
             "result_count": len(results),
-            "diagnostics": list(messages),
+            "diagnostics": [*messages, *said],
+            **traced.fields(),
         }
 
     def _publish_statuses() -> None:
@@ -1169,13 +1416,12 @@ def search_all(
     if not parallel:
         by_source: dict = {}
         for name, cls in jobs:
-            results, messages = _run_one_source(
-                name, cls, query, max_per_source, jitter_max
-            )
+            with trace.capture_trace() as traced:
+                results, messages = _run_one_source(
+                    name, cls, query, max_per_source, jitter_max
+                )
             by_source[name] = results
-            _record_status(name, results, messages)
-            if diagnostics is not None:
-                diagnostics.extend(f"{name}: {message}" for message in messages)
+            _record_status(name, results, messages, traced)
         merged = _merge_with_provenance(by_source)
         _publish_statuses()
         return _apply_rerank(query, merged) if rerank else merged
@@ -1193,12 +1439,15 @@ def search_all(
     result_q: "_queue.Queue[tuple[str, list, list[str]]]" = _queue.Queue()
 
     deadline = time.monotonic() + overall_timeout
+    # Kept here, so that a source that misses the deadline still shows what it did.
+    traces = {name: trace.SourceTrace() for name, _cls in jobs}
 
     def _worker(name: str, cls) -> None:
         try:
-            res, messages = _run_one_source(
-                name, cls, query, max_per_source, jitter_max, deadline
-            )
+            with trace.capture_trace(traces[name]):
+                res, messages = _run_one_source(
+                    name, cls, query, max_per_source, jitter_max, deadline
+                )
         except Exception as e:  # defensive: _run_one_source already swallows
             message = f"Error from {name}: {e}"
             report(message)
@@ -1218,9 +1467,7 @@ def search_all(
         try:
             name, res, messages = result_q.get(timeout=remaining)
             by_source[name] = res
-            _record_status(name, res, messages)
-            if diagnostics is not None:
-                diagnostics.extend(f"{name}: {message}" for message in messages)
+            _record_status(name, res, messages, traces[name])
         except _queue.Empty:
             break
 
@@ -1241,6 +1488,7 @@ def search_all(
                 "diagnostics": [
                     f"missed the {overall_timeout:g}s overall search deadline"
                 ],
+                **traces[name].fields(),
             }
 
     # Re-key in caller's source order so output ordering is deterministic.

@@ -6,8 +6,8 @@ Roadmap items are hypotheses, not committed release promises.
 
 1. Split optional local-model dependencies from the retrieval-only wheel after
    clean-install compatibility is proven on supported Python versions.
-2. Add explicit per-result cache-hit and retrieval-time metadata without losing
-   source identity.
+2. Choose better keywords for the shortened Hacker News and GitHub queries. This
+   needs a labelled query set first: see [query shortening](ARCHITECTURE.md#query-shortening).
 3. Replace string diagnostics inside source adapters with typed error codes while
    retaining human messages.
 4. Add an opt-in cancellation-aware process isolation mode if real workloads
@@ -22,8 +22,10 @@ Roadmap items are hypotheses, not committed release promises.
 
 ## Not planned for core
 
-- framework-logo adapters that only wrap JSON or Python;
+- framework-logo adapters that only wrap JSON or Python. The MCP server is an
+  exception to an earlier version of this rule. It is a wrapper too, but apps
+  that only speak MCP cannot call the CLI or Python;
 - answer synthesis as the default search behavior;
 - truth or certification labels;
-- a daemon or hosted SuperSearch account service.
+- a background daemon (an agent app starts and stops the MCP server) or hosted SuperSearch account service.
 

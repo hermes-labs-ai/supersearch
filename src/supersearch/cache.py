@@ -12,8 +12,12 @@ import os
 import re
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+# ``supersearch mcp`` turns this off for its process unless it is started with --cache.
+enabled = True
 
 DEFAULT_TTL_SECONDS = 24 * 60 * 60  # 24h
 DEFAULT_CACHE_DIR = os.path.expanduser("~/.supersearch/cache")
@@ -66,6 +70,20 @@ def get(
 
     Returns None on any read error or expired entry. Never raises.
     """
+    entry = get_entry(source, query, ttl_seconds, cache_dir)
+    return entry[0] if entry else None
+
+
+def get_entry(
+    source: str,
+    query: str,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+    cache_dir: Optional[str] = None,
+) -> Optional[tuple[Any, float]]:
+    """Return ``(payload, written_at)`` for a fresh entry, else None. Never raises.
+
+    ``written_at`` is the Unix time at which the entry was stored.
+    """
     if ttl_seconds <= 0:
         return None
     if cache_dir is None:
@@ -76,10 +94,12 @@ def get(
             return None
         with path.open("r") as f:
             entry = json.load(f)
-        ts = entry.get("ts", 0)
-        if time.time() - ts > ttl_seconds:
+        ts = float(entry.get("ts", 0))
+        # Written so that a timestamp that is not a number counts as expired.
+        if not time.time() - ts <= ttl_seconds:
             return None
-        return entry.get("payload")
+        datetime.fromtimestamp(ts, timezone.utc)  # Raises if it is not a usable date.
+        return entry.get("payload"), ts
     except Exception:
         return None
 

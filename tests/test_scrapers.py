@@ -166,7 +166,7 @@ def test_hf_fetch_success():
             return api_resp
         return readme_resp
 
-    with patch("supersearch.scrapers.huggingface_model.requests.get", side_effect=fake_get):
+    with patch("supersearch.scrapers.huggingface_model.public_http.get", side_effect=fake_get):
         out = huggingface_model.fetch("Qwen/Qwen2.5-7B-Instruct")
 
     assert out["model_id"] == "Qwen/Qwen2.5-7B-Instruct"
@@ -183,7 +183,7 @@ def test_hf_fetch_bad_id():
 
 def test_hf_fetch_404():
     resp = MagicMock(status_code=404)
-    with patch("supersearch.scrapers.huggingface_model.requests.get", return_value=resp):
+    with patch("supersearch.scrapers.huggingface_model.public_http.get", return_value=resp):
         out = huggingface_model.fetch("nobody/nothing")
     assert "error" in out
     assert "not found" in out["error"].lower()
@@ -200,7 +200,7 @@ def test_hf_license_falls_back_to_tags():
     def fake_get(url, **kw):
         return api_resp if "/api/models/" in url else readme_resp
 
-    with patch("supersearch.scrapers.huggingface_model.requests.get", side_effect=fake_get):
+    with patch("supersearch.scrapers.huggingface_model.public_http.get", side_effect=fake_get):
         out = huggingface_model.fetch("x/y")
     assert out["license"] == "mit"
 

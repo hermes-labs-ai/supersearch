@@ -168,6 +168,89 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
+## Unreleased
+
+The repository calls itself `0.13.2+dev` until a release number is chosen. It has more than
+the 0.13.2 on PyPI, and PyPI does not accept such a version.
+
+- **New: an optional MCP server.** `supersearch mcp` gives apps that cannot run shell
+  commands, such as Claude Desktop, one read-only search tool. It needs the `[mcp]` extra
+  and saves nothing on disk by default.
+  [Set it up](AGENT-INTEGRATION.md#mcp-server).
+- **Private GitHub repositories stay out.** Up to 0.13.2, `github` and `github_deep` could put
+  private repositories in your own results if you had set a `GITHUB_TOKEN` that can read them,
+  or stored a GitHub login in `~/.netrc`. This gave nobody else access. It matters if you
+  passed those results to a model or saved them. Now only repositories marked as public are
+  returned, and no details of others are requested. `github_deep` reads issues and READMEs without a
+  login and does not follow redirects. That is limited to 60 requests an hour, about ten
+  searches. After that it says so.
+- **Stored logins are not sent to fetched pages.** Page fetching for research, verification,
+  `--deep` and `--raw`, and the Hugging Face scraper, no longer pick up a login from `~/.netrc`.
+- **Four sources are marked unavailable:** `ssrn`, `opencorp`, `edgar` and `eurlex`. Their
+  searches could not work. They now say why, send nothing and are `failed`. `eurlex` still lists
+  five well-known laws, marked as a built-in list. The MCP tool offers none of the four.
+  [What it takes to bring them back](LIMITATIONS.md). `--list-sources` has a new
+  `unavailable` field.
+- **Web searches say what each engine did.** The receipt lists each engine behind DDGS
+  with its HTTP status. If there are too few results and an engine refused, failed or sent
+  nothing readable, the source is `degraded`, names it and is not cached. If the engines answered but nothing
+  could be read, it says "blocked or empty, cannot tell". The old message was always "No
+  results found."
+- **The receipt shows the query that was sent.** `query_sent` holds the exact text,
+  including the shortened queries for Hacker News and GitHub. The shortening itself
+  is unchanged.
+- **Fewer false `completed` sources.** Every source must answer in the expected shape. An
+  error message next to an empty list, or an empty list next to a match count above zero, is
+  `failed`. If an empty answer comes with any other message, the source is `failed` and quotes
+  it, because SuperSearch cannot tell a refusal from a remark. Next to results the message is
+  only a note. Records that cannot be read are counted and reported. Captcha
+  pages and their links are not results. A GitHub search
+  that hit its time limit is `degraded`, or `failed` if it returned nothing.
+- **Cached results are marked** with `from_cache` and `cached_at`.
+- **SuperSearch names itself** to the Hacker News, GitHub, arXiv and Semantic Scholar APIs
+  instead of posing as a browser.
+- **No second try as another browser.** Ecosia and Startpage are asked once. The
+  internal `antidetect.request_with_retry` and `antidetect.THROTTLE_STATUS` are removed.
+- **Two wrong EUR-Lex links are corrected.** The built-in list pointed to the wrong
+  documents for GDPR and NIS2.
+
+### Before you upgrade
+
+**Exit codes of `supersearch search`.** The codes are the same, but some searches now end
+with a different one.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | `ok` or `partial` with results, or `no_results`: every source answered and none had a match |
+| 2 | The request was wrong and nothing was searched |
+| 3 | `unavailable`: no results, and at least one source failed |
+
+Some searches that exited 0 with no results now exit 3, because their source had failed.
+A script that treats 0 as "nothing found" should read `status`. Some searches that were
+`ok` are now `partial`. They still exit 0.
+
+**Mistyped commands exit 2.** `supersearch serach "foo"` and a bare `supersearch asyncio`
+used to search for the first word. They now print a suggestion and search nothing. So does
+a `--source` or `--scrape` without a value. Use `supersearch search asyncio` for one word.
+
+**The old form searches the source it names, or nothing.** `supersearch "a query" --source=NAME`
+used to send the query to the general web search if it did not know the name. That included
+`searxng`, `lexology`, `github_deep` and the four unavailable sources. An unknown name now exits
+2 and an unavailable source exits 3, each before anything is sent. The name also counts when
+`--intelligence` is set.
+
+**The schema keeps its version, `supersearch.search.v1`.** The new fields are optional, and
+saved receipts stay valid and readable. A new version would have broken every known reader
+that checks it: `receipt-coverage` and the comparison tools in 0.13.2 accept only this version.
+
+The cost falls on programs that validate receipts against a copy of the schema file from
+0.13.2 or earlier. That file allows no unknown fields, so **such a program rejects every new
+receipt**, even though the version is the same. Replace the copy with the new file, which also
+accepts old receipts. Or
+[remove the four new fields first](ARCHITECTURE.md#result-and-source-provenance).
+
+Code that matches the text "No results found." must change.
+
 ## 0.13.2
 
 - The portable skill checks whether the local CLI supports

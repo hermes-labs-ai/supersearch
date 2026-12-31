@@ -60,6 +60,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Export references missing from a bibliography without another search | [Run the offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list) |
 | Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
+| Search from an agent app that cannot run shell commands | [Add the MCP server](docs/AGENT-INTEGRATION.md#mcp-server) to Claude Desktop, Claude Code, Codex, Cursor or VS Code (not in 0.13.2) |
 
 ## Five-minute quickstart
 
@@ -419,7 +420,8 @@ The search command writes exactly one versioned JSON document to stdout:
   "schema_version": "supersearch.search.v1",
   "status": "partial",
   "sources": [
-    {"name": "ddg", "status": "completed", "result_count": 3, "diagnostics": []},
+    {"name": "ddg", "status": "completed", "result_count": 3, "diagnostics": [],
+     "query_sent": "query", "from_cache": false, "cached_at": null},
     {"name": "github", "status": "failed", "result_count": 0, "diagnostics": ["..."]}
   ],
   "results": [
@@ -438,6 +440,13 @@ The search command writes exactly one versioned JSON document to stdout:
 `partial` is a usable result with at least one degraded, failed, or timed-out
 source. `unavailable` means source failures prevented any result. A completed
 source with zero matches is reported separately from a failed source.
+
+In this checkout, each source also shows the exact query it was sent and whether its
+results came from the local cache. Version 0.13.2 does not record these yet. If a web
+search finds nothing, the receipt lists what each engine answered. Some engines block
+with a normal-looking page, and then it says "blocked or empty, cannot tell". If it
+finds fewer results than you asked for and an engine refused or sent nothing readable, the
+source is `degraded`.
 
 ## Search a question from several angles
 
@@ -536,12 +545,14 @@ See [architecture](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/
 | Core | `supersearch search`, `fanout_search`, deadline fan-out, dedupe, provenance, source status | No LLM; no paid key for defaults |
 | Experimental | legacy `LocalReranker` / `search_all(..., rerank=True)` | Local Ollama embedding model requested; outside the Product V1 total-deadline contract |
 | Optional | `supersearch verify` source-bound evidence receipt | Local Ollama evaluator for positive verdicts; otherwise fail-closed `UNVERIFIED` |
+| Optional | `supersearch mcp`, the same search as an MCP tool | The `[mcp]` extra; no LLM or key |
 | Optional | authenticated GitHub and self-hosted SearXNG sources | User-supplied credential or service |
 | Experimental | `research`, intelligence routing, query expansion, scraper utilities | Mixed; some paths use local models |
 
 The older positional command `supersearch "query"` remains for compatibility,
 but it reranks and summarizes through local-model-oriented code and is not the
-Product V1 entry point.
+Product V1 entry point. After 0.13.2, a mistyped command or a bare single word is
+an error [instead of a search](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#commands-and-legacy-queries).
 
 ## What it refuses to claim
 
@@ -569,6 +580,8 @@ The default path has no SuperSearch per-query fee and requires no paid API key,
 but it still uses your network and compute. Optional services, credentials, or
 local models have their own costs. DDGS-backed queries may be served from a
 local JSON cache for up to 24 hours. Direct fan-out sources bypass that cache.
+SuperSearch names itself to the Hacker News, GitHub and arXiv APIs. Its web source
+imitates a browser. The privacy page lists what every source is told.
 Set `SUPERSEARCH_CACHE_DIR` to an isolated directory for a sandbox. See the
 [privacy and network model](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/PRIVACY-COST.md) for on-disk retention, page
 fetching, and optional model endpoints.

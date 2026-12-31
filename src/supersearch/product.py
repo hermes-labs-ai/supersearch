@@ -12,6 +12,7 @@ import math
 import time
 from typing import Any
 
+from . import cache
 from .receipt_coverage import SCHEMA_VERSION, _receipt_status
 from .sources import DEFAULT_PARALLEL_TIMEOUT, _source_map, search_all
 
@@ -24,6 +25,16 @@ def available_sources() -> list[str]:
     """Return registered source names in deterministic order."""
 
     return list(_source_map())
+
+
+def unavailable_sources() -> dict[str, str]:
+    """Return the registered sources that cannot be searched today, each with the reason."""
+
+    return {
+        name: reason
+        for name, source in _source_map().items()
+        if (reason := getattr(source, "unavailable", None))
+    }
 
 
 def _validate(
@@ -154,8 +165,8 @@ def search(
         },
         "cache": {
             "policy": "source_default",
-            "ddgs_ttl_seconds": DDGS_CACHE_TTL_SECONDS,
-            "note": "DDGS-backed retrieval may use the local cache; direct sources are not cached by the fan-out orchestrator.",
+            "ddgs_ttl_seconds": DDGS_CACHE_TTL_SECONDS if cache.enabled else 0,
+            "note": "The local cache is off." if not cache.enabled else "DDGS-backed retrieval may use the local cache; direct sources are not cached by the fan-out orchestrator. Each source says so in from_cache and cached_at.",
         },
         "sources": source_statuses,
         "result_count": len(results),

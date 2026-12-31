@@ -129,7 +129,9 @@ src/supersearch/exit_guard.py
 src/supersearch/expand.py
 src/supersearch/fact_audit.py
 src/supersearch/intelligence.py
+src/supersearch/mcp_server.py
 src/supersearch/product.py
+src/supersearch/public_http.py
 src/supersearch/receipt_coverage.py
 src/supersearch/rerank.py
 src/supersearch/research.py
@@ -162,6 +164,7 @@ src/supersearch/sources_ext/eurlex_source.py
 src/supersearch/sources_ext/github_deep_source.py
 src/supersearch/sources_ext/ssrn_lexology_source.py
 src/supersearch/summarize.py
+src/supersearch/trace.py
 src/supersearch/verify/__init__.py
 src/supersearch/verify/__main__.py
 src/supersearch/verify/cli.py
@@ -181,6 +184,7 @@ tests/test_cache.py
 tests/test_compare_receipts.py
 tests/test_coverage_action.py
 tests/test_crunchbase_lite.py
+tests/test_every_source.py
 tests/test_exit.py
 tests/test_expand.py
 tests/test_fact_audit.py
@@ -188,6 +192,8 @@ tests/test_host_trial_harness.py
 tests/test_intelligence_ab.py
 tests/test_intelligence_live.py
 tests/test_main.py
+tests/test_mcp_server.py
+tests/test_no_login.py
 tests/test_portable_compare.py
 tests/test_portable_offline.py
 tests/test_portable_reading_list.py
@@ -206,6 +212,7 @@ tests/test_self_improve.py
 tests/test_sources.py
 tests/test_sources_ext.py
 tests/test_summarize.py
+tests/test_truthful_receipts.py
 tests/test_verify_deep.py
 tests/test_verify_formatter.py
 tests/test_verify_gates.py

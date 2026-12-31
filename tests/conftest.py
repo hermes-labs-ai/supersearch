@@ -9,6 +9,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+import ddgs  # noqa: E402
 import pytest  # noqa: E402 — after sys.path mutation above
 
 
@@ -52,3 +53,30 @@ def tmp_cache_dir(tmp_path, monkeypatch):
     d = tmp_path / "cache"
     monkeypatch.setattr(_cache, "DEFAULT_CACHE_DIR", str(d))
     return str(d)
+
+
+# Until something is read from it, newer releases expose a stand-in for DDGS. A test that
+# replaces a method on the stand-in changes nothing, and the search would be a real one.
+getattr(ddgs.DDGS, "text")
+
+
+class _NoNetwork:
+    """No test may use the network. The client of ddgs is native code, so stop it here."""
+
+    def __init__(self, **options):
+        pass
+
+    def __getattr__(self, name):
+        if name == "request":
+            raise AssertionError("a test tried to use the network through ddgs")
+        return lambda *args, **options: None
+
+
+def _no_requests(self, request, **options):
+    raise AssertionError(f"a test tried to use the network: {request.url}")
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    monkeypatch.setattr("primp.Client", _NoNetwork)
+    monkeypatch.setattr("requests.adapters.HTTPAdapter.send", _no_requests)

@@ -126,7 +126,7 @@ def test_deep_fetch_failures_keep_json_stdout_clean(monkeypatch, capsys):
     def fail(*a, **kw):
         raise requests.ConnectionError("offline")
 
-    monkeypatch.setattr(search.requests, "get", fail)
+    monkeypatch.setattr(search.public_http, "get", fail)
     assert pipeline._deep_fetch_top(_records()) == {}
     captured = capsys.readouterr()
     assert captured.out == ""

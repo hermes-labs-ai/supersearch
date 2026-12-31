@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .product import DEFAULT_SOURCES, available_sources, search
+from .product import DEFAULT_SOURCES, available_sources, search, unavailable_sources
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -87,7 +87,9 @@ def main(
     if args.list_sources and (args.screen or offline):
         parser.error("choose either listing sources or screening results")
     if args.list_sources:
-        print(json.dumps({"sources": available_sources()}, sort_keys=True))
+        print(json.dumps(
+            {"sources": available_sources(), "unavailable": unavailable_sources()}, sort_keys=True
+        ))
         return 0
     if not offline and not args.query:
         parser.error("query is required unless --list-sources or --screen-receipt is used")

@@ -38,6 +38,17 @@ def _pyproject(name: str) -> str:
     return match.group(1)
 
 
+def _released_version() -> str:
+    """The newest release. The plugins pin it, because code after it ("+dev") is not on PyPI."""
+    return _pyproject("version").partition("+")[0]
+
+
+def test_package_and_module_versions_agree():
+    from supersearch import __version__
+
+    assert __version__ == _pyproject("version")
+
+
 def test_skill_files_belong_to_their_plugin_roots():
     found = {
         path
@@ -78,7 +89,7 @@ def test_agent_plugins_manifest_shape():
 
 
 def test_all_host_manifests_share_identity_with_pyproject():
-    version = _pyproject("version")
+    version = _released_version()
     portable = _load("plugin.json")
     claude = _load(".claude-plugin/plugin.json")
     gemini = _load("gemini-extension.json")
@@ -101,12 +112,14 @@ def test_product_homepage_and_pypi_identity():
 
 
 def test_readme_file_links_work_outside_github():
-    # PyPI and npm resolve relative links against their own project pages.
+    # PyPI and npm resolve relative links against their own project pages. The one exception is
+    # a section that the main branch does not have before the MCP server is merged.
+    before_the_merge = "docs/AGENT-INTEGRATION.md#mcp-server"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     public_files = (ROOT / "scripts/public-files.txt").read_text(encoding="utf-8").splitlines()
     prefix = _pyproject("Repository") + "/blob/main/"
     for target in re.findall(r"\]\(([^\s)]+)\)", readme):
-        assert target.startswith(("https://", "mailto:", "#")), target
+        assert target.startswith(("https://", "mailto:", "#")) or target == before_the_merge, target
         if target.startswith(prefix):
             path = target.removeprefix(prefix).partition("#")[0]
             assert path in public_files, target
@@ -128,7 +141,7 @@ def test_marketplaces_resolve_to_the_repository_root():
 
 def test_skill_pins_the_release_for_bounded_search_and_offline_coverage():
     text = SKILL.read_text(encoding="utf-8")
-    version = _pyproject("version")
+    version = _released_version()
     specs = re.findall(r"hermes-supersearch==([0-9][^\s`\"']*)", text)
     assert specs and set(specs) == {version}
     assert not re.search(r"(?:uvx --from|pip install) hermes-supersearch(?!==)", text)
@@ -143,7 +156,7 @@ def test_pi_package_ships_only_the_portable_skill():
     package = _load("package.json")
     portable = _load("plugin.json")
     assert package["name"] == "@hermes-labs/supersearch-pi"
-    assert package["version"] == _pyproject("version")
+    assert package["version"] == _released_version()
     assert package["description"] == portable["description"]
     assert package["license"] == portable["license"]
     assert package["funding"] == _pyproject("Funding") == "https://github.com/sponsors/hermes-labs-ai"
@@ -197,7 +210,7 @@ def test_saved_receipt_examples_guard_against_legacy_search(monkeypatch, capsys)
             if "--batch" in lines[i]:
                 expected = f"supersearch --help | grep -Fq '{batch_marker}' &&"
             assert i and lines[i - 1].strip() == expected, guide
-    version = _pyproject("version")
+    version = _released_version()
     fallback = f"uvx --offline --from hermes-supersearch=={version} supersearch receipt-coverage"
     assert fallback in SKILL.read_text(encoding="utf-8")
 
@@ -217,7 +230,7 @@ def test_install_examples_stop_before_using_an_incompatible_cli():
     demo = ROOT / "public-demo/index.html"
     if demo.is_file():
         page = html.unescape(demo.read_text(encoding="utf-8"))
-        version = _pyproject("version")
+        version = _released_version()
         assert (
             f"python -m pip install hermes-supersearch=={version} &&\n"
             f"  {guard}\n"

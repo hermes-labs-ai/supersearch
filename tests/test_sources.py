@@ -85,6 +85,7 @@ def test_github_search_parses_repos():
             {
                 "full_name": "org/repo",
                 "html_url": "https://github.com/org/repo",
+                "private": False,
                 "stargazers_count": 100,
                 "description": "a thing",
             },
@@ -383,12 +384,14 @@ def test_search_all_structures_completed_empty_and_failed_sources(monkeypatch):
             "status": "completed",
             "result_count": 0,
             "diagnostics": [],
+            "query_sent": None, "from_cache": False, "cached_at": None,
         },
         {
             "name": "hn",
             "status": "failed",
             "result_count": 0,
             "diagnostics": ["Error from hn: network down"],
+            "query_sent": None, "from_cache": False, "cached_at": None,
         },
         {
             "name": "missing",
@@ -480,6 +483,7 @@ def test_search_all_hung_source_respects_timeout_budget(monkeypatch):
         "status": "timed_out",
         "result_count": 0,
         "diagnostics": ["missed the 1s overall search deadline"],
+        "query_sent": None, "from_cache": False, "cached_at": None,
     }
 
 
@@ -800,7 +804,7 @@ def test_ecosia_parses_result_articles():
 def test_ecosia_search_handles_http_error():
     e = sources.EcosiaSearch()
     with patch(
-        "supersearch.antidetect.request_with_retry", side_effect=RuntimeError("nope")
+        "supersearch.sources.requests.get", side_effect=RuntimeError("nope")
     ):
         assert e.search("x") == []
 
@@ -809,7 +813,7 @@ def test_ecosia_search_end_to_end_with_mocked_response():
     e = sources.EcosiaSearch()
     mock_resp = MagicMock(status_code=200, text=ECOSIA_HTML)
     mock_resp.raise_for_status = MagicMock()
-    with patch("supersearch.antidetect.request_with_retry", return_value=mock_resp):
+    with patch("supersearch.sources.requests.get", return_value=mock_resp):
         results = e.search("small web", max_results=2)
     assert len(results) == 2
     assert results[0].url == "https://example.org/one"
@@ -846,7 +850,7 @@ def test_startpage_search_end_to_end_with_mocked_response():
     s = sources.StartpageSearch()
     mock_resp = MagicMock(status_code=200, text=STARTPAGE_HTML)
     mock_resp.raise_for_status = MagicMock()
-    with patch("supersearch.antidetect.request_with_retry", return_value=mock_resp):
+    with patch("supersearch.sources.requests.get", return_value=mock_resp):
         results = s.search("q", max_results=2)
     assert [r.url for r in results] == ["https://hit.one/", "https://hit.two/"]
 
@@ -858,7 +862,7 @@ def test_startpage_parses_empty_html_without_crashing():
 def test_startpage_search_handles_http_error():
     s = sources.StartpageSearch()
     with patch(
-        "supersearch.antidetect.request_with_retry", side_effect=RuntimeError("nope")
+        "supersearch.sources.requests.get", side_effect=RuntimeError("nope")
     ):
         assert s.search("x") == []
 

@@ -85,7 +85,111 @@ snippet is a literal page excerpt.
 The receipt also carries one status object per requested source. A source that
 returned no matches without diagnostics is `completed` with `result_count: 0`.
 A caught network/parser diagnostic and no results is `failed`. Results plus a
-diagnostic are `degraded`. Missing the total deadline is `timed_out`.
+problem are `degraded`. An empty answer that came with a message is `failed`. A `completed` source can
+hold a diagnostic that starts with `note:`. Missing the total deadline is `timed_out`.
+
+Every source with a JSON API must answer with its result list, arXiv with an Atom feed
+and EUR-Lex with SPARQL results. Anything else is a diagnostic. So is an arXiv error
+entry, or an empty list from Hacker News, GitHub, arXiv or Semantic Scholar next to a
+match count above zero. Records without an ID are skipped and counted in a diagnostic,
+because no real link to them exists. On Ecosia and Startpage, links on a captcha page are
+not results.
+
+If GitHub sets `incomplete_results`, its search ran out of time: with results the
+source is `degraded`, and with none it is `failed`, because `degraded` always means
+that some results arrived.
+
+Each source also records:
+
+- `query_sent`: the exact query text in the request, or null if nothing was sent;
+- `from_cache` and `cached_at`: whether the results came from the local cache, and
+  when they were stored;
+- `engines`, for web sources and SearXNG: what each engine did.
+
+These fields were added to `supersearch.search.v1` without a new version. Every known
+reader was checked on 2026-12-31. AI Counsel 0.16.2, the GPT Researcher retriever and the
+Dify plugin read fields by name and ignore the version. The 0.13.2 `receipt-coverage`
+command, the receipt comparison tools, the reading list, the coverage action and a
+test of the Pydantic AI example accept only `supersearch.search.v1`, so a new version would have
+broken all of them. Keeping it breaks only programs that validate against a schema copied
+from 0.13.2 or earlier, because that file rejects unknown fields. Such a program can use the
+new schema, which also accepts older receipts. Or it can delete `query_sent`,
+`from_cache`, `cached_at` and `engines` from each source before it validates.
+
+### Public repositories only
+
+`github` and `github_deep` return only repositories that GitHub marks as public. With
+`GITHUB_TOKEN`, they add `is:public` to the query, and `query_sent` shows it. A repository
+in the answer that is not marked as public is dropped before anything more is requested about it.
+A diagnostic gives the number dropped, not the names.
+
+Only the search itself uses the token. A repository can turn private or move just after the
+search, so `github_deep` requests issues and READMEs without any login and does not follow
+redirects. It also keeps out a login stored in `~/.netrc` or `$NETRC`, which the `requests`
+library would add by itself. The same holds for pages fetched by research, verification,
+`--deep` and `--raw`, which do follow redirects. GitHub allows 60 requests an hour without a
+login, and one `github_deep` search uses up to six. When they are used up, the remaining
+details are left out and the source says so.
+
+### Reading an answer
+
+All sources share the same checks. An error next to an empty list is
+`failed`. An error next to results is `degraded`. In a JSON answer, an error is an error field
+with content, `success: false` or a failing status.
+
+The text in `message` and `detail` is quoted and never judged. Only "OK" and
+"success" are ignored. Next to an empty answer, any other text makes the source `failed`, with
+`no results, and the source sent this message: "..."`. Next to results it is a `note:` and changes
+no status. JSON answers are never cached.
+
+Rows are checked too. An answer is `degraded` if some of its rows could not be
+read, and a diagnostic gives their number. If no row could be read, the source is `failed`.
+`tests/test_every_source.py` runs these cases for every registered source, and fails if a new
+source is not added there.
+
+### Unavailable sources
+
+`ssrn`, `opencorp`, `edgar` and `eurlex` cannot be searched today. SSRN blocks automated requests.
+OpenCorporates wants an API key. The SEC refused the last test request, so its format is
+unconfirmed. The EUR-Lex query finds nothing. The names stay, so an existing command gets the reason instead of an
+"unknown source" error. Such a source is `failed` and nothing is sent. `eurlex` can still list
+five well-known laws. It is then `degraded`, and each result says that it was not searched for.
+[What it takes to bring them back](LIMITATIONS.md).
+`supersearch search --list-sources` lists them under `unavailable`, and the MCP tool does
+not offer them.
+
+### What each web engine did
+
+DDGS drops every answer that is not HTTP 200 and then says "No results found." for a
+block and an empty search alike. SuperSearch gives each search its own copy of the
+DDGS engines and reads the status there. It changes nothing that other searches or
+other users of DDGS share. `outcome` is one of:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `results` | The engine returned results. DDGS may have merged or cut some of them. |
+| `nothing_parsed` | It answered, but no results were read. Blocked or empty, cannot tell. |
+| `http_error` | Its status was not 200. 403 and 429 are blocks. DuckDuckGo also uses 202 for its bot check. |
+| `error` | The request failed or the answer could not be read. |
+| `no_answer` | It was asked and stayed silent. |
+| `not_asked` | Time ran out before its turn. |
+| `not_seen` | This DDGS release does not let SuperSearch see what the engine did. |
+
+If a web source has fewer results than requested and an engine has the outcome
+`nothing_parsed`, `http_error`, `error`, `no_answer`, `not_asked` or `not_seen`, the source is
+`degraded`, its diagnostics name those engines, and nothing is cached. With enough results, a refusal
+cost nothing and the source is `completed`. `engines` still shows it.
+
+### Query shortening
+
+Hacker News and GitHub look for every word, so a full question often matches nothing.
+Longer queries are cut to the first five (Hacker News) or four (GitHub) words that are
+not stop words. On 2026-12-30, eight full questions were compared with their shortened
+form, four per service. Four of the eight full ones matched nothing. Where the full
+question did match, the shortened one also found the right project or story. For the
+other four the shortened query did return results, but most were loosely related or off topic. Shortening
+lost nothing and gained little, on a sample too small to choose a better rule. So the
+rule is unchanged and the receipt shows its effect.
 
 DDGS can return relative redirects without a destination that callers can open
 directly. SuperSearch skips DDGS results that lack an absolute HTTP(S) URL and
@@ -107,10 +211,9 @@ The DDGS wrapper uses a local JSON cache with a 24-hour TTL by default.
 Entries are scoped to the backend, query, and requested result limit so a
 repeat at a higher limit can retrieve additional results. An answer that is short
 of hits because engines stalled or were never asked is not cached.
-Direct source adapters in the fan-out are not cached by the orchestrator. The
-Product V1 receipt exposes that policy, but it does not yet expose per-result
-cache-hit state. A future cache API must preserve source and retrieval-time
-identity before it can become core.
+Direct source adapters in the fan-out are not cached by the orchestrator. A source
+that answers from the cache has `from_cache: true`, the time in `cached_at` and a null
+`query_sent`, because nothing was requested.
 
 ## Trust boundary
 

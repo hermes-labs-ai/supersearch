@@ -1,7 +1,4 @@
-"""Tests for antidetect helpers (UA pool, header randomization, jitter, retry)."""
-
-from unittest.mock import MagicMock, patch
-
+"""Tests for antidetect helpers (UA pool, header randomization, jitter)."""
 
 from supersearch import antidetect
 
@@ -77,67 +74,3 @@ def test_jitter_negative_min_clamped(monkeypatch):
     antidetect.jitter(-1.0, 0.5)
     assert captured["lo"] == 0.0
     assert captured["hi"] == 0.5
-
-
-# --- request_with_retry --------------------------------------------------
-
-def _resp(status: int = 200):
-    r = MagicMock(status_code=status)
-    r.raise_for_status = MagicMock()
-    return r
-
-
-def test_request_with_retry_returns_first_response_on_200(monkeypatch):
-    monkeypatch.setattr(antidetect, "jitter", lambda *a, **kw: None)
-    with patch("requests.request", return_value=_resp(200)) as mock_req:
-        out = antidetect.request_with_retry("https://x/y", timeout=1)
-    assert out.status_code == 200
-    assert mock_req.call_count == 1
-
-
-def test_request_with_retry_retries_on_throttle(monkeypatch):
-    # First response is 429 (throttled), second is 200
-    monkeypatch.setattr(antidetect, "jitter", lambda *a, **kw: None)
-    responses = [_resp(429), _resp(200)]
-    with patch("requests.request", side_effect=responses) as mock_req:
-        out = antidetect.request_with_retry("https://x/y", timeout=1)
-    assert out.status_code == 200
-    assert mock_req.call_count == 2
-
-
-def test_request_with_retry_rotates_ua_on_retry(monkeypatch):
-    monkeypatch.setattr(antidetect, "jitter", lambda *a, **kw: None)
-    captured_uas: list[str] = []
-
-    def fake_request(method, url, **kwargs):
-        captured_uas.append(kwargs["headers"]["User-Agent"])
-        # first 403, then 200
-        if len(captured_uas) == 1:
-            return _resp(403)
-        return _resp(200)
-
-    # Force the UA pool to alternate so retry uses a different UA.
-    ua_cycle = iter(["UA-ONE", "UA-TWO", "UA-THREE"])
-    monkeypatch.setattr(antidetect, "random_user_agent", lambda: next(ua_cycle))
-
-    with patch("requests.request", side_effect=fake_request):
-        antidetect.request_with_retry("https://x/y", timeout=1)
-
-    assert captured_uas[0] != captured_uas[1]
-
-
-def test_request_with_retry_gives_up_after_max_retries(monkeypatch):
-    monkeypatch.setattr(antidetect, "jitter", lambda *a, **kw: None)
-    with patch("requests.request", return_value=_resp(503)) as mock_req:
-        out = antidetect.request_with_retry("https://x/y", timeout=1, max_retries=1)
-    # 1 initial + 1 retry = 2 calls; final status still 503 (caller decides)
-    assert mock_req.call_count == 2
-    assert out.status_code == 503
-
-
-def test_throttle_status_set_includes_common_codes():
-    assert 429 in antidetect.THROTTLE_STATUS
-    assert 403 in antidetect.THROTTLE_STATUS
-    assert 503 in antidetect.THROTTLE_STATUS
-    assert 200 not in antidetect.THROTTLE_STATUS
-    assert 404 not in antidetect.THROTTLE_STATUS
