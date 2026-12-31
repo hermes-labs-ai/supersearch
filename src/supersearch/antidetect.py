@@ -3,8 +3,8 @@ Browser-like request headers and jitter.
 
 ``random_headers`` returns the headers of a randomly chosen browser. The page fetcher and
 several optional sources send them, so those sites see a browser, not SuperSearch.
-docs/PRIVACY-COST.md lists which ones. The Hacker News, GitHub and arXiv sources do not
-use this module: they name SuperSearch.
+docs/PRIVACY-COST.md lists which ones. The Hacker News, GitHub, arXiv and Semantic Scholar
+sources do not use this module: they name SuperSearch.
 
 A blocked request is reported, never repeated under another identity.
 """

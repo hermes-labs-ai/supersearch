@@ -761,6 +761,20 @@ def test_receipts_saved_before_these_fields_stay_valid(path):
     project_coverage(receipt)
 
 
+def test_a_new_receipt_without_the_new_fields_looks_like_an_old_one(monkeypatch):
+    # The upgrade notes tell users of a copied 0.13.2 schema to remove these fields.
+    _http(monkeypatch, json=lambda: {"hits": [{"objectID": "1", "title": "t"}]})
+    new, _ = _one("hn")
+    for leg in new["sources"]:
+        for field in ("query_sent", "from_cache", "cached_at", "engines"):
+            leg.pop(field, None)
+    old = json.loads((ROOT / "product_evaluation/results/live-final/Q2.serial.json").read_text())
+    assert new["schema_version"] == old["schema_version"]
+    for a, b in ((new, old), (new["sources"][0], old["sources"][0]),
+                 (new["results"][0], old["results"][0]), (new["cache"], old["cache"])):
+        assert a.keys() == b.keys()
+
+
 def test_a_direct_search_without_a_receipt_still_works(monkeypatch):
     monkeypatch.setattr("ddgs.DDGS.text", lambda self, query, **options: [])
     assert DuckDuckGoSearch(use_cache=False).search("q") == []

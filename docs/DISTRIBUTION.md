@@ -170,28 +170,63 @@ published version's provenance details on the [npm package page](https://www.npm
 
 ## Unreleased
 
-- **Web searches without results say why.** The receipt lists each engine behind DDGS
-  with its HTTP status. If the engines answered but nothing could be read, it says
-  "blocked or empty, cannot tell". The old message was always "No results found."
+The repository calls itself `0.13.2+dev` until a release number is chosen. It has more than
+the 0.13.2 on PyPI, and PyPI does not accept such a version.
+
+- **New: an optional MCP server.** `supersearch mcp` gives apps that cannot run shell
+  commands, such as Claude Desktop, one read-only search tool. It needs the `[mcp]` extra
+  and saves nothing on disk by default.
+  [Set it up](AGENT-INTEGRATION.md#mcp-server).
+- **Private GitHub repositories stay out.** With `GITHUB_TOKEN` set, `github` and
+  `github_deep` could return private repositories that the token can see. Now only
+  repositories marked as public are returned, and no details of others are requested.
+- **Web searches say what each engine did.** The receipt lists each engine behind DDGS
+  with its HTTP status. If there are too few results and an engine refused or failed, the
+  source is `degraded`, names it and is not cached. If the engines answered but nothing
+  could be read, it says "blocked or empty, cannot tell". The old message was always "No
+  results found."
 - **The receipt shows the query that was sent.** `query_sent` holds the exact text,
   including the shortened queries for Hacker News and GitHub. The shortening itself
   is unchanged.
-- **Fewer false `completed` sources.** Hacker News, GitHub and arXiv answers must have
-  the expected shape. arXiv error entries are no longer results. A GitHub search that
-  hit its time limit is `degraded`, or `failed` if it returned nothing. Startpage and
-  Ecosia pages without readable results are `failed`, and captcha pages are named.
+- **Fewer false `completed` sources.** Every source must answer in the expected shape. An
+  error message, or an empty list next to a match count above zero, is `failed`. Captcha
+  pages and their links are not results. EUR-Lex reports a failed search. A GitHub search
+  that hit its time limit is `degraded`, or `failed` if it returned nothing.
 - **Cached results are marked** with `from_cache` and `cached_at`.
-- **SuperSearch names itself** to the Hacker News, GitHub and arXiv APIs instead of
-  posing as a browser.
+- **SuperSearch names itself** to the Hacker News, GitHub, arXiv and Semantic Scholar APIs
+  instead of posing as a browser.
 - **No second try as another browser.** Ecosia and Startpage are asked once. The
   internal `antidetect.request_with_retry` and `antidetect.THROTTLE_STATUS` are removed.
+- **Two wrong EUR-Lex links are corrected.** The built-in list pointed to the wrong
+  documents for GDPR and NIS2.
 
 ### Before you upgrade
 
-`supersearch.search.v1` keeps its version. The new fields are optional and saved
-receipts stay valid. The schema file rejects unknown fields, so replace any copy you
-validate against. Code that matches the text "No results found." must change. Some
-searches that exited 0 with no results now exit 3, because their source had failed.
+**Exit codes of `supersearch search`.** The codes are the same, but some searches now end
+with a different one.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | `ok` or `partial` with results, or `no_results`: every source answered and none had a match |
+| 2 | The request was wrong and nothing was searched |
+| 3 | `unavailable`: no results, and at least one source failed |
+
+Some searches that exited 0 with no results now exit 3, because their source had failed.
+A script that treats 0 as "nothing found" should read `status`. Some searches that were
+`ok` are now `partial`. They still exit 0.
+
+**Mistyped commands exit 2.** `supersearch serach "foo"` and a bare `supersearch asyncio`
+used to search for the first word. They now print a suggestion and search nothing. So does
+a `--source` or `--scrape` without a value. Use `supersearch search asyncio` for one word.
+
+**The schema keeps its version, `supersearch.search.v1`.** The new fields are optional, and
+saved receipts stay valid and readable. A new version would have broken every known reader
+that checks it, including the `receipt-coverage` command in 0.13.2. Keeping it affects only
+programs that validate against a copied schema file, because that file rejects unknown
+fields. Replace the copy, or
+[remove the new fields first](ARCHITECTURE.md#result-and-source-provenance).
+
+Code that matches the text "No results found." must change.
 
 ## 0.13.2
 

@@ -10,25 +10,30 @@ named public services.
 
 ### What each source is told about the client
 
-SuperSearch names itself to the public APIs of Hacker News, GitHub and arXiv with
+SuperSearch names itself to the public APIs of Hacker News, GitHub, arXiv and Semantic
+Scholar with
 `supersearch/VERSION (+https://github.com/hermes-labs-ai/supersearch)`. It sends no
-browser headers to them. Up to 0.13.2 these three got the headers of a random browser.
+browser headers to them. Up to 0.13.2 these four got the headers of a random browser.
 
 Other sources still look like a web browser:
 
 - `ddg`, `twitter`, `x` and `lexology` use DDGS. DDGS imitates a random browser and
   operating system, including the way that browser sets up its connection, and reads
-  the results pages of several search engines. SuperSearch does not change this.
-- `ecosia` and `startpage` are results pages, read directly. `semantic_scholar`,
-  `marginalia`, `wiby`, `qwant` and `ssrn` are data services. All of these get the
+  the results pages of several search engines. It asks Wikipedia the same way, although
+  that is a public API. SuperSearch does not change this.
+- `ecosia` and `startpage` are results pages, read directly. `marginalia`, `wiby`, `qwant` and `ssrn` are data services. All of these get the
   headers of one browser, picked at random for each request.
-- Fetching a result page for research or verification also sends random browser headers.
+- Fetching a result page for research, verification, `--deep` or `--raw` also sends random
+  browser headers.
+- The experimental `g2_reviews` and `job_board` scrapers send the user agent of one fixed
+  version of Chrome. If G2 does not answer with HTTP 200, `g2_reviews` tries up to three
+  other addresses for the same product.
 
 `eurlex`, `opencorp` and `edgar` get a user agent that contains "SuperSearch".
 `github_deep` uses the same name as `github`. `searxng` gets the default of the
 `requests` library.
 
-A blocked request is not repeated. Up to 0.13.2, `ecosia` and `startpage` tried once
+A blocked search is not repeated. Up to 0.13.2, `ecosia` and `startpage` tried once
 more as a different browser after HTTP 403, 429 or 503. That retry is gone. SuperSearch
 does not solve captchas. Check that a site's terms allow automated searches before you
 select a source that reads its pages.
@@ -58,7 +63,8 @@ See [screening decisions and limits](AGENT-INTEGRATION.md#screen-results-before-
 
 ## Storage
 
-The DDGS wrapper can store queries and results in local JSON. Entries remain
+The MCP server saves nothing unless it is started with `--cache`. Everywhere else, the
+DDGS wrapper can store queries and results in local JSON. Entries remain
 eligible for reuse for 24 hours by default. The age limit does not erase files.
 New cache directories and entries use owner-only permissions on POSIX systems.
 Earlier files retain their permissions until replaced or cleared. Verify has
@@ -75,7 +81,8 @@ environment variable at the same directory and run `supersearch --cache-clear`.
 
 The default `ddg,hn,github,arxiv` path does not require a paid API key. GitHub
 can use an optional `GITHUB_TOKEN` to improve rate limits; SearXNG uses a
-user-supplied service URL. Never place credentials in a query or committed
+user-supplied service URL. A token can also see private repositories, so SuperSearch
+returns only those that GitHub marks as public and looks up nothing else about the rest. Never place credentials in a query or committed
 receipt. SuperSearch does not promise that third-party services accept
 unlimited anonymous automation.
 

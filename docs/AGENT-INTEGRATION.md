@@ -43,12 +43,12 @@ files. For a source rebuild, see [distribution](DISTRIBUTION.md#rebuild-the-offl
 ## MCP server
 
 `supersearch mcp` serves one read-only tool, `search_public_sources`, over stdio.
-An agent app starts it and stops it. It listens on no port.
+An agent app starts it and stops it. It listens on no port and saves nothing on disk.
 
 ### Install
 
 The server is not in a PyPI release yet. Version 0.13.2 treats `mcp` as a search
-query, so install from the repository. This needs
+query, so install from the repository. That copy calls itself `0.13.2+dev`. This needs
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
 
 ```sh
@@ -62,12 +62,42 @@ copy comes first on your `PATH`. In a virtual environment, use
 
 ### Add it to your app
 
-**Claude Code** ([docs](https://code.claude.com/docs/en/mcp))
+**Claude Desktop** ([docs](https://modelcontextprotocol.io/docs/develop/connect-local-servers))
+
+1. Run `command -v supersearch` in a terminal (`where supersearch` on Windows) and copy
+   the full path it prints. Claude Desktop does not read your shell's `PATH`.
+2. In Claude Desktop, open **Settings**, then **Developer**, then **Edit Config**. This opens
+   `claude_desktop_config.json`, in `~/Library/Application Support/Claude/` on macOS,
+   `%APPDATA%\Claude\` on Windows or `~/.config/Claude/` on Linux.
+3. Add the server with your path. If the file already has `mcpServers`, add only the
+   `supersearch` entry to it.
+
+   ```json
+   {
+     "mcpServers": {
+       "supersearch": {
+         "command": "/Users/you/.local/bin/supersearch",
+         "args": ["mcp"]
+       }
+     }
+   }
+   ```
+
+   In a Windows path, write each backslash twice.
+4. Quit Claude Desktop completely and open it again. The **+** button at the chat box,
+   then **Connectors**, lists the server. If it does not, read `mcp-server-supersearch.log`
+   in `~/Library/Logs/Claude` (macOS).
+
+**Claude Code** ([docs](https://code.claude.com/docs/en/mcp#mcp-installation-scopes))
 
 ```sh
-claude mcp add supersearch -- "$(command -v supersearch)" mcp
+claude mcp add --scope user supersearch -- "$(command -v supersearch)" mcp
 claude mcp get supersearch
 ```
+
+`--scope user` adds it to all your projects. Without it, the server is added to the
+current project only. `--scope project` writes a `.mcp.json` that you can share with a
+team, but the full path in it only works on your computer.
 
 **Codex** ([docs](https://learn.chatgpt.com/docs/extend/mcp))
 
@@ -93,7 +123,8 @@ in a project, or to `~/.cursor/mcp.json` for every project.
 
 **VS Code with Copilot** ([docs](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)).
 Add this to `.mcp.json` in the workspace root, or to `~/.copilot/mcp-config.json`
-for every workspace. The older `.vscode/mcp.json` format is deprecated.
+for every workspace. Then select the **Copilot** harness in the chat session. The
+older Local harness does not read these files, and its `.vscode/mcp.json` format is deprecated.
 
 ```json
 {
@@ -115,7 +146,7 @@ find `supersearch`, use the full path that `command -v supersearch` prints.
 
 | Argument | Default | Allowed |
 | --- | --- | --- |
-| `query` | required | 1 to 500 characters |
+| `query` | required | 1 to 500 characters, in one line |
 | `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources` |
 | `max_per_source` | 3 | 1 to 10 |
 | `deadline_seconds` | 15 | 1 to 50. Some apps, including Codex, stop waiting for a tool after 60 seconds. |
@@ -125,8 +156,14 @@ content. An `unavailable` receipt and a rejected argument are both marked as
 errors. An empty search is not. Only the receipt has a `status`.
 
 A response over 30,000 characters is shortened. It then has a `response_note`
-that says how many results were left out, so it no longer matches the receipt
-schema. Use the CLI when you need a complete receipt to save.
+that says how many results were left out and from which sources, so it no longer
+matches the receipt schema. Each source keeps at most three diagnostics. The recorded
+queries are never cut. In an extreme case `query_sent` and other source details are
+left out, and the note says so. Use the CLI when you need a complete receipt to save.
+
+The server neither reads nor writes the web result cache. To save results for 24 hours,
+as the CLI does, start it with `"args": ["mcp", "--cache"]`. The tool is then no longer
+marked read-only.
 
 Queries go to the selected services, as they do from the CLI. See
 [privacy](PRIVACY-COST.md). Set `GITHUB_TOKEN`, `SUPERSEARCH_CACHE_DIR` and other
@@ -142,9 +179,10 @@ supersearch search "<literal query>" \
 
 - stdout: exactly one `supersearch.search.v1` JSON document;
 - stderr: source diagnostics and CLI errors;
-- exit `0`: completed receipt, including `ok`, `partial`, or `no_results`;
-- exit `2`: invalid request;
-- exit `3`: retrieval unavailable and no result;
+- exit `0`: a completed receipt. `ok` and `partial` have results. `no_results` is a true
+  empty search: every source answered;
+- exit `2`: invalid request, nothing was searched;
+- exit `3`: `unavailable`, no result because at least one source failed;
 - no progress text or Markdown is mixed into stdout.
 
 Agents should branch on `status` and each item in `sources` before using
@@ -159,6 +197,7 @@ The first argument decides what runs.
 - Text with a space in it, such as `supersearch "sqlite vector search"`, is a
   legacy query. So is a single word with only legacy options after it, such as
   `supersearch asyncio --source=hn`.
+- A `--source` or `--scrape` without a value exits `2`.
 - Anything else exits `2` with a suggestion and searches nothing. This covers
   `supersearch serach "foo"` and a bare `supersearch asyncio`.
 

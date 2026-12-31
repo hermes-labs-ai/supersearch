@@ -60,7 +60,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Export references missing from a bibliography without another search | [Run the offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list) |
 | Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
-| Search from an agent app that cannot run shell commands | [Add the MCP server](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server) to Claude Code, Codex, Cursor or VS Code (not in 0.13.2) |
+| Search from an agent app that cannot run shell commands | [Add the MCP server](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server) to Claude Desktop, Claude Code, Codex, Cursor or VS Code (not in 0.13.2) |
 
 ## Five-minute quickstart
 
@@ -444,7 +444,8 @@ source with zero matches is reported separately from a failed source.
 In this checkout, each source also shows the exact query it was sent and whether its
 results came from the local cache. Version 0.13.2 does not record these yet. If a web
 search finds nothing, the receipt lists what each engine answered. Some engines block
-with a normal-looking page, and then it says "blocked or empty, cannot tell".
+with a normal-looking page, and then it says "blocked or empty, cannot tell". If it
+finds fewer results than you asked for and an engine refused, the source is `degraded`.
 
 ## Search a question from several angles
 

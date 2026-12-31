@@ -55,7 +55,7 @@
           "result_count": {"type": "integer", "minimum": 0},
           "diagnostics": {"type": "array", "items": {"type": "string"}},
           "query_sent": {
-            "description": "Exact query text in the request to this source. Null if no request was sent.",
+            "description": "Exact query text in the request to this source, or handed to DDGS for its engines. Null if no request was sent.",
             "type": ["string", "null"]
           },
           "from_cache": {
@@ -68,7 +68,7 @@
             "format": "date-time"
           },
           "engines": {
-            "description": "Web sources only: what each engine behind DDGS did in this search.",
+            "description": "Web sources and SearXNG only: what each engine did in this search.",
             "type": "array",
             "items": {
               "type": "object",

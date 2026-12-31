@@ -16,18 +16,24 @@
   status. An engine that answers with HTTP 200 and no readable results may have
   blocked the search with a normal-looking page, changed its layout, or found
   nothing. SuperSearch cannot tell these apart, says so, and reports `failed`.
-- A web source with some results is `completed` even if other engines refused.
-  `engines` in the receipt shows which ones.
-- Engine statuses come from private parts of DDGS. If a DDGS release moves them,
-  the receipt says "HTTP status not seen".
+- A web source with as many results as requested is `completed` even if some engines
+  refused, because others made up for them. `engines` in the receipt shows which ones.
+  It is also `completed` if few results came back and the other engines answered with
+  pages that held no readable results, although one of those pages may have been a block.
+- Engine statuses come from private parts of DDGS. If a DDGS release moves them, the
+  search still runs, and the receipt says "HTTP status not seen" or `not_seen`.
 - Hacker News gets at most five keywords of a longer query and GitHub at most
   four. They are the first ones that are not stop words, not the most important
   ones, so a long question can lose its subject. `query_sent` shows what was
   searched. `completed` with zero hits is about that query, not the full question.
-- Only Hacker News, GitHub and arXiv answers are checked for the expected shape.
-  Startpage and Ecosia pages are checked for a captcha. The other optional sources
-  can still report an unexpected answer as `completed`. EUR-Lex does so when its
-  search fails, and may then list well-known documents from a built-in table.
+- Answers must have the expected shape, so a service that changes its format is `failed`
+  until SuperSearch is updated. If Ecosia changes its page layout, its results are not
+  read at all, because a loose link on a page may not be a result.
+- If a EUR-Lex search returns nothing, a few well-known documents can be listed from a
+  built-in table. The source is then `degraded` and says so.
+- arXiv asks for one request every three seconds and one connection at a time, across all
+  the computers you control. SuperSearch keeps to this within one process only. Two
+  agents, terminals or machines can break the limit together. Coordinate them yourself.
 - A timed-out daemon source is abandoned from the caller's perspective; Python
   cannot forcibly cancel its thread, so its socket can live until the source's
   request timeout inside a long-lived Python host. The CLI exits immediately

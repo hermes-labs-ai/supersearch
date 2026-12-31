@@ -87,8 +87,13 @@ returned no matches without diagnostics is `completed` with `result_count: 0`.
 A caught network/parser diagnostic and no results is `failed`. Results plus a
 diagnostic are `degraded`. Missing the total deadline is `timed_out`.
 
-Hacker News must answer with a `hits` list, GitHub with an `items` list and arXiv
-with an Atom feed. Anything else is a diagnostic, and so is an arXiv error entry.
+Every source with a JSON API must answer with its result list, arXiv with an Atom feed
+and EUR-Lex with SPARQL results. Anything else is a diagnostic. So is an arXiv error
+entry, or an empty list from Hacker News, GitHub, arXiv or Semantic Scholar next to a
+match count above zero. Records without an ID are skipped and counted in a diagnostic,
+because no real link to them exists. On Ecosia and Startpage, links on a captcha page are
+not results.
+
 If GitHub sets `incomplete_results`, its search ran out of time: with results the
 source is `degraded`, and with none it is `failed`, because `degraded` always means
 that some results arrived.
@@ -98,11 +103,24 @@ Each source also records:
 - `query_sent`: the exact query text in the request, or null if nothing was sent;
 - `from_cache` and `cached_at`: whether the results came from the local cache, and
   when they were stored;
-- `engines`, for web sources only: what each engine behind DDGS did.
+- `engines`, for web sources and SearXNG: what each engine did.
 
-These fields were added to `supersearch.search.v1` without a new version. They are
-optional in the schema, so older receipts stay valid. The schema rejects unknown
-fields, so a copy saved from 0.13.2 or earlier rejects newer receipts. Update the copy.
+These fields were added to `supersearch.search.v1` without a new version. Every known
+reader was checked on 2026-12-31. AI Counsel 0.16.2, the GPT Researcher retriever and the
+Dify plugin read fields by name and ignore the version. The 0.13.2 `receipt-coverage`
+command, the receipt comparison tools, the reading list, the coverage action and a
+test of the Pydantic AI example accept only `supersearch.search.v1`, so a new version would have
+broken all of them. Keeping it breaks only programs that validate against a schema copied
+from 0.13.2 or earlier, because that file rejects unknown fields. Such a program can use the
+new schema, which also accepts older receipts. Or it can delete `query_sent`,
+`from_cache`, `cached_at` and `engines` from each source before it validates.
+
+### Public repositories only
+
+`github` and `github_deep` return only repositories that GitHub marks as public. With
+`GITHUB_TOKEN`, they add `is:public` to the query, and `query_sent` shows it. A repository
+in the answer that is not marked as public is dropped before anything more is requested about it.
+A diagnostic gives the number dropped, not the names.
 
 ### What each web engine did
 
@@ -119,6 +137,12 @@ other users of DDGS share. `outcome` is one of:
 | `error` | The request failed or the answer could not be read. |
 | `no_answer` | It was asked and stayed silent. |
 | `not_asked` | Time ran out before its turn. |
+| `not_seen` | This DDGS release does not let SuperSearch see what the engine did. |
+
+If a web source has fewer results than requested and an engine has the outcome
+`http_error`, `error`, `no_answer`, `not_asked` or `not_seen`, the source is `degraded`,
+its diagnostics name those engines, and nothing is cached. With enough results, a refusal
+cost nothing and the source is `completed`. `engines` still shows it.
 
 ### Query shortening
 
