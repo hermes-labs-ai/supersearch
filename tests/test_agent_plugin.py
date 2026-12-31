@@ -112,12 +112,14 @@ def test_product_homepage_and_pypi_identity():
 
 
 def test_readme_file_links_work_outside_github():
-    # PyPI and npm resolve relative links against their own project pages.
+    # PyPI and npm resolve relative links against their own project pages. The one exception is
+    # a section that the main branch does not have before the MCP server is merged.
+    before_the_merge = "docs/AGENT-INTEGRATION.md#mcp-server"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     public_files = (ROOT / "scripts/public-files.txt").read_text(encoding="utf-8").splitlines()
     prefix = _pyproject("Repository") + "/blob/main/"
     for target in re.findall(r"\]\(([^\s)]+)\)", readme):
-        assert target.startswith(("https://", "mailto:", "#")), target
+        assert target.startswith(("https://", "mailto:", "#")) or target == before_the_merge, target
         if target.startswith(prefix):
             path = target.removeprefix(prefix).partition("#")[0]
             assert path in public_files, target

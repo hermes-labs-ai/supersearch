@@ -124,6 +124,27 @@ def _option_without_value(args: list[str]) -> str | None:
     return None
 
 
+def _refuse_source(source: str) -> None:
+    """Exit before anything is sent if the old form cannot search the source it names.
+
+    The reason and the exit codes are those of ``supersearch search --sources``.
+    """
+    from .product import available_sources, unavailable_sources
+
+    if source in ("multi", "all"):
+        return
+    if reason := unavailable_sources().get(source):
+        print(f"supersearch: {source} is unavailable: {reason}", file=sys.stderr)
+        sys.exit(3)
+    if source not in available_sources():
+        names = [name for name in available_sources() if name not in unavailable_sources()]
+        print(
+            f"supersearch: unknown source {source!r}. Choose from: {', '.join([*names, 'all'])}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
 def main():
     """Main CLI entry point."""
     if len(sys.argv) < 2 or sys.argv[1] in {"-h", "--help"}:
@@ -264,19 +285,19 @@ def main():
         )
         sys.exit(result.returncode)
 
-    # Source selection: --source hn / --source github / --source arxiv / --source all
+    # Source selection: --source hn / --source=github / --source all. The last one counts.
     source = "multi"
-    for arg in sys.argv[2:]:
+    for index, arg in enumerate(sys.argv[2:], 2):
         if arg.startswith("--source="):
             source = arg.split("=", 1)[1]
-        elif arg == "--source" and sys.argv.index(arg) + 1 < len(sys.argv):
-            idx = sys.argv.index(arg)
-            source = sys.argv[idx + 1]
+        elif arg == "--source":
+            source = sys.argv[index + 1]
+    _refuse_source(source)
 
     print(f"🔍 Searching for: {query} [{source}]\n")
 
     # Search
-    if do_intelligence:
+    if do_intelligence and source == "multi":  # A named source is never replaced.
         from . import routing
         from .sources import search_all
 
@@ -290,58 +311,13 @@ def main():
         from .sources import search_all
 
         results = search_all(query, max_per_source=3)
-    elif source == "hn":
-        from .sources import HackerNewsSearch
-
-        searcher = HackerNewsSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "github":
-        from .sources import GitHubSearch
-
-        searcher = GitHubSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "arxiv":
-        from .sources import ArxivSearch
-
-        searcher = ArxivSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "semantic_scholar":
-        from .sources import SemanticScholarSearch
-
-        searcher = SemanticScholarSearch()
-        results = searcher.search(query, max_results=5)
-    elif source in ("twitter", "x"):
-        from .sources import TwitterSearch
-
-        searcher = TwitterSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "marginalia":
-        from .sources import MarginaliaSearch
-
-        searcher = MarginaliaSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "wiby":
-        from .sources import WibySearch
-
-        searcher = WibySearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "qwant":
-        from .sources import QwantSearch
-
-        searcher = QwantSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "ecosia":
-        from .sources import EcosiaSearch
-
-        searcher = EcosiaSearch()
-        results = searcher.search(query, max_results=5)
-    elif source == "startpage":
-        from .sources import StartpageSearch
-
-        searcher = StartpageSearch()
-        results = searcher.search(query, max_results=5)
     elif source == "ddg":
         searcher = DuckDuckGoSearch(backend="duckduckgo", use_cache=use_cache)
+        results = searcher.search(query, max_results=5)
+    elif source != "multi":
+        from .sources import _source_map
+
+        searcher = _source_map()[source]()
         results = searcher.search(query, max_results=5)
     else:
         # Default: multi-engine (Brave, DDG, Bing, Yahoo, Mojeek, Yandex)

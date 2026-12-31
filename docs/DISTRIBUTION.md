@@ -231,6 +231,12 @@ A script that treats 0 as "nothing found" should read `status`. Some searches th
 used to search for the first word. They now print a suggestion and search nothing. So does
 a `--source` or `--scrape` without a value. Use `supersearch search asyncio` for one word.
 
+**The old form searches the source it names, or nothing.** `supersearch "a query" --source=NAME`
+used to send the query to the general web search if it did not know the name. That included
+`searxng`, `lexology`, `github_deep` and the four unavailable sources. An unknown name now exits
+2 and an unavailable source exits 3, each before anything is sent. The name also counts when
+`--intelligence` is set.
+
 **The schema keeps its version, `supersearch.search.v1`.** The new fields are optional, and
 saved receipts stay valid and readable. A new version would have broken every known reader
 that checks it: `receipt-coverage` and the comparison tools in 0.13.2 accept only this version.

@@ -60,7 +60,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Export references missing from a bibliography without another search | [Run the offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list) |
 | Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
-| Search from an agent app that cannot run shell commands | [Add the MCP server](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server) to Claude Desktop, Claude Code, Codex, Cursor or VS Code (not in 0.13.2) |
+| Search from an agent app that cannot run shell commands | [Add the MCP server](docs/AGENT-INTEGRATION.md#mcp-server) to Claude Desktop, Claude Code, Codex, Cursor or VS Code (not in 0.13.2) |
 
 ## Five-minute quickstart
 

@@ -147,6 +147,12 @@ REFUSALS = [
     {"errors": [{"text": "over quota"}]},
     {"message": "Too Many Requests"},
     {"detail": "Forbidden"},
+    {"message": "API rate limit exceeded"},
+    {"message": "Service temporarily unavailable"},
+    {"message": "Invalid API key"},
+    {"detail": "Internal Server Error"},
+    {"success": True, "error": "over quota"},
+    {"success": True, "status": 200, "message": "Too Many Requests"},
     {"error_code": 24},
     {"status": "error"},
     {"status": 403},
@@ -164,6 +170,41 @@ def test_an_error_next_to_an_empty_list_is_failed(monkeypatch, source, refusal):
     _, leg = _search(source)
     assert (leg["status"], leg["result_count"]) == ("failed", 0)
     assert "error" in leg["diagnostics"][0]
+
+
+# Fields that say the search worked, or that say nothing about it.
+REMARKS = [
+    {"success": True, "status": 200, "message": "OK"},
+    {"ok": True, "detail": "No matches"},
+    {"status": "success", "message": "Request completed"},
+    {"message": "OK"},
+    {"message": "Try our new API version"},
+    {"detail": "0 results in 3 ms"},
+    {"code": 200, "error": None, "errors": [], "error_message": "", "error_code": 0},
+]
+
+
+@pytest.mark.parametrize("remark", REMARKS, ids=json.dumps)
+@pytest.mark.parametrize("source", sorted(JSON_SOURCES))
+def test_a_message_alone_is_not_an_error(monkeypatch, source, remark):
+    wrap, row = JSON_SOURCES[source]
+    _answer(monkeypatch, {**wrap([]), **remark})
+    receipt, leg = _search(source)
+    assert (receipt["status"], leg["status"], leg["diagnostics"]) == ("no_results", "completed", [])
+
+    _answer(monkeypatch, {**wrap([row]), **remark})
+    receipt, leg = _search(source, max_per_source=1)
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("ok", "completed", 1)
+
+
+@pytest.mark.parametrize("sign", [{"error": "x"}, {"success": False}, {"status": 429}, {"status": "failed"}])
+@pytest.mark.parametrize("source", sorted(JSON_SOURCES))
+def test_a_sign_of_failure_outweighs_a_friendly_message(monkeypatch, source, sign):
+    wrap, _ = JSON_SOURCES[source]
+    _answer(monkeypatch, {**wrap([]), "ok": True, "message": "Come back at noon", **sign})
+    _, leg = _search(source)
+    assert leg["status"] == "failed"
+    assert "Come back at noon" in leg["diagnostics"][0]
 
 
 def test_an_error_deeper_in_the_answer_counts_too(monkeypatch):

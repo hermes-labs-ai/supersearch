@@ -198,7 +198,9 @@ The first argument decides what runs.
 - Text with a space in it, such as `supersearch "sqlite vector search"`, is a
   legacy query. So is a single word with only legacy options after it, such as
   `supersearch asyncio --source=hn`.
-- A `--source` or `--scrape` without a value exits `2`.
+- A `--source` or `--scrape` without a value exits `2`. So does an unknown source name.
+- `--source` with an unavailable source, such as `edgar`, prints the reason, exits `3` and
+  searches nothing. For EUR-Lex's built-in list use `supersearch search`.
 - Anything else exits `2` with a suggestion and searches nothing. This covers
   `supersearch serach "foo"` and a bare `supersearch asyncio`.
 

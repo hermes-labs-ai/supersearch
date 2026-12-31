@@ -191,16 +191,42 @@ def _trim_query(query: str, max_keywords: int = 5) -> str:
 # ---------------------------------------------------------------------------
 
 
+# A message is only a remark, unless it says one of these. Some services refuse in no other way.
+_REFUSAL = re.compile(
+    r"too many requests|rate.?limited|(limit|quota) (is |was |has been )?(exceeded|reached)"
+    r"|(exceeded|reached|over|hit) [\w ]*(limit|quota)|forbidden|unauthori[sz]ed|denied|not allowed"
+    r"|(is|been) (blocked|banned)|captcha|unavailable|(server|gateway) error|bad (gateway|request)"
+    r"|time[d-]? ?out|validation failed|(invalid|missing|expired) [\w ]*(key|token|credentials)",
+    re.IGNORECASE,
+)
+
+
+def _text(value: object) -> str:
+    return (value if isinstance(value, str) else json.dumps(value, default=str))[:200]
+
+
+def _message(fields: dict) -> str:
+    return next((_text(fields[key]) for key in ("message", "detail") if fields.get(key)), "")
+
+
 def _stated_error(fields: dict) -> str:
-    """The error that an API answer states about itself, or an empty string."""
-    for key in ("message", "error", "errors", "error_message", "error_code", "detail"):
-        if value := fields.get(key):
-            return (value if isinstance(value, str) else json.dumps(value, default=str))[:200]
+    """The error that an API answer states about itself, or an empty string.
+
+    A sign of failure is an error field with content, a failing status, ``success`` false, or
+    a message that words a refusal. Any other message is not an error.
+    """
+    message = _message(fields)
+    signs = [
+        _text(fields[key]) for key in ("error", "errors", "error_message", "error_code") if fields.get(key)
+    ]
     for key in ("status", "code", "status_code", "statusCode"):
         value = str(fields.get(key, "")).strip().lower()
         if value in ("error", "fail", "failed", "failure") or (value.isdecimal() and int(value) >= 400):
-            return f"{key} {value}"
-    return next((f"{key} is false" for key in ("success", "ok") if fields.get(key) is False), "")
+            signs.append(f"{key} {value}")
+    signs += [f"{key} is false" for key in ("success", "ok") if fields.get(key) is False]
+    if signs:
+        return f"{signs[0]} ({message})" if message else signs[0]
+    return message if _REFUSAL.search(message) else ""
 
 
 def _expected_list(data: object, key: str, total: str | None = None) -> list:
@@ -210,12 +236,15 @@ def _expected_list(data: object, key: str, total: str | None = None) -> list:
     An empty list is also a failure if the match count in the field ``total`` is not zero.
     ``key`` can be a path, such as ``data.result.items``.
     """
-    rows, error = data, ""
+    rows, error, message = data, "", ""
     for key in key.split("."):
-        error = error or (_stated_error(rows) if isinstance(rows, dict) else "")
+        if isinstance(rows, dict):
+            error = error or _stated_error(rows)
+            message = message or _message(rows)
         rows = rows.get(key) if isinstance(rows, dict) else None
     if not isinstance(rows, list):
-        raise ValueError(f"unexpected response without a list of {key}{error and f': {error}'}")
+        why = error or message
+        raise ValueError(f"unexpected response without a list of {key}{why and f': {why}'}")
     if rows:
         if error:
             report(f"The answer holds results and an error: {error}")

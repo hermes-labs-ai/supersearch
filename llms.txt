@@ -73,7 +73,7 @@ URLs while retaining query and source provenance.
 For an agent app that cannot run shell commands, `supersearch mcp` serves the
 same search as one MCP tool over stdio. It needs the `[mcp]` extra and is not in
 0.13.2, which searches for the word instead. See the
-[setup guide](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server).
+[setup guide](docs/AGENT-INTEGRATION.md#mcp-server).
 
 The default search path requires no paid search key and invokes no LLM. Optional
 local reranking, Verify, research, and experimental utilities have separate
