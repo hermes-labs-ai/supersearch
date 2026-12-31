@@ -196,6 +196,13 @@ def test_pi_package_ships_only_the_portable_skill():
         assert executable not in package
 
 
+def test_readme_names_no_npm_version():
+    # npm is released separately and the README on PyPI cannot be corrected later.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "@hermes-labs/supersearch-pi" in readme
+    assert "supersearch-pi@" not in readme
+
+
 @pytest.mark.skipif(shutil.which("npm") is None, reason="npm is not installed")
 def test_pi_package_archive_contains_only_the_skill_and_notices(tmp_path):
     result = subprocess.run(

@@ -152,9 +152,12 @@ find `supersearch`, use the full path that `command -v supersearch` prints.
 | Argument | Default | Allowed |
 | --- | --- | --- |
 | `query` | required | 1 to 500 characters, in one line, without line separators |
-| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources`, except those listed there as `unavailable` |
+| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources`, except `searxng` and those listed there as `unavailable` |
 | `max_per_source` | 3 | 1 to 10 |
 | `deadline_seconds` | 15 | 1 to 50. Some apps, including Codex, stop waiting for a tool after 60 seconds. |
+
+The tool offers only public sources. `searxng` sends the query to a server that you run,
+so it works in the CLI and in Python only.
 
 The result is the receipt described in this guide, as text and as structured
 content. An `unavailable` receipt and a rejected argument are both marked as
@@ -173,6 +176,40 @@ marked read-only.
 Queries go to the selected services, as they do from the CLI. See
 [privacy](PRIVACY-COST.md). Set `GITHUB_TOKEN`, `SUPERSEARCH_CACHE_DIR` and other
 settings in the app's `env` option for the server.
+
+## Oh My Pi
+
+If you already use the Hermes Labs catalog plugin, check which copy loads
+before adding another. For a fresh setup, install the Python CLI in a
+virtual environment and the npm skill in your user profile. The skill has its own
+release on npm, which can come later than the one on PyPI. 0.13.2 is on both.
+
+```bash
+python -m pip install 'hermes-supersearch==0.13.2'
+omp plugin install @hermes-labs/supersearch-pi@0.13.2
+omp skill list --json
+omp read skill://supersearch
+```
+
+Look for one `supersearch` entry from the npm package. Confirm that
+`supersearch search --version` prints `0.13.2` before starting Oh My Pi.
+Try `/skill:supersearch SQLite with hn only, 2 results`. The search sends
+the public query to Hacker News search.
+
+Oh My Pi can shorten long lines in the tool output. To keep the complete
+receipt and check coverage locally, run the following in an empty directory
+with a new filename. This starts a fresh search.
+
+```bash
+supersearch search 'SQLite' --sources hn --max-per-source 2 --deadline 12 --pretty > receipt.json &&
+  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
+```
+
+Hermes Labs tested this version on Oh My Pi 19.8.14 for macOS arm64. After
+the skill loaded, a scripted local provider called the host's Bash tool.
+The live search and the local coverage check both reported `hn` as
+`completed` with two results. Provider availability and results can change.
 
 ## CLI contract
 

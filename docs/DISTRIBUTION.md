@@ -133,6 +133,21 @@ Inspect both archives after changes to either source-selection list.
 
 ## Publishing
 
+Release in this order. Replace `VERSION` with the new version.
+
+1. Merge the release commit and wait for CI on `main`. Tag that commit as soon as it is green. From
+   the merge until the release, the README names a version that nobody can install.
+2. When `Publish to PyPI` is done, read the package back. Install it in a fresh environment, run one
+   search, and check that this prints the ownership line from the README:
+
+   ```bash
+   curl -fsS https://pypi.org/pypi/hermes-supersearch/VERSION/json | grep -o 'mcp-name: io.github.hermes-labs-ai/supersearch'
+   ```
+
+3. Run `Publish Pi skill to npm`. When npm shows the version, change it in the
+   [Oh My Pi instructions](AGENT-INTEGRATION.md#oh-my-pi), which must name a version that npm has.
+4. Only after step 2, run [`Publish to the MCP Registry`](#mcp-registry).
+
 The `Publish to PyPI` workflow builds and checks distributions for `v*` tags.
 The tag version must match `pyproject.toml`. The workflow fixes Python and uv
 versions and verifies the build backend wheels against `scripts/build-constraints.txt`.
@@ -163,8 +178,8 @@ A registry client runs `uvx --with 'hermes-supersearch[mcp]==VERSION' hermes-sup
 command with the package's name. The registry reads the `mcp-name` comment in the README on PyPI to
 check that the package is ours.
 
-After the version is on PyPI, run the manual `Publish to the MCP Registry` workflow from `main` with
-that version. It signs in with GitHub's OIDC token, so it needs no stored secret.
+After you have read the version and its `mcp-name` line back from PyPI, run the manual
+`Publish to the MCP Registry` workflow from `main` with that version. It signs in with GitHub's OIDC token, so it needs no stored secret.
 
 ## Pi package
 
@@ -207,7 +222,7 @@ the schema.
   `--deep` and `--raw`, and the Hugging Face scraper, no longer pick up a login from `~/.netrc`.
 - **Four sources are marked unavailable:** `ssrn`, `opencorp`, `edgar` and `eurlex`. Their
   searches could not work. They now say why, send nothing and are `failed`. `eurlex` still lists
-  five well-known laws, marked as a built-in list. The MCP tool offers none of the four.
+  five well-known laws, marked as a built-in list. The MCP tool offers none of the four, nor `searxng`.
   [What it takes to bring them back](LIMITATIONS.md). `--list-sources` has a new
   `unavailable` field.
 - **Web searches say what each engine did.** The receipt lists each engine behind DDGS
@@ -282,6 +297,10 @@ accepts old receipts. Or
 [remove the four new fields first](ARCHITECTURE.md#result-and-source-provenance).
 
 Code that matches the text "No results found." must change.
+
+**Python code that imports `supersearch.sources_ext`:** `EurLexSource.search` returns `SearchResult`
+objects, its `max_results` constructor argument is gone, and `CompanySignal` and `merge_signals` are
+removed.
 
 ## 0.13.2
 

@@ -82,8 +82,9 @@ Web results are saved on this computer and reused for 24 hours."""
 
 
 def input_schema() -> dict[str, Any]:
-    unavailable = product.unavailable_sources()
-    sources = [name for name in product.available_sources() if name not in unavailable]
+    # Only public sources. searxng asks a server that the user runs, by default on this computer.
+    left_out = {"searxng", *product.unavailable_sources()}
+    sources = [name for name in product.available_sources() if name not in left_out]
     return {
         "type": "object",
         "properties": {

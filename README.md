@@ -32,13 +32,15 @@ python -m pip install hermes-supersearch==0.14.0
 supersearch search "SQLite vector search extension sqlite-vec" --pretty
 ```
 
-Look at `sources` in the output before you read the links in `results`. The package is
-`hermes-supersearch` and the command is `supersearch`. If you have
+Look at `sources` in the output before you read the links in `results`. If you have
 [uv](https://docs.astral.sh/uv/getting-started/installation/), this runs the same search without installing anything first:
 
 ```bash
 uvx hermes-supersearch==0.14.0 search "SQLite vector search extension sqlite-vec" --pretty
 ```
+
+The package is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/). Both `supersearch`
+and `hermes-supersearch` run the same CLI. The second name lets `uvx` run the package directly.
 
 **What it can't do:** get past a block or a rate limit. If the web source says `failed`, it may have
 been blocked or may have found nothing, and SuperSearch often can't tell which. Zero results from a source
@@ -137,8 +139,7 @@ python -m pip install hermes-supersearch==0.14.0
 supersearch --version
 ```
 
-The PyPI distribution is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/).
-The Python import and CLI command are both `supersearch`.
+In Python, import it as `supersearch`.
 
 To try the receipt tools without contacting search providers,
 [inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
@@ -337,7 +338,7 @@ before asking an agent to inspect a saved file.
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
-| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install the npm skill](#oh-my-pi) | `omp skill list --json` |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install the npm skill](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#oh-my-pi) | `omp skill list --json` |
 | [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
 | Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
@@ -408,39 +409,6 @@ The skill uses the installed `supersearch` command. Its fallback is
 `uvx --from hermes-supersearch==0.14.0 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
-
-#### Oh My Pi
-
-If you already use the Hermes Labs catalog plugin, check which copy loads
-before adding another. For a fresh setup, install the Python CLI in a
-virtual environment and the npm skill in your user profile.
-
-```bash
-python -m pip install 'hermes-supersearch==0.14.0'
-omp plugin install @hermes-labs/supersearch-pi@0.14.0
-omp skill list --json
-omp read skill://supersearch
-```
-
-Look for one `supersearch` entry from the npm package. Confirm that
-`supersearch search --version` prints `0.14.0` before starting Oh My Pi.
-Try `/skill:supersearch SQLite with hn only, 2 results`. The search sends
-the public query to Hacker News search.
-
-Oh My Pi can shorten long lines in the tool output. To keep the complete
-receipt and check coverage locally, run the following in an empty directory
-with a new filename. This starts a fresh search.
-
-```bash
-supersearch search 'SQLite' --sources hn --max-per-source 2 --deadline 12 --pretty > receipt.json &&
-  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
-  supersearch receipt-coverage receipt.json
-```
-
-Hermes Labs tested the 0.13.2 npm skill on Oh My Pi 19.8.14 for macOS arm64. After
-the skill loaded, a scripted local provider called the host's Bash tool.
-The live search and the local coverage check both reported `hn` as
-`completed` with two results. Provider availability and results can change.
 
 ## Product boundary
 
