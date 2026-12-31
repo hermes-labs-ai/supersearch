@@ -238,39 +238,32 @@ def _expected_list(data: object, key: str, total: str | None = None) -> list:
             error = error or _stated_error(rows)
             messages += _messages(rows)
         rows = rows.get(key) if isinstance(rows, dict) else None
-    said = "; ".join(text[:QUOTE_CHARS] for text in messages)
+    quotes = ", ".join(_quote(text) for text in dict.fromkeys(messages))
+    said = f". The source sent this message: {quotes}" if quotes else ""
     if not isinstance(rows, list):
-        why = " ".join(filter(None, (error, said and f"({said})")))
-        raise ValueError(f"unexpected response without a list of {key}{why and f': {why}'}")
+        raise ValueError(f"unexpected response without a list of {key}{error and f': {error}'}{said}")
     if error:
-        error += f" ({said})" if said else ""
+        error += said
         if not rows:
             raise ValueError(f"empty list of {key} next to an error: {error}")
         report(f"The answer holds results and an error: {error}")
         return rows
     count = data.get(total) if total and isinstance(data, dict) and not rows else None
     if count is not None and (type(count) is not int or count != 0):
-        raise ValueError(
-            f"empty list of {key} although the service reports {count} matches{said and f' ({said})'}"
-        )
+        raise ValueError(f"empty list of {key} although the service reports {count} matches{said}")
     if messages and not trace.service_messages(messages):
-        report(f"The service added this message: {_quote(said)}")  # There is no receipt.
+        report(f"The source sent this message: {quotes}")  # There is no receipt.
     return rows
 
 
 def _quote(text: str) -> str:
-    return f"{json.dumps(text, ensure_ascii=False)} (untrusted text from the service)"
+    return f"{json.dumps(text[:QUOTE_CHARS], ensure_ascii=False)} (untrusted text from the service)"
 
 
-def _quote_messages(traced: trace.SourceTrace, query: str, found: bool) -> list[str]:
-    """Quote what a service said next to its answer, unless it only repeats the query."""
-    echoes = {_clean(text).strip("\"' ").casefold() for text in (query, traced.query_sent or "")}
+def _quote_messages(traced: trace.SourceTrace, found: bool) -> list[str]:
+    """Quote what a service said next to its answer."""
     intro = "note: answered with results and" if found else "no results, and the source sent"
-    return [
-        f"{intro} this message: {_quote(text[:QUOTE_CHARS])}"
-        for text in dict.fromkeys(traced.messages)
-        if text.strip("\"' ").casefold() not in echoes
-    ]
+    return [f"{intro} this message: {_quote(text)}" for text in dict.fromkeys(traced.messages)]
 
 
 def _read_rows(rows: Iterable, read: Callable[[Any], Any], limit: int | None = None) -> list:
@@ -648,8 +641,8 @@ class SemanticScholarSearch:
             )
             resp.raise_for_status()
             data = resp.json()
-            if isinstance(data, dict) and "data" not in data and data.get("total") == 0:
-                data = {**data, "data": []}  # Without matches, the list can be left out.
+            # Without matches, "data is a list of 0 papers", so a missing list is a failure:
+            # https://api.semanticscholar.org/graph/v1/swagger.json (read on 2026-12-31).
             return _read_rows(_expected_list(data, "data", total="total"), self._read)
         except Exception as e:
             report(f"Semantic Scholar search error: {e}")
@@ -1391,7 +1384,7 @@ def search_all(
     def _record_status(
         name: str, results: list, messages: list[str], traced: trace.SourceTrace
     ) -> None:
-        said = _quote_messages(traced, query, bool(results))
+        said = _quote_messages(traced, bool(results))
         if messages:
             status = "degraded" if results else "failed"
         elif said and not results:  # A refusal or a remark, cannot tell.

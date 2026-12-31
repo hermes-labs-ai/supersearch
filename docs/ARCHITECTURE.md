@@ -133,12 +133,12 @@ details are left out and the source says so.
 
 ### Reading an answer
 
-All sources share the same checks. An error next to an empty list or a zero total is
+All sources share the same checks. An error next to an empty list is
 `failed`. An error next to results is `degraded`. In a JSON answer, an error is an error field
 with content, `success: false` or a failing status.
 
-The text in `message` and `detail` is quoted and never judged. "OK", "success" and a repeat of
-the query are ignored. Next to an empty answer, any other text makes the source `failed`, with
+The text in `message` and `detail` is quoted and never judged. Only "OK" and
+"success" are ignored. Next to an empty answer, any other text makes the source `failed`, with
 `no results, and the source sent this message: "..."`. Next to results it is a `note:` and changes
 no status. JSON answers are never cached.
 

@@ -37,6 +37,9 @@
   So a harmless remark can turn a true "no results" into `unavailable`. Next to results, the
   text is only a note. Quotes are cut at 200 characters, are untrusted, and can repeat part of
   your query.
+- Semantic Scholar documents that a search without matches returns "a list of 0 papers"
+  ([API description](https://api.semanticscholar.org/graph/v1/swagger.json), read on 2026-12-31).
+  An answer without the list is therefore `failed`, even if its `total` is 0.
 - Four sources cannot be searched today. They report why and send nothing. To bring one back,
   someone would have to confirm:
   - `ssrn`: that SSRN offers a search that automated clients may use, and its answer format.

@@ -165,7 +165,7 @@ def test_an_error_next_to_an_empty_list_is_failed(monkeypatch, source, refusal):
     _answer(monkeypatch, {**wrap([]), **refusal, "message": "Come back at noon", "detail": "Or at one"})
     _, leg = _search(source)
     assert (leg["status"], leg["result_count"]) == ("failed", 0)
-    for word in ("error", "Come back at noon", "Or at one"):
+    for word in ("error", '"Come back at noon" (untrusted', '"Or at one" (untrusted'):
         assert word in leg["diagnostics"][0]
 
 
@@ -174,7 +174,6 @@ NOTHING_SAID = [
     {"message": "Success", "detail": " ok "},
     {"message": None, "detail": ""},
     {"message": "\x00\u202e\n"},
-    {"message": " Q "},  # Only repeats the query.
     {"code": 200, "error": None, "errors": [], "error_message": "", "error_code": 0},
 ]
 
@@ -193,7 +192,7 @@ def test_an_answer_that_says_nothing_more_is_completed(monkeypatch, source, fiel
 # SuperSearch does not judge what these mean. The first four are refusals or sound like one.
 TEXTS = [
     "Search failed", "Request blocked", "No CAPTCHA required", "Results for: captcha rate limit exceeded",
-    "Too Many Requests", "Forbidden", "Try our new API version",
+    "Too Many Requests", "Forbidden", "Try our new API version", "q",  # The last one is the query.
 ]
 
 
@@ -258,8 +257,27 @@ def test_an_error_deeper_in_the_answer_counts_too(monkeypatch):
     assert _search("qwant")[1]["status"] == "failed"
 
 
-def test_a_refusal_next_to_a_zero_total_is_not_a_clean_empty_answer(monkeypatch):
-    for answer in ({"message": "Too Many Requests"}, {"code": "429"}):
+@pytest.mark.parametrize("source", sorted(JSON_SOURCES))
+def test_every_structural_failure_quotes_the_message(monkeypatch, source):
+    wrap, row = JSON_SOURCES[source]
+    text = "Come\x1b\nback" + "k" * 5000
+    quote = f'"Come back{"k" * 191}" (untrusted text from the service)'
+    bodies = [{}, {"error": "x"}, {**wrap([]), "status": 500}, {**wrap([row]), "success": False}]
+    if source in ("hn", "github", "github_deep", "semantic_scholar"):
+        bodies.append({**wrap([]), {"hn": "nbHits", "semantic_scholar": "total"}.get(source, "total_count"): 7})
+    for body in bodies:
+        for field in ("message", "detail"):
+            _answer(monkeypatch, {**body, field: text})
+            _, leg = _search(source, max_per_source=1)
+            assert leg["status"] in ("failed", "degraded")
+            assert quote in leg["diagnostics"][0] and "k" * 193 not in leg["diagnostics"][0]
+
+
+def test_semantic_scholar_must_send_its_list_even_without_matches(monkeypatch):
+    # Its documentation: "Returns with total=0, offset=0, and data is a list of 0 papers."
+    _answer(monkeypatch, {"total": 0, "offset": 0, "data": []})
+    assert _search("semantic_scholar")[1]["status"] == "completed"
+    for answer in ({}, {"offset": 0}, {"message": "Too Many Requests"}, {"code": "429"}):
         _answer(monkeypatch, {"total": 0, **answer})
         assert _search("semantic_scholar")[1]["status"] == "failed"
 

@@ -470,7 +470,7 @@ EXPECTED_LISTS = {
     "hn": ("hits", {"nbHits": 0, "hits": []}, {"nbHits": 7, "hits": []}),
     "github": ("items", {"total_count": 0, "items": []}, {"total_count": 7, "items": []}),
     "github_deep": ("items", {"total_count": 0, "items": []}, {"total_count": 7, "items": []}),
-    "semantic_scholar": ("data", {"total": 0, "offset": 0}, {"total": 7, "data": []}),
+    "semantic_scholar": ("data", {"total": 0, "offset": 0, "data": []}, {"total": 7, "data": []}),
     "searxng": ("results", {"results": []}, None),
     "marginalia": ("results", {"results": []}, None),
     "wiby": ("results", [], None),
