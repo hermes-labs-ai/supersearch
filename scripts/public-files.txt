@@ -186,6 +186,7 @@ tests/test_cache.py
 tests/test_compare_receipts.py
 tests/test_coverage_action.py
 tests/test_crunchbase_lite.py
+tests/test_error_messages.py
 tests/test_every_source.py
 tests/test_exit.py
 tests/test_expand.py

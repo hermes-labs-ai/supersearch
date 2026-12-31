@@ -29,6 +29,7 @@ include tests/test_batch.py
 include tests/test_cache.py
 include tests/test_compare_receipts.py
 include tests/test_crunchbase_lite.py
+include tests/test_error_messages.py
 include tests/test_expand.py
 include tests/test_fact_audit.py
 include tests/test_host_trial_harness.py

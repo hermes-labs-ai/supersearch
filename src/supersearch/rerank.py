@@ -24,7 +24,7 @@ import requests
 import numpy as np
 
 from .search import SearchResult
-from .diagnostics import report
+from .diagnostics import report, request_error
 
 W_SEMANTIC = 0.70
 W_FRESHNESS = 0.15
@@ -210,7 +210,7 @@ class LocalReranker:
                 return data["embeddings"][0]
             return None
         except Exception as e:
-            report(f"Error embedding text with Ollama: {e}")
+            report(f"Error embedding text with Ollama: {request_error(e)}")
             return None
 
     def _cosine_similarity(self, vec1: list[float], vec2: list[float]) -> float:

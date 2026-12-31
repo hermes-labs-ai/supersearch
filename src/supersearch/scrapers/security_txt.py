@@ -19,6 +19,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from supersearch.diagnostics import error_text
+
 
 DEFAULT_TIMEOUT = 8
 WELL_KNOWN_PATH = "/.well-known/security.txt"
@@ -84,7 +86,7 @@ def fetch(domain_or_url: str, timeout: int = DEFAULT_TIMEOUT) -> dict:
         try:
             resp = requests.get(url, timeout=timeout, headers=headers, allow_redirects=True)
         except requests.RequestException as e:
-            out["error"] = f"request failed: {e}"
+            out["error"] = f"request failed: {error_text(e)}"
             continue
         if resp.status_code == 200 and "contact" in resp.text.lower():
             parsed = _parse(resp.text)

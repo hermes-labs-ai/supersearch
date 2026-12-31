@@ -26,6 +26,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from supersearch.diagnostics import error_text
+
 
 DEFAULT_TIMEOUT = 10
 DOH_ENDPOINTS = [
@@ -133,10 +135,10 @@ def _doh_txt(name: str, timeout: int) -> list:
                     out.append(cleaned)
             return out
         except requests.RequestException as e:
-            last_error = str(e)
+            last_error = error_text(e)
             continue
         except ValueError as e:
-            last_error = f"json: {e}"
+            last_error = f"json: {error_text(e)}"
             continue
     if last_error:
         raise RuntimeError(last_error)
@@ -158,7 +160,7 @@ def fetch(domain: str, raw: bool = False, timeout: int = DEFAULT_TIMEOUT) -> dic
     try:
         records = _doh_txt(domain, timeout)
     except RuntimeError as e:
-        out["error"] = f"dns lookup failed: {e}"
+        out["error"] = f"dns lookup failed: {error_text(e)}"
         return out
 
     out["txt_records"] = records

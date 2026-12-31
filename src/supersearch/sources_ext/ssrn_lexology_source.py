@@ -14,7 +14,7 @@ from ddgs import DDGS
 
 # Import or define SearchResult (compatible with SuperSearch)
 try:
-    from supersearch.diagnostics import report
+    from supersearch.diagnostics import error_text, report
     from supersearch.search import SearchResult, web_search
     from supersearch.sources import _read_rows, _required
 except ImportError:
@@ -38,6 +38,7 @@ except ImportError:
         return next(row[key] for key in keys if row.get(key))
 
     report = print
+    error_text = str
 
 
 # Try to import antidetect, fallback to basic headers
@@ -122,7 +123,7 @@ class LexologySource:
             return [SearchResult(
                 title=f"Lexology Error: {type(e).__name__}",
                 url="https://www.lexology.com",
-                snippet=str(e)[:150],
+                snippet=error_text(e)[:150],
                 sources=["lexology_error"],
             )]
 
