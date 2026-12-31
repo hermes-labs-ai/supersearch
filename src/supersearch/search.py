@@ -7,13 +7,13 @@ import threading
 import time
 from typing import Any, Optional, TypeGuard
 from urllib.parse import urlsplit
-import requests
 from ddgs import DDGS
 from ddgs.exceptions import DDGSException, TimeoutException
 
 from . import cache as _cache
 from . import antidetect
 from . import exit_guard
+from . import public_http
 from . import trace
 from .diagnostics import report
 
@@ -324,7 +324,7 @@ def web_search(
             explanation = f"{exc}. {explanation}"
         raise DDGSException(explanation) from exc
     if rows:
-        return rows, [*notes, *log.explain_short_results()]
+        return rows, [*notes, *log.explain_short_results(silent=deadline is None)]
     # The notes already name engines that were silent or never asked.
     if (
         not notes or any(row["outcome"] not in ("no_answer", "not_asked") for row in log.rows())
@@ -495,7 +495,7 @@ class DuckDuckGoSearch:
         """
         try:
             headers = antidetect.random_headers()
-            response = requests.get(url, timeout=timeout, headers=headers)
+            response = public_http.get(url, timeout=timeout, headers=headers)
             response.raise_for_status()
 
             from lxml import html as lxml_html

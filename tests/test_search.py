@@ -132,7 +132,7 @@ def test_fetch_content_strips_scripts_and_styles():
     mock_resp.raise_for_status = MagicMock()
 
     s = DuckDuckGoSearch(use_cache=False)
-    with patch("supersearch.search.requests.get", return_value=mock_resp):
+    with patch("supersearch.search.public_http.get", return_value=mock_resp):
         text = s.fetch_content("https://x.example")
     assert "Real content here." in text
     assert "evil" not in text
@@ -142,7 +142,7 @@ def test_fetch_content_strips_scripts_and_styles():
 
 def test_fetch_content_returns_none_on_exception():
     s = DuckDuckGoSearch(use_cache=False)
-    with patch("supersearch.search.requests.get", side_effect=RuntimeError("x")):
+    with patch("supersearch.search.public_http.get", side_effect=RuntimeError("x")):
         assert s.fetch_content("https://x.example") is None
 
 
@@ -151,7 +151,7 @@ def test_fetch_content_respects_max_chars():
     mock_resp = MagicMock(text=big, status_code=200)
     mock_resp.raise_for_status = MagicMock()
     s = DuckDuckGoSearch(use_cache=False)
-    with patch("supersearch.search.requests.get", return_value=mock_resp):
+    with patch("supersearch.search.public_http.get", return_value=mock_resp):
         text = s.fetch_content("https://x.example", max_chars=100)
     assert text is not None
     assert len(text) <= 100
@@ -250,6 +250,13 @@ def _no_answer(engines):
     return f"DDGS got no answer from: {', '.join(sorted(engines))}"
 
 
+def _unread(*hits_or_named):
+    """What is said about the engines that answered without a result. The others are given."""
+    names = sorted(set(LATENCY) - set(hits_or_named))
+    return ("Some DDGS engines answered, but no results were read. Blocked or empty, cannot tell: "
+            + "; ".join(f"{name} {UNCLEAR}" for name in names))
+
+
 def _source_threads_end():
     """Whether every source thread stops, rather than waiting for an engine for good."""
     threads = [t for t in threading.enumerate() if t.name == "supersearch-ddg"]
@@ -270,7 +277,7 @@ def test_hits_survive_engine_stalls_and_the_receipt_names_the_engines(web, sourc
     assert {row["url"] for row in receipt["results"]} == {*hits["wikipedia"], *hits["grokipedia"]}
     assert receipt["status"] == "partial"
     assert (leg["status"], leg["result_count"]) == ("degraded", 2)
-    assert leg["diagnostics"] == [_no_answer(stalled)]
+    assert leg["diagnostics"] == [_no_answer(stalled), _unread(*hits, *stalled)]
     assert set(asked) == set(LATENCY)
 
 
@@ -294,6 +301,7 @@ def test_receipt_separates_engines_never_asked_from_engines_that_never_answered(
     assert leg["diagnostics"] == [
         _no_answer(["mojeek"]),
         "DDGS ran out of time before asking: brave, duckduckgo, startpage, yahoo",
+        _unread(*set(LATENCY) - {"grokipedia"}),
     ]
 
 
@@ -321,10 +329,11 @@ def test_stall_without_hits_that_ends_before_the_deadline_names_the_engine(web, 
 @pytest.mark.parametrize(
     ("hits", "errors", "status", "count", "diagnostics"),
     [
-        ({"wikipedia": _posts("wikipedia", 1)}, (), "completed", 1, []),
+        ({name: _posts(name, 1) for name in LATENCY}, (), "completed", 3, []),
+        ({"wikipedia": _posts("wikipedia", 1)}, (), "degraded", 1, [_unread("wikipedia")]),
         ({"wikipedia": _posts("wikipedia", 1)}, STALLS, "degraded", 1,
          ["Some DDGS engines refused or failed: "
-          + "; ".join(f"{name} failed" for name in sorted(STALLS))]),
+          + "; ".join(f"{name} failed" for name in sorted(STALLS)), _unread("wikipedia", *STALLS)]),
         ({}, (), "failed", 0, ["Error searching: No web results: blocked or empty, cannot tell "
                              f"({_each_engine(UNCLEAR)})"]),
         ({}, LATENCY, "failed", 0, ["Error searching: blocked. No web results: every engine refused "
@@ -335,7 +344,7 @@ def test_searches_without_a_stall_report_what_happened(web, hits, errors, status
     _, leg, asked = web(hits, errors=errors if errors is not LATENCY else list(LATENCY))
 
     assert (leg["status"], leg["result_count"], leg["diagnostics"]) == (status, count, diagnostics)
-    assert set(asked) == set(LATENCY)
+    assert set(asked) == set(LATENCY) or count == 3  # ddgs stops when it has enough.
 
 
 def test_slow_engine_keeps_its_hits_when_it_answers_after_its_turn(web):
@@ -362,11 +371,15 @@ def test_only_a_complete_web_answer_is_written_to_the_cache(web, tmp_path):
         assert asked and leg["status"] == "degraded"
         assert list(tmp_path.iterdir()) == []
 
+    _, leg, _ = web(hits)  # Short of results, next to answers that could not be read.
+    assert leg["status"] == "degraded" and list(tmp_path.iterdir()) == []
+
+    hits = {"wikipedia": _posts("wikipedia", 3)}
     web(hits)
     (entry,) = tmp_path.iterdir()
     assert [row["url"] for row in json.loads(entry.read_text())["payload"]] == hits["wikipedia"]
     _, leg, asked = web(hits)
-    assert (asked, leg["status"], leg["result_count"]) == ([], "completed", 1)
+    assert (asked, leg["status"], leg["result_count"]) == ([], "completed", 3)
 
 
 def test_engines_are_still_asked_when_no_thread_can_start_for_them(web, monkeypatch):
@@ -380,7 +393,8 @@ def test_engines_are_still_asked_when_no_thread_can_start_for_them(web, monkeypa
     monkeypatch.setattr(threading.Thread, "start", refuse_engines)
     _, leg, asked = web({"wikipedia": _posts("wikipedia", 1)})
 
-    assert (leg["status"], leg["result_count"], leg["diagnostics"]) == ("completed", 1, [])
+    assert (leg["status"], leg["result_count"]) == ("degraded", 1)
+    assert leg["diagnostics"] == [_unread("wikipedia")]
     assert set(asked) == set(LATENCY)
     assert _source_threads_end()
 
@@ -389,7 +403,7 @@ def test_engines_are_still_asked_when_no_thread_can_start_for_them(web, monkeypa
     ("hits", "panics", "status", "count", "diagnostics"),
     [
         ({"wikipedia": _posts("wikipedia", 1)}, ["mojeek"], "degraded", 1,
-         ["Some DDGS engines refused or failed: mojeek failed"]),
+         ["Some DDGS engines refused or failed: mojeek failed", _unread("wikipedia", "mojeek")]),
         ({}, list(LATENCY), "failed", 0, ["Error searching: Panic: index out of range. No web results: "
                                         f"every engine refused or failed ({_each_engine('failed')})"]),
     ],

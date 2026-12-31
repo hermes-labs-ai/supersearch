@@ -89,16 +89,24 @@ class EngineLog:
             })
         return rows
 
-    def explain_short_results(self) -> list[str]:
-        """Name the engines that may be why a web search has fewer results than requested."""
+    def explain_short_results(self, *, silent: bool = False) -> list[str]:
+        """Name the engines that may be why a web search has fewer results than requested.
+
+        ``silent`` includes engines that never answered, if the caller has not named them.
+        """
         rows = self.rows()
         notes = []
         for label, outcomes in (
             ("Some DDGS engines refused or failed", ("http_error", "error")),
+            (
+                "Some DDGS engines answered, but no results were read. Blocked or empty, cannot tell",
+                ("nothing_parsed",),
+            ),
             ("SuperSearch cannot see what some DDGS engines did", ("not_seen",)),
+            ("DDGS got no answer from", ("no_answer",) if silent else ()),
         ):
             if named := [row for row in rows if row["outcome"] in outcomes]:
-                details = [_describe(row) if row["outcome"] != "not_seen" else row["name"] for row in named]
+                details = [_describe(row) if row["outcome"] not in ("not_seen", "no_answer") else row["name"] for row in named]
                 notes.append(f"{label}: {'; '.join(details)}")
         return notes
 

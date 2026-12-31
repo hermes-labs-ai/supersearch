@@ -1,6 +1,5 @@
 """A receipt says what each source did. All HTTP is replaced."""
 
-import io
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -11,9 +10,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from ddgs.exceptions import DDGSException
+from ddgs.exceptions import DDGSException, TimeoutException
 
 from supersearch import cache, fanout_search, sources
+from supersearch.product import unavailable_sources
 from supersearch.receipt_coverage import project_coverage
 from supersearch.search import DuckDuckGoSearch, web_search
 from supersearch.trace import EngineLog, capture_trace
@@ -235,11 +235,51 @@ def test_short_results_with_refused_engines_are_degraded_and_not_cached(
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("source", ["ddg", "twitter", "x", "lexology"])
+def test_short_results_next_to_an_unreadable_page_are_degraded_and_not_cached(
+    monkeypatch, tmp_path, source, parallel
+):
+    # The page may have been a block that looks normal.
+    _use_ddgs(monkeypatch, _Mixed(yahoo=(200, 1), brave=(200, 0)))
+    receipt, leg = _one(source, max_per_source=3, parallel=parallel)
+
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("partial", "degraded", 1)
+    (said,) = leg["diagnostics"]
+    assert "cannot tell: brave HTTP 200" in said and "yahoo" not in said
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_short_results_next_to_a_silent_engine_are_degraded_without_a_deadline(monkeypatch, tmp_path):
+    ddgs = _Mixed(yahoo=(200, 1), brave=(200, 0))
+
+    def silent(*args, **options):
+        raise TimeoutException("timed out")
+
+    ddgs.all[1].http_client = SimpleNamespace(client=SimpleNamespace(request=silent), request=silent)
+    class Patient(type(ddgs)):
+        def text(self, query, *, max_results, **options):  # ddgs skips an engine that fails.
+            hits = []
+            for engine in self._get_engines("text", "auto"):
+                try:
+                    hits += engine.search(query)
+                except TimeoutException:
+                    pass
+            return hits
+
+    ddgs.__class__ = Patient
+    _use_ddgs(monkeypatch, ddgs)
+    _, leg = _one("ddg", max_per_source=3, parallel=False)
+    assert (leg["status"], leg["diagnostics"]) == ("degraded", ["DDGS got no answer from: brave"])
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize(
     "engines",
     [
         {"yahoo": (200, 3), "brave": (403, 0)},  # Enough results. The refusal cost nothing.
-        {"yahoo": (200, 1), "brave": (200, 0)},  # Few results, and no engine refused.
+        {"yahoo": (200, 3), "brave": (200, 0)},
+        {"yahoo": (200, 1), "brave": (200, 1)},  # Few results, and every engine had some.
     ],
 )
 def test_other_web_results_are_completed_and_cached(monkeypatch, tmp_path, engines):
@@ -392,10 +432,12 @@ def test_every_source_records_its_query(monkeypatch, source):
     for name in ("requests.get", "requests.sessions.Session.request"):
         monkeypatch.setattr(name, refuse)
     monkeypatch.setattr("primp.Client", lambda **options: Mock(request=refuse))
-    monkeypatch.setattr("supersearch.sources_ext.corp_signal_source.urlopen", refuse)
     _, leg = _one(source, "sqlite")
 
-    assert "sqlite" in leg["query_sent"]
+    if source in unavailable_sources():
+        assert leg["query_sent"] is None
+    else:
+        assert "sqlite" in leg["query_sent"]
 
 
 # --- "completed" ---------------------------------------------------------------
@@ -433,20 +475,12 @@ EXPECTED_LISTS = {
     "marginalia": ("results", {"results": []}, None),
     "wiby": ("results", [], None),
     "qwant": ("mainline", {"data": {"result": {"items": {"mainline": []}}}}, None),
-    "ssrn": ("papers", {"papers": []}, None),
-    "opencorp": ("companies", {"results": {"companies": []}}, None),
-    "edgar": ("results", {"results": []}, None),
 }
 
 
 def _json(monkeypatch, body):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
-    asked = _http(monkeypatch, json=lambda: body, text=json.dumps(body))
-    monkeypatch.setattr(
-        "supersearch.sources_ext.corp_signal_source.urlopen",
-        lambda request, timeout: io.BytesIO(json.dumps(body).encode()),
-    )
-    return asked
+    return _http(monkeypatch, json=lambda: body, text=json.dumps(body))
 
 
 @pytest.mark.parametrize("body", [{"message": "index unavailable"}, {"error": "over quota"}, None, 7])
@@ -478,16 +512,13 @@ def test_an_empty_list_is_completed_unless_matches_were_reported(monkeypatch, so
         ("hn", {"hits": [{}, {"objectID": " "}, None, {"objectID": "1", "title": "Kept"}]}),
         ("semantic_scholar", {"data": [{"title": "x"}, {"paperId": ""}, None,
                                        {"paperId": "ab12", "title": "Kept"}]}),
-        ("ssrn", {"papers": [{"title": "x"}, {"id": ""}, None, {"id": 1, "title": "Kept"}]}),
-        ("edgar", {"results": [{"company_name": "x"}, {"cik_str": "1"}, None,
-                               {"cik_str": "1", "accession_number": "0-1", "company_name": "Kept"}]}),
     ],
 )
 def test_no_link_is_made_up_for_a_record_without_an_id(monkeypatch, source, body):
     _json(monkeypatch, body)
     receipt, leg = _one(source, max_per_source=5)
     assert (leg["status"], leg["result_count"]) == ("degraded", 1)
-    assert "3 result(s) without an ID" in leg["diagnostics"][0]
+    assert "3 result(s) that could not be read" in leg["diagnostics"][0]
 
 
 @pytest.mark.parametrize("count", [1, 3])
@@ -568,7 +599,7 @@ def test_incomplete_github_results_are_degraded(monkeypatch):
         ('<html><body><main><form action="/sp/captcha"><div class="g-recaptcha"></div></form>'
          '<p><a href="https://help.example/">Help</a></p></main></body></html>',
          "captcha or browser check"),
-        ("<html><body><p>captcha</p></body></html>", "blocked or empty, cannot tell"),
+        ("<html><body><p>captcha</p></body></html>", "blocked or empty, or its layout may have changed"),
     ],
 )
 def test_a_page_without_results_is_not_completed(monkeypatch, source, page, reason):
@@ -612,7 +643,7 @@ def test_links_on_a_challenge_page_are_not_results(monkeypatch, source, page):
 def test_a_query_about_captchas_is_not_a_challenge(monkeypatch, source, tag):
     _http(monkeypatch, text=f"<html><body><{tag}></{tag.split()[0]}></body></html>")
     _, leg = _one(source)
-    assert "blocked or empty, cannot tell" in leg["diagnostics"][0]
+    assert "its layout may have changed" in leg["diagnostics"][0]
     _http(monkeypatch, text=f"<html><body><{tag}></{tag.split()[0]}>{LAYOUTS[source]}</body></html>")
     _, leg = _one(source)
     assert (leg["status"], leg["result_count"]) == ("completed", 1)

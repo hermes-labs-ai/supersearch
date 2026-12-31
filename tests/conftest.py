@@ -72,6 +72,11 @@ class _NoNetwork:
         return lambda *args, **options: None
 
 
+def _no_requests(self, request, **options):
+    raise AssertionError(f"a test tried to use the network: {request.url}")
+
+
 @pytest.fixture(autouse=True)
-def no_ddgs_network(monkeypatch):
+def no_network(monkeypatch):
     monkeypatch.setattr("primp.Client", _NoNetwork)
+    monkeypatch.setattr("requests.adapters.HTTPAdapter.send", _no_requests)
