@@ -537,36 +537,21 @@ def test_searxng_names_its_unresponsive_engines(monkeypatch, count):
         assert "google (CAPTCHA), qwant (timeout)" in leg["diagnostics"][0]
 
 
-SPARQL = '<sparql xmlns="http://www.w3.org/2005/sparql-results#"><results>%s</results></sparql>'
-EU_ROW = (
-    '<result><binding name="celex"><literal>32024R1689</literal></binding>'
-    '<binding name="title"><literal>AI Act</literal></binding></result>'
-)
-
-
 @pytest.mark.parametrize(
-    ("query", "status", "page", "state", "count", "said"),
-    [
-        ("q", 503, "", "failed", 0, "503"),
-        ("q", 200, "<html><body>maintenance</body></html>", "failed", 0, "SPARQL"),
-        ("q", 200, "not xml", "failed", 0, "EUR-Lex search failed"),
-        ("GDPR", 503, "", "degraded", 1, "built-in"),
-        ("GDPR", 200, SPARQL % "", "degraded", 1, "built-in"),
-        ("q", 200, SPARQL % "", "failed", 0, "does not show that no document exists"),
-        ("q", 200, SPARQL % EU_ROW, "completed", 1, ""),
-    ],
+    ("query", "numbers"),
+    [("GDPR and the AI Act", ["32024R1689", "32016R0679"]), ("q", []), ("pandora openai action", [])],
 )
-def test_eurlex_reports_a_failed_search(monkeypatch, capsys, query, status, page, state, count, said):
-    response = Mock(status_code=status, content=page.encode())
-    if status != 200:
-        response.raise_for_status.side_effect = RuntimeError(f"HTTP {status}")
-    monkeypatch.setattr("requests.Session.post", lambda *args, **options: response)
+def test_eurlex_only_lists_known_laws_and_says_so(monkeypatch, query, numbers):
+    refuse = Mock(side_effect=AssertionError("a request was sent"))
+    monkeypatch.setattr("requests.sessions.Session.request", refuse)
     receipt, leg = _one("eurlex", query)
-    assert (leg["status"], leg["result_count"]) == (state, count)
-    assert said in " ".join(leg["diagnostics"])
-    assert capsys.readouterr().out == ""
-    if query == "GDPR":
-        assert "32016R0679" in receipt["results"][0]["url"]
+
+    assert [row["url"].rsplit(":", 1)[1] for row in receipt["results"]] == numbers
+    assert all(row["snippet"].startswith("Built-in list, not a search result.") for row in receipt["results"])
+    assert (leg["status"], leg["query_sent"]) == ("degraded" if numbers else "failed", None)
+    assert leg["diagnostics"][0].startswith("eurlex is unavailable: ")
+    assert len(leg["diagnostics"]) == (2 if numbers else 1)
+    refuse.assert_not_called()
 
 
 @pytest.mark.parametrize("source", ["hn", "github", "arxiv"])

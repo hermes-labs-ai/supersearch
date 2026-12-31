@@ -140,10 +140,12 @@ source is not added there.
 
 ### Unavailable sources
 
-`ssrn`, `opencorp` and `edgar` cannot be searched today. SSRN blocks automated requests.
+`ssrn`, `opencorp`, `edgar` and `eurlex` cannot be searched today. SSRN blocks automated requests.
 OpenCorporates wants an API key. The SEC refused the last test request, so its format is
-unconfirmed. The names stay, so an existing command gets the reason instead of an
-"unknown source" error. Such a source is `failed` and nothing is sent.
+unconfirmed. The EUR-Lex query finds nothing. The names stay, so an existing command gets the reason instead of an
+"unknown source" error. Such a source is `failed` and nothing is sent. `eurlex` can still list
+five well-known laws. It is then `degraded`, and each result says that it was not searched for.
+[What it takes to bring them back](LIMITATIONS.md).
 `supersearch search --list-sources` lists them under `unavailable`, and the MCP tool does
 not offer them.
 

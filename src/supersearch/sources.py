@@ -1118,6 +1118,7 @@ def _ext_result_adapter(inner_cls):
     class _Adapted:
         accepts_deadline = getattr(inner_cls, "accepts_deadline", False)
         unavailable = getattr(inner_cls, "unavailable", None)
+        built_in = getattr(inner_cls, "built_in", None)
 
         def __init__(self):
             self._inner = inner_cls()
@@ -1230,7 +1231,11 @@ def _run_one_source(
     with capture_diagnostics() as diagnostics:
         if reason := getattr(cls, "unavailable", None):
             report(f"{source_name} is unavailable: {reason}")
-            return [], diagnostics
+            built_in = getattr(cls, "built_in", None)
+            results = built_in(query, max_per_source) if built_in else []
+            if results:
+                report("These results come from a built-in list, not from a search.")
+            return results, diagnostics
         try:
             if jitter_max > 0:
                 antidetect.jitter(0.0, jitter_max)

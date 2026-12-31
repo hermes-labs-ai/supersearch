@@ -29,8 +29,7 @@ Other sources still look like a web browser:
   version of Chrome. If G2 does not answer with HTTP 200, `g2_reviews` tries up to three
   other addresses for the same product.
 
-`eurlex` gets a user agent that contains "SuperSearch". `ssrn`, `opencorp` and `edgar` are
-unavailable and get nothing.
+`ssrn`, `opencorp`, `edgar` and `eurlex` are unavailable and get nothing.
 `github_deep` uses the same name as `github`. `searxng` gets the default of the
 `requests` library.
 

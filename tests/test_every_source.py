@@ -36,8 +36,6 @@ JSON_SOURCES = {
     "qwant": (_qwant, {"url": "https://e.example/", "title": "t"}),
 }
 ATOM = '<feed xmlns="http://www.w3.org/2005/Atom">%s</feed>'
-SPARQL = '<sparql xmlns="http://www.w3.org/2005/sparql-results#">%s</sparql>'
-CELEX = '<result><binding name="celex"><literal>32024R1689</literal></binding></result>'
 CAPTCHA = '<html><body><form action="/captcha"><a href="https://h.example/">x</a></form></body></html>'
 TEXT_SOURCES = {
     # source: (a refusal, nonsense, unreadable rows, one good row, a true empty answer or None)
@@ -46,16 +44,12 @@ TEXT_SOURCES = {
         "<html><body>x</body></html>", ATOM % "<entry/><entry><title>t</title></entry>",
         "<entry><id>http://arxiv.org/abs/1</id><title>t</title></entry>", ATOM % "",
     ),
-    "eurlex": (
-        "<html><body>over quota</body></html>", SPARQL % "<head/>",
-        SPARQL % "<results><result/><result/></results>", CELEX, None,
-    ),
     "ecosia": (CAPTCHA, "<html></html>", "<article><a data-test-id='result-link'>x</a></article>",
                None, None),
     "startpage": (CAPTCHA, "<html></html>", "<div class='result'><a>x</a></div>", None, None),
 }
 WEB_SOURCES = {"ddg", "twitter", "x", "lexology"}
-UNAVAILABLE = {"ssrn", "opencorp", "edgar"}
+UNAVAILABLE = {"ssrn", "opencorp", "edgar", "eurlex"}
 
 
 def test_every_registered_source_is_covered_here():
@@ -203,9 +197,7 @@ def test_unreadable_rows_are_counted_next_to_good_ones(monkeypatch, source):
         wrap, row = JSON_SOURCES[source]
         _answer(monkeypatch, wrap([None, row, {"title": 7}]))
     else:
-        bad = "<entry/>" if source == "arxiv" else "<result/>"
-        rows = bad + TEXT_SOURCES[source][3] + bad
-        _answer(monkeypatch, ATOM % rows if source == "arxiv" else SPARQL % f"<results>{rows}</results>")
+        _answer(monkeypatch, ATOM % f"<entry/>{TEXT_SOURCES[source][3]}<entry/>")
     _, leg = _search(source, max_per_source=3)
     assert leg["status"] == "degraded" and leg["result_count"] >= 1
     assert "2 result(s)" in " ".join(leg["diagnostics"])

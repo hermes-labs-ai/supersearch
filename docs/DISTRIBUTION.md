@@ -186,8 +186,10 @@ the 0.13.2 on PyPI, and PyPI does not accept such a version.
   searches. After that it says so.
 - **Stored logins are not sent to fetched pages.** Page fetching for research, verification,
   `--deep` and `--raw`, and the Hugging Face scraper, no longer pick up a login from `~/.netrc`.
-- **Three sources are marked unavailable:** `ssrn`, `opencorp` and `edgar`. They could not
-  work. They now say why, send nothing and are `failed`. `--list-sources` has a new
+- **Four sources are marked unavailable:** `ssrn`, `opencorp`, `edgar` and `eurlex`. Their
+  searches could not work. They now say why, send nothing and are `failed`. `eurlex` still lists
+  five well-known laws, marked as a built-in list. The MCP tool offers none of the four.
+  [What it takes to bring them back](LIMITATIONS.md). `--list-sources` has a new
   `unavailable` field.
 - **Web searches say what each engine did.** The receipt lists each engine behind DDGS
   with its HTTP status. If there are too few results and an engine refused, failed or sent
@@ -200,8 +202,7 @@ the 0.13.2 on PyPI, and PyPI does not accept such a version.
 - **Fewer false `completed` sources.** Every source must answer in the expected shape. An
   error message next to an empty list, or an empty list next to a match count above zero, is
   `failed`. Records that cannot be read are counted and reported. Captcha
-  pages and their links are not results. EUR-Lex reports a failed search, and an empty one too, because its
-  query found nothing even for "regulation". A GitHub search
+  pages and their links are not results. A GitHub search
   that hit its time limit is `degraded`, or `failed` if it returned nothing.
 - **Cached results are marked** with `from_cache` and `cached_at`.
 - **SuperSearch names itself** to the Hacker News, GitHub, arXiv and Semantic Scholar APIs

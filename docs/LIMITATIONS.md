@@ -30,13 +30,17 @@
 - Answers must have the expected shape, so a service that changes its format is `failed`
   until SuperSearch is updated. If Ecosia changes its page layout, its results are not
   read at all, because a loose link on a page may not be a result.
-- `ssrn`, `opencorp` and `edgar` cannot be searched today. They report why and send nothing.
+- Four sources cannot be searched today. They report why and send nothing. To bring one back,
+  someone would have to confirm:
+  - `ssrn`: that SSRN offers a search that automated clients may use, and its answer format.
+  - `opencorp`: that an API key works, with a setting for it, and the nested answer format.
+  - `edgar`: that the SEC accepts SuperSearch's requests, and the answer format, from SEC
+    material or a real answer.
+  - `eurlex`: a query that finds known laws in a live search, such as the GDPR.
+- `eurlex` still links to five well-known laws if a query names one. Those results say that
+  they come from a built-in list and not from a search, and the source is `degraded`.
 - `github_deep` reads issues and READMEs without a login. GitHub allows 60 such requests an
   hour from one address, which is about ten searches.
-- The EUR-Lex search found nothing even for "regulation" on 2026-12-31, so its query probably
-  does not fit the service. An empty answer is therefore `failed`, not an empty search.
-- If a EUR-Lex search returns nothing, a few well-known documents can be listed from a
-  built-in table. The source is then `degraded` and says so.
 - arXiv asks for one request every three seconds and one connection at a time, across all
   the computers you control. SuperSearch keeps to this within one process only. Two
   agents, terminals or machines can break the limit together. Coordinate them yourself.

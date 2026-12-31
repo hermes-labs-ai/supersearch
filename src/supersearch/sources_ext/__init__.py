@@ -2,10 +2,10 @@
 
 Each connector targets a source class the free-engine stack couldn't reach:
 
-- ``eurlex_source``        — EU Official Journal / EUR-Lex SPARQL + direct CELEX
-- ``ssrn_lexology_source`` — paywalled legal analysis via author archives + SSRN
+- ``eurlex_source``        — EUR-Lex: unavailable, except a built-in list of five laws
+- ``ssrn_lexology_source`` — Lexology through web search. SSRN is unavailable
 - ``github_deep_source``   — beyond top-level GitHub search: code + issues
-- ``corp_signal_source``   — OpenCorporates + SEC EDGAR (M&A/pivot/shutdown signal)
+- ``corp_signal_source``   — OpenCorporates + SEC EDGAR, both unavailable
 
 Each class exposes ``search(query, max_results) -> list[dict]``; the supersearch
 adapter in ``sources.py`` converts dicts to ``SearchResult``. Wired into
