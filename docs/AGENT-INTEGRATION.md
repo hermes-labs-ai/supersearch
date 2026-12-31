@@ -47,18 +47,19 @@ An agent app starts it and stops it. It listens on no port and saves nothing on 
 
 ### Install
 
-The server is not in a PyPI release yet. Version 0.13.2 treats `mcp` as a search
-query, so install from the repository. That copy calls itself `0.13.2+dev`. This needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
+The server needs the next release or a checkout of this repository. Version 0.13.2, the
+latest on PyPI, does not have it and treats `mcp` as a search query. Until the next release,
+go to the folder of a checkout that contains `src/supersearch/mcp_server.py` and run this. It needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uv tool install 'hermes-supersearch[mcp] @ git+https://github.com/hermes-labs-ai/supersearch'
+uv tool install '.[mcp]'
 supersearch mcp --help
 ```
 
 The second command must print `usage: supersearch mcp`. If it does not, an older
 copy comes first on your `PATH`. In a virtual environment, use
-`python -m pip install` with the same quoted requirement.
+`python -m pip install '.[mcp]'` instead. A checkout calls itself `0.13.2+dev`.
 
 ### Add it to your app
 
@@ -146,8 +147,8 @@ find `supersearch`, use the full path that `command -v supersearch` prints.
 
 | Argument | Default | Allowed |
 | --- | --- | --- |
-| `query` | required | 1 to 500 characters, in one line |
-| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources` |
+| `query` | required | 1 to 500 characters, in one line, without line separators |
+| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources`, except those listed there as `unavailable` |
 | `max_per_source` | 3 | 1 to 10 |
 | `deadline_seconds` | 15 | 1 to 50. Some apps, including Codex, stop waiting for a tool after 60 seconds. |
 

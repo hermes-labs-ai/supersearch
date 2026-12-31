@@ -21,7 +21,7 @@ Other sources still look like a web browser:
   operating system, including the way that browser sets up its connection, and reads
   the results pages of several search engines. It asks Wikipedia the same way, although
   that is a public API. SuperSearch does not change this.
-- `ecosia` and `startpage` are results pages, read directly. `marginalia`, `wiby`, `qwant` and `ssrn` are data services. All of these get the
+- `ecosia` and `startpage` are results pages, read directly. `marginalia`, `wiby` and `qwant` are data services. All of these get the
   headers of one browser, picked at random for each request.
 - Fetching a result page for research, verification, `--deep` or `--raw` also sends random
   browser headers.
@@ -29,7 +29,8 @@ Other sources still look like a web browser:
   version of Chrome. If G2 does not answer with HTTP 200, `g2_reviews` tries up to three
   other addresses for the same product.
 
-`eurlex`, `opencorp` and `edgar` get a user agent that contains "SuperSearch".
+`eurlex` gets a user agent that contains "SuperSearch". `ssrn`, `opencorp` and `edgar` are
+unavailable and get nothing.
 `github_deep` uses the same name as `github`. `searxng` gets the default of the
 `requests` library.
 
@@ -82,7 +83,9 @@ environment variable at the same directory and run `supersearch --cache-clear`.
 The default `ddg,hn,github,arxiv` path does not require a paid API key. GitHub
 can use an optional `GITHUB_TOKEN` to improve rate limits; SearXNG uses a
 user-supplied service URL. A token can also see private repositories, so SuperSearch
-returns only those that GitHub marks as public and looks up nothing else about the rest. Never place credentials in a query or committed
+returns only those that GitHub marks as public and looks up nothing else about the rest.
+`github_deep` reads details without the token. A login stored in `~/.netrc` is never used for
+GitHub, Hugging Face or fetched pages. Never place credentials in a query or committed
 receipt. SuperSearch does not promise that third-party services accept
 unlimited anonymous automation.
 

@@ -18,8 +18,9 @@
   nothing. SuperSearch cannot tell these apart, says so, and reports `failed`.
 - A web source with as many results as requested is `completed` even if some engines
   refused, because others made up for them. `engines` in the receipt shows which ones.
-  It is also `completed` if few results came back and the other engines answered with
-  pages that held no readable results, although one of those pages may have been a block.
+  With fewer results, it is `completed` only if every engine that was asked had some.
+  Otherwise it is `degraded`, says why, and is not cached. For a rare topic that is
+  common, because an engine without a match looks the same as a block.
 - Engine statuses come from private parts of DDGS. If a DDGS release moves them, the
   search still runs, and the receipt says "HTTP status not seen" or `not_seen`.
 - Hacker News gets at most five keywords of a longer query and GitHub at most
@@ -29,6 +30,9 @@
 - Answers must have the expected shape, so a service that changes its format is `failed`
   until SuperSearch is updated. If Ecosia changes its page layout, its results are not
   read at all, because a loose link on a page may not be a result.
+- `ssrn`, `opencorp` and `edgar` cannot be searched today. They report why and send nothing.
+- `github_deep` reads issues and READMEs without a login. GitHub allows 60 such requests an
+  hour from one address, which is about ten searches.
 - If a EUR-Lex search returns nothing, a few well-known documents can be listed from a
   built-in table. The source is then `degraded` and says so.
 - arXiv asks for one request every three seconds and one connection at a time, across all

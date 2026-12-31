@@ -445,7 +445,8 @@ In this checkout, each source also shows the exact query it was sent and whether
 results came from the local cache. Version 0.13.2 does not record these yet. If a web
 search finds nothing, the receipt lists what each engine answered. Some engines block
 with a normal-looking page, and then it says "blocked or empty, cannot tell". If it
-finds fewer results than you asked for and an engine refused, the source is `degraded`.
+finds fewer results than you asked for and an engine refused or sent nothing readable, the
+source is `degraded`.
 
 ## Search a question from several angles
 

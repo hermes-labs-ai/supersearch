@@ -177,19 +177,29 @@ the 0.13.2 on PyPI, and PyPI does not accept such a version.
   commands, such as Claude Desktop, one read-only search tool. It needs the `[mcp]` extra
   and saves nothing on disk by default.
   [Set it up](AGENT-INTEGRATION.md#mcp-server).
-- **Private GitHub repositories stay out.** With `GITHUB_TOKEN` set, `github` and
-  `github_deep` could return private repositories that the token can see. Now only
-  repositories marked as public are returned, and no details of others are requested.
+- **Private GitHub repositories stay out.** Up to 0.13.2, `github` and `github_deep` could put
+  private repositories in your own results if you had set a `GITHUB_TOKEN` that can read them,
+  or stored a GitHub login in `~/.netrc`. This gave nobody else access. It matters if you
+  passed those results to a model or saved them. Now only repositories marked as public are
+  returned, and no details of others are requested. `github_deep` reads issues and READMEs without a
+  login and does not follow redirects. That is limited to 60 requests an hour, about ten
+  searches. After that it says so.
+- **Stored logins are not sent to fetched pages.** Page fetching for research, verification,
+  `--deep` and `--raw`, and the Hugging Face scraper, no longer pick up a login from `~/.netrc`.
+- **Three sources are marked unavailable:** `ssrn`, `opencorp` and `edgar`. They could not
+  work. They now say why, send nothing and are `failed`. `--list-sources` has a new
+  `unavailable` field.
 - **Web searches say what each engine did.** The receipt lists each engine behind DDGS
-  with its HTTP status. If there are too few results and an engine refused or failed, the
-  source is `degraded`, names it and is not cached. If the engines answered but nothing
+  with its HTTP status. If there are too few results and an engine refused, failed or sent
+  nothing readable, the source is `degraded`, names it and is not cached. If the engines answered but nothing
   could be read, it says "blocked or empty, cannot tell". The old message was always "No
   results found."
 - **The receipt shows the query that was sent.** `query_sent` holds the exact text,
   including the shortened queries for Hacker News and GitHub. The shortening itself
   is unchanged.
 - **Fewer false `completed` sources.** Every source must answer in the expected shape. An
-  error message, or an empty list next to a match count above zero, is `failed`. Captcha
+  error message next to an empty list, or an empty list next to a match count above zero, is
+  `failed`. Records that cannot be read are counted and reported. Captcha
   pages and their links are not results. EUR-Lex reports a failed search. A GitHub search
   that hit its time limit is `degraded`, or `failed` if it returned nothing.
 - **Cached results are marked** with `from_cache` and `cached_at`.
@@ -221,10 +231,13 @@ a `--source` or `--scrape` without a value. Use `supersearch search asyncio` for
 
 **The schema keeps its version, `supersearch.search.v1`.** The new fields are optional, and
 saved receipts stay valid and readable. A new version would have broken every known reader
-that checks it, including the `receipt-coverage` command in 0.13.2. Keeping it affects only
-programs that validate against a copied schema file, because that file rejects unknown
-fields. Replace the copy, or
-[remove the new fields first](ARCHITECTURE.md#result-and-source-provenance).
+that checks it: `receipt-coverage` and the comparison tools in 0.13.2 accept only this version.
+
+The cost falls on programs that validate receipts against a copy of the schema file from
+0.13.2 or earlier. That file allows no unknown fields, so **such a program rejects every new
+receipt**, even though the version is the same. Replace the copy with the new file, which also
+accepts old receipts. Or
+[remove the four new fields first](ARCHITECTURE.md#result-and-source-provenance).
 
 Code that matches the text "No results found." must change.
 

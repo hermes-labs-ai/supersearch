@@ -122,6 +122,31 @@ new schema, which also accepts older receipts. Or it can delete `query_sent`,
 in the answer that is not marked as public is dropped before anything more is requested about it.
 A diagnostic gives the number dropped, not the names.
 
+Only the search itself uses the token. A repository can turn private or move just after the
+search, so `github_deep` requests issues and READMEs without any login and does not follow
+redirects. It also keeps out a login stored in `~/.netrc` or `$NETRC`, which the `requests`
+library would add by itself. The same holds for pages fetched by research, verification,
+`--deep` and `--raw`, which do follow redirects. GitHub allows 60 requests an hour without a
+login, and one `github_deep` search uses up to six. When they are used up, the remaining
+details are left out and the source says so.
+
+### Reading an answer
+
+All sources share the same checks. An error next to an empty list or a zero total is
+`failed`. An error next to results is `degraded`. So is an answer with rows that could not be
+read, and a diagnostic gives their number. If no row could be read, the source is `failed`.
+`tests/test_every_source.py` runs these cases for every registered source, and fails if a new
+source is not added there.
+
+### Unavailable sources
+
+`ssrn`, `opencorp` and `edgar` cannot be searched today. SSRN blocks automated requests.
+OpenCorporates wants an API key. The SEC refused the last test request, so its format is
+unconfirmed. The names stay, so an existing command gets the reason instead of an
+"unknown source" error. Such a source is `failed` and nothing is sent.
+`supersearch search --list-sources` lists them under `unavailable`, and the MCP tool does
+not offer them.
+
 ### What each web engine did
 
 DDGS drops every answer that is not HTTP 200 and then says "No results found." for a
@@ -140,8 +165,8 @@ other users of DDGS share. `outcome` is one of:
 | `not_seen` | This DDGS release does not let SuperSearch see what the engine did. |
 
 If a web source has fewer results than requested and an engine has the outcome
-`http_error`, `error`, `no_answer`, `not_asked` or `not_seen`, the source is `degraded`,
-its diagnostics name those engines, and nothing is cached. With enough results, a refusal
+`nothing_parsed`, `http_error`, `error`, `no_answer`, `not_asked` or `not_seen`, the source is
+`degraded`, its diagnostics name those engines, and nothing is cached. With enough results, a refusal
 cost nothing and the source is `completed`. `engines` still shows it.
 
 ### Query shortening
