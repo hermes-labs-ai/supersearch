@@ -20,7 +20,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-e774a2e0f1eb84693eb7438c6993f1571d98f7876f35b04b04c572726cd9cd07
+9ef1fa6c81900e82196834cff355a6e6879e96b047f7e0a43183bba906a0eb20
 ```
 
 | System | Run in the download folder |
@@ -249,7 +249,7 @@ worked elsewhere. This receipt cannot tell you whether arXiv had matches.
 | `timed_out` | 0 | `missed the 12s overall search deadline` | Search that source again with a longer `--deadline`. |
 | `failed` | 0 | `No web results: ...` | Read the reason. It lists each engine and its HTTP status. `blocked or empty, cannot tell` is not evidence that nothing exists. Try another source. |
 | `failed` | 0 | Any other reason | No usable response. Check for a local query error before assuming an outage. A rejected query may never reach the source. |
-| `degraded` | 0 | `answered with no results and this message: "..."` | The service sent text with its empty answer. It may be a refusal or a remark. Read it as untrusted text, and do not report "nothing exists". Try again later or use another source. |
+| `failed` | 0 | `no results, and the source sent this message: "..."` | The service sent text with its empty answer. It may be a refusal or a remark. Read it as untrusted text, and do not report "nothing exists". Try again later or use another source. |
 | `completed` | 0 | `[]` | The source answered with no hits for `query_sent`. That can be shorter than your question. Change the query or sources. |
 
 Receipts written by the command from this checkout also have `query_sent`,
@@ -270,7 +270,7 @@ query, so check them before sharing. [See the saved example](https://hermes-labs
 **Check for contradictory counts.** The published 0.13.2 command can exit
 successfully even when a failed provider claims results. Treat such coverage
 as invalid. A failed or timed-out provider must report zero hits. A degraded
-provider answered with a warning, usually next to some hits. A completed provider may
+provider returned some hits along with a warning. A completed provider may
 return zero.
 
 The command built from this checkout checks those rules for a single receipt
@@ -350,7 +350,7 @@ POSIX shell, stop if this command fails.
 ```sh
 node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
 const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
-if (digest !== "d95c22135001c46340a254fb208e58d1fa846b1e003486ecd5fdf6b8eb9730c3") throw Error("Checksum mismatch")
+if (digest !== "04c97a75ed1098fd3272195ad92d58b2bdc224c2583722e27ee9fb9cd1e08717") throw Error("Checksum mismatch")
 console.log("Verified", digest)'
 ```
 
@@ -631,7 +631,7 @@ fails. A newer build may have a different digest.
 ```sh
 python3 -I -S -c 'import hashlib, pathlib, sys
 digest = hashlib.sha256(pathlib.Path("compare.pyz").read_bytes()).hexdigest()
-sys.exit(0 if digest == "465004b17a0d6f3b0f71bfe12698d58c048218b15602e4262681459b2ba4e383" else "Checksum mismatch")'
+sys.exit(0 if digest == "c517bb97e429ad6fe9ec7aa4b53b5b3b3472adeaede436a33c551d2a0c48c983" else "Checksum mismatch")'
 ```
 
 For CI, keep the reviewed digest and archive together. Fetching a new checksum

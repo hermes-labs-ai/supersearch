@@ -265,9 +265,9 @@ def _quote(text: str) -> str:
 def _quote_messages(traced: trace.SourceTrace, query: str, found: bool) -> list[str]:
     """Quote what a service said next to its answer, unless it only repeats the query."""
     echoes = {_clean(text).strip("\"' ").casefold() for text in (query, traced.query_sent or "")}
-    intro = "note: answered with results" if found else "answered with no results"
+    intro = "note: answered with results and" if found else "no results, and the source sent"
     return [
-        f"{intro} and this message: {_quote(text[:QUOTE_CHARS])}"
+        f"{intro} this message: {_quote(text[:QUOTE_CHARS])}"
         for text in dict.fromkeys(traced.messages)
         if text.strip("\"' ").casefold() not in echoes
     ]
@@ -1395,7 +1395,7 @@ def search_all(
         if messages:
             status = "degraded" if results else "failed"
         elif said and not results:  # A refusal or a remark, cannot tell.
-            status = "degraded"
+            status = "failed"  # ``degraded`` always has results. The comparison tools check it.
             for line in said:
                 report(f"{name}: {line}")
         else:

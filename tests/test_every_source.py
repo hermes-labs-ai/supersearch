@@ -110,6 +110,8 @@ def _web(monkeypatch, status, hits):
 def _search(source, **options):
     receipt = fanout_search("q", sources=[source], deadline_seconds=5, **options)
     project_coverage(receipt)  # Status and counts agree with each other.
+    for leg in receipt["sources"]:  # In every test here. The comparison tools reject anything else.
+        assert leg["result_count"] or leg["status"] != "degraded"
     return receipt, receipt["sources"][0]
 
 
@@ -203,9 +205,9 @@ def test_any_other_text_is_quoted_and_not_judged(monkeypatch, source, text, fiel
     wrap, row = JSON_SOURCES[source]
     _answer(monkeypatch, {**wrap([]), **worked, field: text})
     receipt, leg = _search(source)
-    assert (receipt["status"], leg["status"], leg["result_count"]) == ("unavailable", "degraded", 0)
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("unavailable", "failed", 0)
     assert leg["diagnostics"] == [
-        f'answered with no results and this message: "{text}" (untrusted text from the service)'
+        f'no results, and the source sent this message: "{text}" (untrusted text from the service)'
     ]
 
     _answer(monkeypatch, {**wrap([row]), **worked, field: text})
@@ -222,7 +224,7 @@ def test_both_fields_are_read(monkeypatch, source):
     assert '"Request blocked"' in _search(source)[1]["diagnostics"][0]
     _answer(monkeypatch, {**JSON_SOURCES[source][0]([]), "message": "One", "detail": {"why": "Two"}})
     _, leg = _search(source)
-    assert leg["status"] == "degraded"
+    assert leg["status"] == "failed"
     assert ["One" in leg["diagnostics"][0], "Two" in leg["diagnostics"][1]] == [True, True]
 
 
@@ -257,9 +259,9 @@ def test_an_error_deeper_in_the_answer_counts_too(monkeypatch):
 
 
 def test_a_refusal_next_to_a_zero_total_is_not_a_clean_empty_answer(monkeypatch):
-    for answer, status in (({"message": "Too Many Requests"}, "degraded"), ({"code": "429"}, "failed")):
+    for answer in ({"message": "Too Many Requests"}, {"code": "429"}):
         _answer(monkeypatch, {"total": 0, **answer})
-        assert _search("semantic_scholar")[1]["status"] == status
+        assert _search("semantic_scholar")[1]["status"] == "failed"
 
 
 @pytest.mark.parametrize("source", sorted(JSON_SOURCES))

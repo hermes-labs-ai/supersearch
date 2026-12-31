@@ -85,7 +85,7 @@ snippet is a literal page excerpt.
 The receipt also carries one status object per requested source. A source that
 returned no matches without diagnostics is `completed` with `result_count: 0`.
 A caught network/parser diagnostic and no results is `failed`. Results plus a
-problem are `degraded`. So is an empty answer that came with a message. A `completed` source can
+problem are `degraded`. An empty answer that came with a message is `failed`. A `completed` source can
 hold a diagnostic that starts with `note:`. Missing the total deadline is `timed_out`.
 
 Every source with a JSON API must answer with its result list, arXiv with an Atom feed
@@ -96,7 +96,8 @@ because no real link to them exists. On Ecosia and Startpage, links on a captcha
 not results.
 
 If GitHub sets `incomplete_results`, its search ran out of time: with results the
-source is `degraded`, and with none it is `failed`.
+source is `degraded`, and with none it is `failed`, because `degraded` always means
+that some results arrived.
 
 Each source also records:
 
@@ -137,8 +138,8 @@ All sources share the same checks. An error next to an empty list or a zero tota
 with content, `success: false` or a failing status.
 
 The text in `message` and `detail` is quoted and never judged. "OK", "success" and a repeat of
-the query are ignored. Next to an empty answer, any other text makes the source `degraded`, with
-`answered with no results and this message: "..."`. Next to results it is a `note:` and changes
+the query are ignored. Next to an empty answer, any other text makes the source `failed`, with
+`no results, and the source sent this message: "..."`. Next to results it is a `note:` and changes
 no status. JSON answers are never cached.
 
 Rows are checked too. An answer is `degraded` if some of its rows could not be

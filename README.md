@@ -438,7 +438,7 @@ The search command writes exactly one versioned JSON document to stdout:
 ```
 
 `partial` is a usable result with at least one degraded, failed, or timed-out
-source. `unavailable` means there are no results and a source failed or sent a message instead. A completed
+source. `unavailable` means source failures prevented any result. A completed
 source with zero matches is reported separately from a failed source.
 
 In this checkout, each source also shows the exact query it was sent and whether its

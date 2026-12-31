@@ -201,7 +201,7 @@ the 0.13.2 on PyPI, and PyPI does not accept such a version.
   is unchanged.
 - **Fewer false `completed` sources.** Every source must answer in the expected shape. An
   error message next to an empty list, or an empty list next to a match count above zero, is
-  `failed`. If an empty answer comes with any other message, the source is `degraded` and quotes
+  `failed`. If an empty answer comes with any other message, the source is `failed` and quotes
   it, because SuperSearch cannot tell a refusal from a remark. Next to results the message is
   only a note. Records that cannot be read are counted and reported. Captcha
   pages and their links are not results. A GitHub search
@@ -223,7 +223,7 @@ with a different one.
 | --- | --- |
 | 0 | `ok` or `partial` with results, or `no_results`: every source answered and none had a match |
 | 2 | The request was wrong and nothing was searched |
-| 3 | `unavailable`: no results, and at least one source failed or sent a message instead |
+| 3 | `unavailable`: no results, and at least one source failed |
 
 Some searches that exited 0 with no results now exit 3, because their source had failed.
 A script that treats 0 as "nothing found" should read `status`. Some searches that were
@@ -248,10 +248,6 @@ The cost falls on programs that validate receipts against a copy of the schema f
 receipt**, even though the version is the same. Replace the copy with the new file, which also
 accepts old receipts. Or
 [remove the four new fields first](ARCHITECTURE.md#result-and-source-provenance).
-
-**`degraded` can have zero results.** That is new, and happens when an empty answer came with a
-message. The `receipt-coverage` command and comparison tools of 0.13.2 reject such a receipt as
-invalid. Update them together with the CLI.
 
 Code that matches the text "No results found." must change.
 

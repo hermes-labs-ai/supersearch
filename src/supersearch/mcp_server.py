@@ -63,8 +63,7 @@ Read `status` before `results`:
 - `partial`: there are results, but a source failed or timed out, or is `degraded`: it answered \
 only in part. Tell the user which one.
 - `no_results`: every source answered and none had a match. Try other words.
-- `unavailable`, returned as an error: no results, and at least one source failed or is \
-`degraded`: it answered with a message, which its diagnostic quotes. This does \
+- `unavailable`, returned as an error: no results, and at least one source failed. This does \
 not show that nothing exists. Retry once, with a longer deadline_seconds if a source timed \
 out, or use other sources.
 

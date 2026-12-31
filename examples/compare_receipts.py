@@ -71,7 +71,7 @@ def snapshot(receipt, summary=None) -> Snapshot:
     sources = {}
     for row in summary["sources"]:
         state, count = row["status"], row["result_count"]
-        if state in ("failed", "timed_out") and count:
+        if (state in ("failed", "timed_out") and count) or (state == "degraded" and not count):
             raise ValueError("Inconsistent source count")
         sources[row["name"]] = {"status": state, "result_count": count}
 
