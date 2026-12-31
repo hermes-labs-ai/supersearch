@@ -4,14 +4,14 @@
   "name": "supersearch",
   "description": "Deadline-bounded local search fan-out across web, code, community, and research sources that returns source-explicit JSON receipts for agents and engineers, with no paid key or LLM required by default.",
   "codeRepository": "https://github.com/hermes-labs-ai/supersearch",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "license": "https://spdx.org/licenses/Apache-2.0",
   "programmingLanguage": "Python",
   "runtimePlatform": "Python >=3.10",
   "identifier": [
-    "https://pypi.org/project/hermes-supersearch/0.13.2/"
+    "https://pypi.org/project/hermes-supersearch/0.14.0/"
   ],
   "author": [{"@type": "Person", "@id": "https://orcid.org/0009-0005-4896-1112", "givenName": "Rolando", "familyName": "Bosch Rodriguez"}],
   "url": "https://hermes-labs.ai/supersearch",
-  "keywords": ["search", "agents", "metasearch", "provenance", "cli"]
+  "keywords": ["web-search", "metasearch", "ai-agents", "agent-tools", "mcp-server", "duckduckgo", "github", "hacker-news", "arxiv", "research", "cli"]
 }

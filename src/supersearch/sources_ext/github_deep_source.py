@@ -13,7 +13,8 @@ class GitHubDeepSource:
     RATE_LIMIT_SLEEP = 0.5
 
     def __init__(self):
-        self.token = os.environ.get("GITHUB_TOKEN")
+        # A line break from copying the token would make the header invalid.
+        self.token = "".join(os.environ.get("GITHUB_TOKEN", "").split()) or None
         self.headers = {
             "User-Agent": API_USER_AGENT,
             "Accept": "application/vnd.github.v3+json",

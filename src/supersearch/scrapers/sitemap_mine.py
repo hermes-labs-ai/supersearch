@@ -29,6 +29,8 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
+from supersearch.diagnostics import error_text
+
 
 DEFAULT_TIMEOUT = 15
 DEFAULT_LIMIT = 1000
@@ -162,7 +164,7 @@ def fetch(domain_or_url: str, limit: int = DEFAULT_LIMIT, timeout: int = DEFAULT
         try:
             out["robots"] = _parse_robots(robots_resp.text, origin)
         except Exception as e:
-            out["robots_error"] = str(e)
+            out["robots_error"] = error_text(e)
 
     # 2. Collect candidate sitemap URLs — from robots first, then common paths.
     candidates: list = list(out["robots"]["sitemaps"])

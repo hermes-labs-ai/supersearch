@@ -353,6 +353,6 @@ def test_the_command_line_lists_unavailable_sources_apart(capsys):
     assert set(listed["unavailable"]) == UNAVAILABLE
 
 
-def test_the_mcp_tool_does_not_offer_unavailable_sources():
+def test_the_mcp_tool_offers_only_public_sources_that_work():
     offered = mcp_server.input_schema()["properties"]["sources"]["items"]["enum"]
-    assert set(offered) == set(product.available_sources()) - UNAVAILABLE
+    assert set(offered) == set(product.available_sources()) - UNAVAILABLE - {"searxng"}

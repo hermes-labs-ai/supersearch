@@ -28,7 +28,7 @@ from typing import Any, Optional
 from .search import SearchResult, _is_web_url
 from . import __version__, antidetect, trace
 from .public_http import no_login
-from .diagnostics import capture_diagnostics, report
+from .diagnostics import capture_diagnostics, report, request_error
 
 # Per-engine timeouts (seconds). Individual engines should fail independently;
 # if one is slow, the orchestrator should move on without it.
@@ -402,7 +402,8 @@ class GitHubSearch:
     BASE_URL = "https://api.github.com/search"
 
     def __init__(self):
-        self.token = os.environ.get("GITHUB_TOKEN")
+        # A line break from copying the token would make the header invalid.
+        self.token = "".join(os.environ.get("GITHUB_TOKEN", "").split()) or None
         self.extra_headers = {
             "User-Agent": API_USER_AGENT,
             "Accept": "application/vnd.github+json",
@@ -755,10 +756,14 @@ class SearXNGSearch:
                 "categories": "general",
             }
             trace.query_sent(query)
-            resp = requests.get(
-                f"{self.url}/search", params=params, timeout=DEFAULT_ENGINE_TIMEOUT
-            )
-            resp.raise_for_status()
+            try:
+                resp = requests.get(
+                    f"{self.url}/search", params=params, timeout=DEFAULT_ENGINE_TIMEOUT
+                )
+                resp.raise_for_status()
+            except Exception as e:
+                report(f"SearXNG search error: {request_error(e)}. Check the address in SEARXNG_URL")
+                return []
             data = resp.json()
             rows = _expected_list(data, "results")
             results = _read_rows(

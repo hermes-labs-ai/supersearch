@@ -1,0 +1,39 @@
+name: Publish to the MCP Registry
+
+# Run by hand after the same version is on PyPI. The registry reads the mcp-name line
+# from the README there.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version, without the v
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          persist-credentials: false
+      - name: Check the version in server.json
+        env:
+          VERSION: ${{ inputs.version }}
+        run: jq -e --arg v "$VERSION" '.version == $v and .packages[0].version == $v' server.json
+      - name: Install the publisher
+        run: |
+          curl --fail --location --silent --show-error --output mcp-publisher.tar.gz \
+            https://github.com/modelcontextprotocol/registry/releases/download/v1.8.59/mcp-publisher_linux_amd64.tar.gz
+          echo "e0ba114f5b674f9284de511a88103fbd9a3ec0020c036638ac755adca86e9808  mcp-publisher.tar.gz" | sha256sum --check --strict
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher validate server.json
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish server.json

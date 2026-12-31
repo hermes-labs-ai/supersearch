@@ -1,16 +1,82 @@
-<div align="center">
+<!-- mcp-name: io.github.hermes-labs-ai/supersearch -->
 
-<h1>SuperSearch</h1>
+# SuperSearch
 
-<p>Search the web, code, discussions and papers in parallel under one deadline.</p>
+**Nine results came back. Did you miss any because a source failed?**
 
-<p>SuperSearch is developed by <a href="https://hermes-labs.ai">Hermes Labs</a>.</p>
+SuperSearch sends one query to the web, GitHub, Hacker News and arXiv at the same time. You get
+the links as JSON, with a status and a result count for each source. Use it from the terminal,
+from Python or in an agent app. It needs no API key.
 
-<p>Hermes Labs is an independent AI research and agentic infrastructure company building the reliability layer for autonomous systems.</p>
+**Before:** a plain list of nine links about SQLite vector search. Nothing says that arXiv never answered.
 
-[![CI](https://github.com/hermes-labs-ai/supersearch/actions/workflows/ci.yml/badge.svg)](https://github.com/hermes-labs-ai/supersearch/actions/workflows/ci.yml)
+**After:** the same search with SuperSearch.
 
-</div>
+```text
+web (ddg)     completed   3
+hn            completed   3
+github        completed   3
+arxiv         failed      0   connection timed out
+```
+
+This is a [recorded search](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json) from July 2026, shown as a table.
+
+## Install and search
+
+You need Python 3.10 or later. Your query goes to public search services.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install hermes-supersearch==0.14.0
+supersearch search "SQLite vector search extension sqlite-vec" --pretty
+```
+
+Look at `sources` in the output before you read the links in `results`. If you have
+[uv](https://docs.astral.sh/uv/getting-started/installation/), this runs the same search without installing anything first:
+
+```bash
+uvx hermes-supersearch==0.14.0 search "SQLite vector search extension sqlite-vec" --pretty
+```
+
+The package is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/). Both `supersearch`
+and `hermes-supersearch` run the same CLI. The second name lets `uvx` run the package directly.
+
+**What it can't do:** get past a block or a rate limit. If the web source says `failed`, it may have
+been blocked or may have found nothing, and SuperSearch often can't tell which. Zero results from a source
+is not proof that nothing exists.
+
+## Use it in an agent app (MCP)
+
+For Claude Code, with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run this once and start a new session:
+
+```bash
+claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.14.0' supersearch mcp
+```
+
+The first start downloads the packages. If `/mcp` shows the server as failed, reconnect it there. Then ask:
+
+```text
+Use SuperSearch to find SQLite extensions for vector search. Which sources answered?
+```
+
+Claude gets the links and a status for each source. When we asked this on December 31, 2026, GitHub
+had hit its rate limit, and the answer said so:
+
+```text
+web (ddg)     completed   5
+hn            completed   5
+github        failed      0   GitHub search throttled: HTTP 403
+arxiv         completed   2
+```
+
+Claude then searched GitHub again on its own and got five results. Your results will differ.
+
+[Set it up in Claude Desktop, Codex, Cursor or VS Code](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server).
+The server has one search tool and saves no results on your computer. For agents that read skills instead, see
+[Install the agent skill](#install-the-agent-skill).
+
+## Try it without installing, and other tasks
 
 **[Where did three papers go?](https://hermes-labs-ai.github.io/supersearch/START.html)**
 Replay two recorded SQLite searches. The same query returned 12 links
@@ -50,7 +116,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Task | Start here |
 | --- | --- |
 | Search public sources under one deadline | [Run a query](#five-minute-quickstart) |
-| Screen result text before passing it to an agent | [Opt into Little Canary from this checkout](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#screen-results-before-model-reuse) |
+| Add an extra check of result text before an agent reads it | [Turn on Little Canary](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#screen-results-before-model-reuse). It is advisory and can miss hidden instructions. |
 | Check which providers answered without another request | [Inspect a receipt](#inspect-a-search-receipt) |
 | Run a search or review saved coverage in Claude Code | [Choose a plugin](#choose-a-claude-code-plugin) |
 | Review changed URLs in two full receipts | [Compare web, CLI and batch searches locally](https://hermes-labs-ai.github.io/supersearch/compare.html) |
@@ -60,7 +126,7 @@ The page also [works offline](https://github.com/hermes-labs-ai/supersearch/blob
 | Export references missing from a bibliography without another search | [Run the offline reading-list command](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#automate-a-reading-list) |
 | Check whether added URLs could reflect a provider recovering | [Compare recurring searches with `--since`](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#monitor-a-recurring-search) |
 | Repeat a search in your workflow | [Agent skill](#install-the-agent-skill) or [Python API](#python-api) |
-| Search from an agent app that cannot run shell commands | [Add the MCP server](docs/AGENT-INTEGRATION.md#mcp-server) to Claude Desktop, Claude Code, Codex, Cursor or VS Code (not in 0.13.2) |
+| Search from an agent app that cannot run shell commands | [Add the MCP server](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server) to Claude Desktop, Claude Code, Codex, Cursor or VS Code |
 
 ## Five-minute quickstart
 
@@ -69,12 +135,11 @@ Install with Python 3.10 or newer. Live queries need network access.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install hermes-supersearch==0.13.2
+python -m pip install hermes-supersearch==0.14.0
 supersearch --version
 ```
 
-The PyPI distribution is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/).
-The Python import and CLI command are both `supersearch`.
+In Python, import it as `supersearch`.
 
 To try the receipt tools without contacting search providers,
 [inspect a recorded receipt](https://github.com/hermes-labs-ai/supersearch#inspect-a-search-receipt).
@@ -260,7 +325,7 @@ a `plugin.json` manifest and the single skill
 [`skills/supersearch/SKILL.md`](https://github.com/hermes-labs-ai/supersearch/blob/main/skills/supersearch/SKILL.md). Skill installers
 can use that skill directly.
 
-**Opening a saved receipt?** Update the skill and CLI together. The 0.13.2
+**Opening a saved receipt?** Update the skill and CLI together. Since 0.13.2 the
 skill checks for offline support before running `receipt-coverage`. If you
 have an older copy, use the [manual check](#inspect-a-search-receipt)
 before asking an agent to inspect a saved file.
@@ -269,11 +334,11 @@ before asking an agent to inspect a saved file.
 | --- | --- | --- |
 | [Claude Code for live search](#choose-a-claude-code-plugin) | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
-| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.13.2' --target codex` | `apm deps list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.14.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
-| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install the npm skill](#oh-my-pi) | `omp skill list --json` |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi) | [Install the npm skill](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#oh-my-pi) | `omp skill list --json` |
 | [Nous Hermes Agent Marketplace](https://hermesagent.com/marketplace/supersearch-public) | `hermes plugins install supersearch-public` | `hermes plugins list` |
 | Nous Hermes Agent portable skill | `hermes skills install hermes-labs-ai/supersearch/skills/supersearch` | `hermes skills list` |
 | [nanobot 0.5.0](https://github.com/HKUDS/nanobot/blob/v0.5.0/docs/webui.md#skills) | In the local WebUI, open **More → Skills → Marketplace**. Choose **skills.sh**, search for `supersearch`, and review and install the [Hermes Labs result](https://www.skills.sh/hermes-labs-ai/supersearch/supersearch). | Select `$supersearch` in the composer. |
@@ -282,14 +347,14 @@ before asking an agent to inspect a saved file.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.13.2` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.14.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
 Pi installs the skill from [npm](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 To pin the Git release instead, run
-`pi install git:github.com/hermes-labs-ai/supersearch@v0.13.2`.
+`pi install git:github.com/hermes-labs-ai/supersearch@v0.14.0`.
 Both routes require a separate CLI. Put `supersearch` on Pi’s `PATH`
-with `python -m pip install 'hermes-supersearch==0.13.2'`, or provide `uvx` so
+with `python -m pip install 'hermes-supersearch==0.14.0'`, or provide `uvx` so
 the skill can run the pinned CLI on demand. Start Pi and run
 `/skill:supersearch` with a public query. The selected search services receive
 the query.
@@ -336,47 +401,14 @@ these commands in the corresponding Python environment. Keep the workspace
 restricted and use your existing command allowlist.
 
 ```bash
-python -m pip install 'hermes-supersearch==0.13.2'
+python -m pip install 'hermes-supersearch==0.14.0'
 supersearch search --version
 ```
 
 The skill uses the installed `supersearch` command. Its fallback is
-`uvx --from hermes-supersearch==0.13.2 supersearch search 'query'`.
+`uvx --from hermes-supersearch==0.14.0 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
-
-#### Oh My Pi
-
-If you already use the Hermes Labs catalog plugin, check which copy loads
-before adding another. For a fresh setup, install the Python CLI in a
-virtual environment and the npm skill in your user profile.
-
-```bash
-python -m pip install 'hermes-supersearch==0.13.2'
-omp plugin install @hermes-labs/supersearch-pi@0.13.2
-omp skill list --json
-omp read skill://supersearch
-```
-
-Look for one `supersearch` entry from the npm package. Confirm that
-`supersearch search --version` prints `0.13.2` before starting Oh My Pi.
-Try `/skill:supersearch SQLite with hn only, 2 results`. The search sends
-the public query to Hacker News search.
-
-Oh My Pi can shorten long lines in the tool output. To keep the complete
-receipt and check coverage locally, run the following in an empty directory
-with a new filename. This starts a fresh search.
-
-```bash
-supersearch search 'SQLite' --sources hn --max-per-source 2 --deadline 12 --pretty > receipt.json &&
-  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
-  supersearch receipt-coverage receipt.json
-```
-
-Hermes Labs tested the npm skill on Oh My Pi 19.8.14 for macOS arm64. After
-the skill loaded, a scripted local provider called the host's Bash tool.
-The live search and the local coverage check both reported `hn` as
-`completed` with two results. Provider availability and results can change.
 
 ## Product boundary
 
@@ -404,7 +436,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.13.2
+0.14.0
 ```
 
 To search and receive structured results, run:
@@ -441,8 +473,8 @@ The search command writes exactly one versioned JSON document to stdout:
 source. `unavailable` means source failures prevented any result. A completed
 source with zero matches is reported separately from a failed source.
 
-In this checkout, each source also shows the exact query it was sent and whether its
-results came from the local cache. Version 0.13.2 does not record these yet. If a web
+Since 0.14.0, each source also shows the exact query it was sent and whether its
+results came from the local cache. If a web
 search finds nothing, the receipt lists what each engine answered. Some engines block
 with a normal-looking page, and then it says "blocked or empty, cannot tell". If it
 finds fewer results than you asked for and an engine refused or sent nothing readable, the
@@ -489,7 +521,7 @@ The JSON contract is documented in
 
 ### Integration examples
 
-- [The AI Counsel v0.16.2](https://github.com/jacob-bd/the-ai-counsel/releases/tag/v0.16.2) offers optional paper search. [Try it or adapt the receipt to your own search provider](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#adapt-a-receipt-to-a-search-provider).
+- [The AI Counsel v0.16.3](https://github.com/jacob-bd/the-ai-counsel/releases/tag/v0.16.3) offers SuperSearch as an optional search provider, for papers or for public sources you pick. [Try it or adapt the receipt to your own search provider](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#adapt-a-receipt-to-a-search-provider).
 - [Dify Marketplace plugin](https://marketplace.dify.ai/plugin/roli-lpci/supersearch) searches arXiv and Hacker News for public topics. [Import the example workflow](https://github.com/hermes-labs-ai/supersearch/tree/main/examples/dify) to see the matches and coverage for each source.
 - [Pydantic AI function tool](https://github.com/hermes-labs-ai/supersearch/blob/main/examples/pydantic-ai/README.md): an approved
   public query, source status, and offline synthetic tests.
@@ -551,8 +583,9 @@ See [architecture](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/
 
 The older positional command `supersearch "query"` remains for compatibility,
 but it reranks and summarizes through local-model-oriented code and is not the
-Product V1 entry point. After 0.13.2, a mistyped command or a bare single word is
-an error [instead of a search](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#commands-and-legacy-queries).
+Product V1 entry point. A bare word or a typo such as `supersearch serach foo` exits 2.
+A single word followed only by legacy options still starts a search.
+[How the first argument is read](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#commands-and-legacy-queries).
 
 ## What it refuses to claim
 
@@ -622,6 +655,13 @@ python -m pytest
 Offline tests cover result merging, deterministic parallel/serial equivalence,
 deadline containment, source-status honesty, JSON parseability, Verify receipt
 semantics, and optional workflows. Live model tests remain opt-in.
+
+## About
+
+SuperSearch is developed by [Hermes Labs](https://hermes-labs.ai), an independent AI research and
+agentic infrastructure company building the reliability layer for autonomous systems.
+
+[![CI](https://github.com/hermes-labs-ai/supersearch/actions/workflows/ci.yml/badge.svg)](https://github.com/hermes-labs-ai/supersearch/actions/workflows/ci.yml)
 
 ## Project documents
 

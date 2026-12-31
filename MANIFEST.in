@@ -29,6 +29,7 @@ include tests/test_batch.py
 include tests/test_cache.py
 include tests/test_compare_receipts.py
 include tests/test_crunchbase_lite.py
+include tests/test_error_messages.py
 include tests/test_expand.py
 include tests/test_fact_audit.py
 include tests/test_host_trial_harness.py
@@ -100,7 +101,7 @@ include scripts/build_compare.py
 include scripts/check_installed.py
 global-exclude __pycache__ *.py[cod]
 
-include plugin.json gemini-extension.json package.json
+include plugin.json gemini-extension.json package.json server.json
 include .agents/plugins/marketplace.json
 include .claude-plugin/marketplace.json .claude-plugin/plugin.json
 include skills/supersearch/SKILL.md

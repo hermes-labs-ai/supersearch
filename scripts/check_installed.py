@@ -332,7 +332,9 @@ def verify(wheel: Path, sdist: Path, expected_version: str | None = None,
             # Execute the OS console script directly with network-free args;
             # this version smoke does not run inside the socket audit guard.
             if os.name != "nt":
-                assert run([console, "--version"], working, env).stdout.strip() == version, "console version mismatch"
+                for command_name in ("supersearch", "hermes-supersearch"):
+                    printed = run([str(binaries / command_name), "--version"], working, env).stdout.strip()
+                    assert printed == version, f"{command_name} version mismatch"
             package = Path(observed["import_origin"]).parent
             coverage = package / "receipt_coverage.py"
             original = coverage.read_bytes()

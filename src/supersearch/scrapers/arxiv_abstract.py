@@ -18,6 +18,8 @@ from typing import Optional
 
 import requests
 
+from supersearch.diagnostics import error_text
+
 
 API_URL = "https://export.arxiv.org/api/query"
 NS_ATOM = "{http://www.w3.org/2005/Atom}"
@@ -46,12 +48,12 @@ def fetch(id_or_url: str, timeout: int = 15) -> dict:
         )
         resp.raise_for_status()
     except requests.RequestException as e:
-        return {"id": arxiv_id, "error": f"request failed: {e}"}
+        return {"id": arxiv_id, "error": f"request failed: {error_text(e)}"}
 
     try:
         root = ET.fromstring(resp.content)
     except ET.ParseError as e:
-        return {"id": arxiv_id, "error": f"parse failed: {e}"}
+        return {"id": arxiv_id, "error": f"parse failed: {error_text(e)}"}
 
     entry = root.find(f"{NS_ATOM}entry")
     if entry is None:

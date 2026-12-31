@@ -1,6 +1,6 @@
 """SuperSearch - deadline-bounded search fan-out for agents and engineers."""
 
-__version__ = "0.13.2+dev"
+__version__ = "0.14.0"
 __author__ = "Hermes Labs"
 
 from .batch import batch_search

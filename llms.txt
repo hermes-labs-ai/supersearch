@@ -22,7 +22,7 @@ supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
 On success, compare source statuses in `supersearch.coverage.v1` before
 interpreting zero counts. On failure, stop. Do not retry as a live search.
 
-Version 0.13.2 can accept contradictory source counts. Failed and timed-out
+Version 0.13.2 and earlier can accept contradictory source counts. Failed and timed-out
 providers must report zero hits. Degraded providers must report at least one.
 To check for dropped providers across runs, use the
 [offline comparison example](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#detect-a-lost-source-between-runs)
@@ -71,9 +71,12 @@ The batch receipt retains each query's provider coverage and merges identical
 URLs while retaining query and source provenance.
 
 For an agent app that cannot run shell commands, `supersearch mcp` serves the
-same search as one MCP tool over stdio. It needs the `[mcp]` extra and is not in
-0.13.2, which searches for the word instead. See the
-[setup guide](docs/AGENT-INTEGRATION.md#mcp-server).
+same search as one MCP tool over stdio. It needs version 0.14.0 or later and the
+`[mcp]` extra. Older versions search for the word instead. For Claude Code:
+
+    claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.14.0' supersearch mcp
+
+[Setup for other apps](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server).
 
 The default search path requires no paid search key and invokes no LLM. Optional
 local reranking, Verify, research, and experimental utilities have separate

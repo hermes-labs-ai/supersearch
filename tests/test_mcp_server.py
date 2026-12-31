@@ -16,6 +16,8 @@ from supersearch import __main__ as cli
 from supersearch import fanout_search, mcp_server, product
 
 ROOT = Path(__file__).resolve().parent.parent
+# The stub server has no unavailable sources, so it offers all but the self-hosted one.
+OFFERED = [name for name in product.available_sources() if name != "searxng"]
 SCHEMA = json.loads((ROOT / "docs/search-receipt-v1.schema.json").read_text())
 
 # The real command, with sockets denied and stub sources. The query says how each one behaves.
@@ -104,7 +106,7 @@ def test_lists_one_read_only_open_world_tool():
     assert tool.annotations.open_world_hint is True
     Draft202012Validator.check_schema(tool.input_schema)
     properties = tool.input_schema["properties"]
-    assert properties["sources"]["items"]["enum"] == product.available_sources()
+    assert properties["sources"]["items"]["enum"] == OFFERED
     for word in (*SCHEMA["properties"]["status"]["enum"], "degraded", "query_sent", "from_cache"):
         assert f"`{word}`" in tool.description
     assert len(tool.description) < 2048  # Claude Code cuts longer ones off.
@@ -251,8 +253,8 @@ def test_deadline_is_kept_and_a_late_source_is_reported():
     ({"query": "a\u2028b"}, ["query:", "line separator"]),
     ({"query": "a\u2029b"}, ["query:", "line separator"]),
     ({"query": "a\u0085b"}, ["query:", "control character"]),
-    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "19 names"]),
-    ({"query": "q", "sources": [f"bad{i}" for i in range(19)]}, ["sources.0:", "more problems"]),
+    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "18 names"]),
+    ({"query": "q", "sources": [f"bad{i}" for i in range(18)]}, ["sources.0:", "more problems"]),
     ({"query": "q", "z" * 5000: 1}, ["additionalProperties"]),
 ])
 def test_bad_arguments_are_explained(arguments, words):
@@ -264,6 +266,25 @@ def test_bad_arguments_are_explained(arguments, words):
     assert len(text) < 2500
     for word in words:
         assert word in text
+
+
+def test_the_self_hosted_source_is_refused_before_any_search(monkeypatch):
+    searched = []
+    monkeypatch.setattr(mcp_server.cache, "enabled", True)  # build_server turns it off. This restores it.
+    monkeypatch.setattr(product, "search", lambda *a, **k: searched.append(a))
+
+    async def scenario():
+        async with Client(mcp_server.build_server()) as client:
+            return await client.call_tool(
+                mcp_server.TOOL_NAME, {"query": "q", "sources": ["hn", "searxng"]}
+            )
+
+    result = anyio.run(scenario)
+    assert result.is_error
+    assert "nothing was searched" in result.content[0].text
+    assert "'searxng' is not one of" in result.content[0].text
+    assert searched == []
+    assert "searxng" in product.available_sources()  # The CLI and Python keep it.
 
 
 def test_null_and_whole_number_floats_are_accepted():
@@ -287,12 +308,12 @@ def test_unknown_tool_is_a_protocol_error():
 
 
 def test_large_response_is_shortened_fairly_and_says_so():
-    receipt = receipt_of(call(query="long", max_per_source=10, sources=product.available_sources()))
+    receipt = receipt_of(call(query="long", max_per_source=10, sources=OFFERED))
     assert len(json.dumps(receipt, ensure_ascii=False)) < mcp_server.MAX_RESPONSE_CHARS * 1.05
     left_out = receipt["result_count"] - len(receipt["results"])
     assert left_out > 0
     assert f"{left_out} of {receipt['result_count']} results were left out" in receipt["response_note"]
-    assert {s for r in receipt["results"] for s in r["sources"]} == set(product.available_sources())
+    assert {s for r in receipt["results"] for s in r["sources"]} == set(OFFERED)
     ranks = [r["rank"] for r in receipt["results"]]
     assert ranks == sorted(ranks)
 
@@ -423,8 +444,7 @@ def test_missing_extra_prints_the_install_command(monkeypatch, capsys):
     assert exc.value.code == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    # PyPI does not have the server yet, so a development version points to its checkout.
-    assert "checkout[mcp]'" in captured.err
+    assert mcp_server.install_command() in captured.err
 
 
 @pytest.mark.parametrize("version, requirement", [

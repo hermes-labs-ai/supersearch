@@ -28,6 +28,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from supersearch.diagnostics import error_text
+
 
 CDX_URL = "https://web.archive.org/cdx/search/cdx"
 DEFAULT_TIMEOUT = 30
@@ -54,10 +56,10 @@ def fetch_history(url: str, limit: int = DEFAULT_LIMIT, timeout: int = DEFAULT_T
         resp.raise_for_status()
         rows = resp.json()
     except requests.RequestException as e:
-        out["error"] = f"request failed: {e}"
+        out["error"] = f"request failed: {error_text(e)}"
         return out
     except ValueError as e:
-        out["error"] = f"json parse failed: {e}"
+        out["error"] = f"json parse failed: {error_text(e)}"
         return out
 
     if not rows or len(rows) < 2:
@@ -104,10 +106,10 @@ def fetch_discovery(domain: str, limit: int = DEFAULT_LIMIT, timeout: int = DEFA
         resp.raise_for_status()
         rows = resp.json()
     except requests.RequestException as e:
-        out["error"] = f"request failed: {e}"
+        out["error"] = f"request failed: {error_text(e)}"
         return out
     except ValueError as e:
-        out["error"] = f"json parse failed: {e}"
+        out["error"] = f"json parse failed: {error_text(e)}"
         return out
 
     if not rows or len(rows) < 2:

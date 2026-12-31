@@ -28,6 +28,8 @@ from typing import Literal
 
 import requests
 
+from ..diagnostics import request_error
+
 logger = logging.getLogger(__name__)
 
 Label = Literal["ENTAIL", "CONTRADICT", "NEUTRAL"]
@@ -177,7 +179,7 @@ def _ollama_classify_result(
         resp.raise_for_status()
         data = resp.json()
     except (requests.RequestException, ValueError) as e:
-        logger.warning("nli: ollama call failed (%s); evaluator unavailable", e)
+        logger.warning("nli: ollama call failed (%s); evaluator unavailable", request_error(e))
         return ClassificationResult("NEUTRAL", "model_unavailable", model)
     if not isinstance(data, dict):
         return ClassificationResult("NEUTRAL", "invalid_response", model)
@@ -206,7 +208,7 @@ def probe_model(
         resp.raise_for_status()
         data = resp.json()
     except (requests.RequestException, ValueError) as e:
-        logger.warning("nli: model probe failed (%s)", e)
+        logger.warning("nli: model probe failed (%s)", request_error(e))
         return "model_unavailable"
     if not isinstance(data, dict):
         return "model_unavailable"

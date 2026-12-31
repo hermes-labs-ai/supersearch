@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import requests
 
 from supersearch import public_http
+from supersearch.diagnostics import error_text
 
 
 API_URL = "https://huggingface.co/api/models"
@@ -46,7 +47,7 @@ def fetch(model_id_or_url: str, timeout: int = 12, include_readme: bool = True) 
     try:
         resp = public_http.get(f"{API_URL}/{model_id}", timeout=timeout, headers=headers)
     except requests.RequestException as e:
-        return {"model_id": model_id, "error": f"api request failed: {e}"}
+        return {"model_id": model_id, "error": f"api request failed: {error_text(e)}"}
 
     if resp.status_code == 404:
         return {"model_id": model_id, "error": "not found on HuggingFace"}
@@ -56,7 +57,7 @@ def fetch(model_id_or_url: str, timeout: int = 12, include_readme: bool = True) 
     try:
         data = resp.json()
     except ValueError as e:
-        return {"model_id": model_id, "error": f"json parse failed: {e}"}
+        return {"model_id": model_id, "error": f"json parse failed: {error_text(e)}"}
 
     card = data.get("cardData") or {}
     tags = data.get("tags") or []

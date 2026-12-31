@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from .diagnostics import error_text
 from .expand import expand_query
 from .fact_audit import audit
 from .rerank import LocalReranker
@@ -195,8 +196,8 @@ def _summarize_safe(topic: str, top_reranked: list) -> str:
         answer = (result.get("answer") or result.get("task") or "").strip()
         return answer or "_Summary empty._"
     except Exception as exc:
-        logger.warning("summarizer failed: %s", exc)
-        return f"_Summary unavailable: {exc}_"
+        logger.warning("summarizer failed: %s", error_text(exc))
+        return f"_Summary unavailable: {error_text(exc)}_"
 
 
 def _build_analysis_md(

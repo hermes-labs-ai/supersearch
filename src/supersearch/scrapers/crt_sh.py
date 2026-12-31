@@ -20,6 +20,8 @@ from typing import Optional
 
 import requests
 
+from supersearch.diagnostics import error_text
+
 
 CRT_SH_URL = "https://crt.sh/"
 CERTSPOTTER_URL = "https://api.certspotter.com/v1/issuances"
@@ -42,9 +44,9 @@ def _from_crt_sh(domain: str, timeout: int) -> tuple[set, Optional[str]]:
                 names.add(name.strip().lower())
         return names, None
     except requests.RequestException as e:
-        return names, f"crt.sh: {e}"
+        return names, f"crt.sh: {error_text(e)}"
     except ValueError as e:
-        return names, f"crt.sh json: {e}"
+        return names, f"crt.sh json: {error_text(e)}"
 
 
 def _from_certspotter(domain: str, timeout: int) -> tuple[set, Optional[str]]:
@@ -67,9 +69,9 @@ def _from_certspotter(domain: str, timeout: int) -> tuple[set, Optional[str]]:
                 names.add(str(name).strip().lower())
         return names, None
     except requests.RequestException as e:
-        return names, f"certspotter: {e}"
+        return names, f"certspotter: {error_text(e)}"
     except ValueError as e:
-        return names, f"certspotter json: {e}"
+        return names, f"certspotter json: {error_text(e)}"
 
 
 def fetch(domain: str, include_wildcards: bool = False, timeout: int = DEFAULT_TIMEOUT) -> dict:

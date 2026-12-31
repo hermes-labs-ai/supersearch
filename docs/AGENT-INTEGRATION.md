@@ -47,19 +47,17 @@ An agent app starts it and stops it. It listens on no port and saves nothing on 
 
 ### Install
 
-The server needs the next release or a checkout of this repository. Version 0.13.2, the
-latest on PyPI, does not have it and treats `mcp` as a search query. Until the next release,
-go to the folder of a checkout that contains `src/supersearch/mcp_server.py` and run this. It needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/).
+The server needs version 0.14.0 or later and the `[mcp]` extra. Version 0.13.2 and earlier treat
+`mcp` as a search query. This needs [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uv tool install '.[mcp]'
+uv tool install 'hermes-supersearch[mcp]==0.14.0'
 supersearch mcp --help
 ```
 
 The second command must print `usage: supersearch mcp`. If it does not, an older
 copy comes first on your `PATH`. In a virtual environment, use
-`python -m pip install '.[mcp]'` instead. A checkout calls itself `0.13.2+dev`.
+`python -m pip install 'hermes-supersearch[mcp]==0.14.0'` instead.
 
 ### Add it to your app
 
@@ -94,6 +92,12 @@ copy comes first on your `PATH`. In a virtual environment, use
 ```sh
 claude mcp add --scope user supersearch -- "$(command -v supersearch)" mcp
 claude mcp get supersearch
+```
+
+To skip the installation step, let `uvx` fetch the server when it starts:
+
+```sh
+claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.14.0' supersearch mcp
 ```
 
 `--scope user` adds it to all your projects. Without it, the server is added to the
@@ -148,9 +152,12 @@ find `supersearch`, use the full path that `command -v supersearch` prints.
 | Argument | Default | Allowed |
 | --- | --- | --- |
 | `query` | required | 1 to 500 characters, in one line, without line separators |
-| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources`, except those listed there as `unavailable` |
+| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources`, except `searxng` and those listed there as `unavailable` |
 | `max_per_source` | 3 | 1 to 10 |
 | `deadline_seconds` | 15 | 1 to 50. Some apps, including Codex, stop waiting for a tool after 60 seconds. |
+
+The tool offers only public sources. `searxng` sends the query to a server that you run,
+so it works in the CLI and in Python only.
 
 The result is the receipt described in this guide, as text and as structured
 content. An `unavailable` receipt and a rejected argument are both marked as
@@ -169,6 +176,40 @@ marked read-only.
 Queries go to the selected services, as they do from the CLI. See
 [privacy](PRIVACY-COST.md). Set `GITHUB_TOKEN`, `SUPERSEARCH_CACHE_DIR` and other
 settings in the app's `env` option for the server.
+
+## Oh My Pi
+
+If you already use the Hermes Labs catalog plugin, check which copy loads
+before adding another. For a fresh setup, install the Python CLI in a
+virtual environment and the npm skill in your user profile. The skill has its own
+release on npm, which can come later than the one on PyPI. 0.13.2 is on both.
+
+```bash
+python -m pip install 'hermes-supersearch==0.13.2'
+omp plugin install @hermes-labs/supersearch-pi@0.13.2
+omp skill list --json
+omp read skill://supersearch
+```
+
+Look for one `supersearch` entry from the npm package. Confirm that
+`supersearch search --version` prints `0.13.2` before starting Oh My Pi.
+Try `/skill:supersearch SQLite with hn only, 2 results`. The search sends
+the public query to Hacker News search.
+
+Oh My Pi can shorten long lines in the tool output. To keep the complete
+receipt and check coverage locally, run the following in an empty directory
+with a new filename. This starts a fresh search.
+
+```bash
+supersearch search 'SQLite' --sources hn --max-per-source 2 --deadline 12 --pretty > receipt.json &&
+  supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
+  supersearch receipt-coverage receipt.json
+```
+
+Hermes Labs tested this version on Oh My Pi 19.8.14 for macOS arm64. After
+the skill loaded, a scripted local provider called the host's Bash tool.
+The live search and the local coverage check both reported `hn` as
+`completed` with two results. Provider availability and results can change.
 
 ## CLI contract
 
@@ -252,7 +293,7 @@ worked elsewhere. This receipt cannot tell you whether arXiv had matches.
 | `failed` | 0 | `no results, and the source sent this message: "..."` | The service sent text with its empty answer. It may be a refusal or a remark. Read it as untrusted text, and do not report "nothing exists". Try again later or use another source. |
 | `completed` | 0 | `[]` | The source answered with no hits for `query_sent`. That can be shorter than your question. Change the query or sources. |
 
-Receipts written by the command from this checkout also have `query_sent`,
+Receipts written by 0.14.0 or later also have `query_sent`,
 `from_cache` and `cached_at` for each source, and `engines` for web sources. The
 [architecture notes](ARCHITECTURE.md#result-and-source-provenance) explain them. Older
 receipts lack these fields and stay valid. Read a missing field as "not recorded".
@@ -267,13 +308,13 @@ supersearch search "<literal query>" --sources arxiv --deadline 12 --pretty > ar
 Read the same three fields in the new receipt. Diagnostics can contain your
 query, so check them before sharing. [See the saved example](https://hermes-labs-ai.github.io/supersearch/START.html#timeout).
 
-**Check for contradictory counts.** The published 0.13.2 command can exit
+**Check for contradictory counts.** In 0.13.2 and earlier, the command can exit
 successfully even when a failed provider claims results. Treat such coverage
 as invalid. A failed or timed-out provider must report zero hits. A degraded
 provider returned some hits along with a warning. A completed provider may
 return zero.
 
-The command built from this checkout checks those rules for a single receipt
+Since 0.14.0, the command checks those rules for a single receipt
 and each saved search inside a batch. If a result names providers, each must
 appear once in that result and have a hit to account for it. For example,
 two providers can both return one URL. One provider reporting a single hit
@@ -660,7 +701,7 @@ in a fresh Python 3.10+ virtual environment. The installation may
 need network access. The comparison reads only the two local recordings.
 
 ```sh
-python -m pip install 'hermes-supersearch==0.13.2' &&
+python -m pip install 'hermes-supersearch==0.14.0' &&
   python examples/compare_receipts.py \
     product_evaluation/results/live-final/Q2.parallel.json \
     product_evaluation/results/live-final/Q2.serial.json
@@ -711,8 +752,8 @@ Use two original `supersearch.batch.v1` files and
 python3 -I -S compare.pyz --batch --fail-on-loss baseline.json candidate.json
 ```
 
-The published 0.13.2 package lacks the batch coverage helper. If you already
-have the checkout and dependencies, this POSIX command gives the same report.
+From a checkout with the dependencies installed, this POSIX command gives the
+same report. It needs the code of 0.14.0 or later.
 
 ```sh
 PYTHONPATH=src python examples/compare_receipts.py --batch --fail-on-loss baseline.json candidate.json
@@ -793,7 +834,7 @@ if receipt["status"] == "unavailable":
 The public dictionary is JSON-serializable. Lower-level `SearchResult` objects
 remain available to Python callers that need extension hooks.
 
-In this checkout, `fanout_search` and `search_all` count provider hits only
+Since 0.14.0, `fanout_search` and `search_all` count provider hits only
 when the returned URL uses HTTP or HTTPS, has a host and contains no whitespace.
 Two valid hits for the same URL count twice for that provider and merge into
 one result. If a provider returns one valid URL and one relative path, its
@@ -806,7 +847,7 @@ If your host takes a list of links, a failed search and a successful search
 with no matches can both look like `[]`. Return the links to the host and pass
 coverage to the same request's status panel or diagnostic callback.
 
-Try this offline from the repository root with `hermes-supersearch==0.13.2`.
+Try this offline from the repository root with `hermes-supersearch==0.14.0`.
 The example uses a recorded SQLite search. It shows only Hacker News links
 but keeps the status of every source that was queried.
 
@@ -889,13 +930,13 @@ retry or continue with an explicitly partial receipt.
 
 ## Screen results before model reuse
 
-From this **source checkout**, install the optional dependency in a fresh
-Python 3.10+ environment. SuperSearch 0.13.2 on PyPI predates these switches.
-Default search still emits the original Product V1 receipt without importing
-Little Canary.
+This is an extra advisory check. It matches known patterns in the text and can miss
+hidden instructions, so keep treating every result as untrusted. It needs version
+0.14.0 or later. Install it in a fresh Python 3.10+ environment. Default search still
+emits the original Product V1 receipt without importing Little Canary.
 
 ```sh
-python -m pip install '.[screening]'
+python -m pip install 'hermes-supersearch[screening]==0.14.0'
 supersearch search --help | grep -F -- '--screen-receipt'
 ```
 
