@@ -144,6 +144,7 @@ class SourceTrace:
         self.query_sent: str | None = None
         self.cached_at: float | None = None
         self.engines: EngineLog | None = None
+        self.messages: list[str] = []
 
     def fields(self) -> dict[str, Any]:
         cached_at = self.cached_at
@@ -184,6 +185,13 @@ def cache_hit(cached_at: float) -> None:
     """Record that this source answered from a local entry written at ``cached_at``."""
     if trace := getattr(_STATE, "trace", None):
         trace.cached_at = cached_at
+
+
+def service_messages(texts: list[str]) -> bool:
+    """Keep what the service said next to its answer. False if there is no trace to keep it."""
+    if trace := getattr(_STATE, "trace", None):
+        trace.messages.extend(texts)
+    return trace is not None
 
 
 def engine_log() -> EngineLog:

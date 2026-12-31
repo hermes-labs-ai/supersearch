@@ -30,6 +30,13 @@
 - Answers must have the expected shape, so a service that changes its format is `failed`
   until SuperSearch is updated. If Ecosia changes its page layout, its results are not
   read at all, because a loose link on a page may not be a result.
+- SuperSearch does not interpret what a JSON service writes in `message` or `detail`. Only the
+  structure of an answer makes a source `failed`: an error field, `success: false`, a failing
+  status, or no result list. Other text next to an empty answer may be a refusal or a harmless
+  remark. The source is then `degraded` with zero results, and the diagnostic quotes the text.
+  So a harmless remark can turn a true "no results" into `unavailable`. Next to results, the
+  text is only a note. Quotes are cut at 200 characters, are untrusted, and can repeat part of
+  your query.
 - Four sources cannot be searched today. They report why and send nothing. To bring one back,
   someone would have to confirm:
   - `ssrn`: that SSRN offers a search that automated clients may use, and its answer format.

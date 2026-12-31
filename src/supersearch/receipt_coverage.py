@@ -80,7 +80,7 @@ def project_coverage(receipt: Any) -> dict[str, Any]:
         count = source.get("result_count")
         if name not in SOURCE_NAMES or name in seen or status not in _SOURCE_STATES or not _valid_count(count):
             raise ValueError("Invalid source coverage in search receipt")
-        if (status in ("failed", "timed_out") and count) or (status == "degraded" and not count):
+        if status in ("failed", "timed_out") and count:
             raise ValueError("Inconsistent source status and count")
         seen.add(name)
         source_coverage.append({"name": name, "status": status, "result_count": count})

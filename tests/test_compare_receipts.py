@@ -68,8 +68,10 @@ def test_disappearing_completed_source_can_leave_two_ok_receipts(tmp_path, capsy
     assert not invoke(capsys, candidate, baseline, "--fail-on-loss")["lost_completion"]
 
 
-@pytest.mark.parametrize("status", ["timed_out", "degraded", "completed"])
-def test_source_status_not_count_drives_failure(tmp_path, capsys, status):
+@pytest.mark.parametrize(
+    ("status", "hits"), [("timed_out", 0), ("degraded", 1), ("degraded", 0), ("completed", 0)]
+)
+def test_source_status_not_count_drives_failure(tmp_path, capsys, status, hits):
     data = json.loads(BASELINE.read_text(encoding="utf-8"))
     data["query"] = "PRIVATE query"
     data["results"] = [
@@ -86,7 +88,7 @@ def test_source_status_not_count_drives_failure(tmp_path, capsys, status):
     for row in data["sources"]:
         row.update(result_count=1, diagnostics=["PRIVATE"])
     before = save(tmp_path, "before", data)
-    if status != "degraded":
+    if not hits:
         data["sources"][1]["result_count"] = 0
         data["results"][0]["sources"] = ["ddg"]
     data["sources"][1]["status"] = status

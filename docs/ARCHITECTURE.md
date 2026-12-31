@@ -85,7 +85,8 @@ snippet is a literal page excerpt.
 The receipt also carries one status object per requested source. A source that
 returned no matches without diagnostics is `completed` with `result_count: 0`.
 A caught network/parser diagnostic and no results is `failed`. Results plus a
-diagnostic are `degraded`. Missing the total deadline is `timed_out`.
+problem are `degraded`. So is an empty answer that came with a message. A `completed` source can
+hold a diagnostic that starts with `note:`. Missing the total deadline is `timed_out`.
 
 Every source with a JSON API must answer with its result list, arXiv with an Atom feed
 and EUR-Lex with SPARQL results. Anything else is a diagnostic. So is an arXiv error
@@ -95,8 +96,7 @@ because no real link to them exists. On Ecosia and Startpage, links on a captcha
 not results.
 
 If GitHub sets `incomplete_results`, its search ran out of time: with results the
-source is `degraded`, and with none it is `failed`, because `degraded` always means
-that some results arrived.
+source is `degraded`, and with none it is `failed`.
 
 Each source also records:
 
@@ -133,7 +133,15 @@ details are left out and the source says so.
 ### Reading an answer
 
 All sources share the same checks. An error next to an empty list or a zero total is
-`failed`. An error next to results is `degraded`. So is an answer with rows that could not be
+`failed`. An error next to results is `degraded`. In a JSON answer, an error is an error field
+with content, `success: false` or a failing status.
+
+The text in `message` and `detail` is quoted and never judged. "OK", "success" and a repeat of
+the query are ignored. Next to an empty answer, any other text makes the source `degraded`, with
+`answered with no results and this message: "..."`. Next to results it is a `note:` and changes
+no status. JSON answers are never cached.
+
+Rows are checked too. An answer is `degraded` if some of its rows could not be
 read, and a diagnostic gives their number. If no row could be read, the source is `failed`.
 `tests/test_every_source.py` runs these cases for every registered source, and fails if a new
 source is not added there.

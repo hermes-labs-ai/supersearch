@@ -312,6 +312,13 @@ test("CLI providers keep completed zeroes, degraded hits and diagnostics separat
   assert.deepEqual(providers.map(p => p.name).sort(), names.sort());
   assert.deepEqual(providers.find(p => p.name === "ddg").current, { status: "degraded", hits: 1 });
   assert.equal(compare(after, run()).losses.length, names.length - 2);
+
+  // A degraded provider can also have no hits, if its empty answer came with a message.
+  Object.assign(after, { status: "unavailable", result_count: 0, results: [] });
+  after.sources[0].result_count = 0;
+  const empty = compare(run(), after);
+  assert.deepEqual(empty.losses, [{ id: "q0", name: "ddg" }]);
+  assert.deepEqual(empty.queries[0].providers.find(p => p.name === "ddg").current, { status: "degraded", hits: 0 });
 });
 
 // Two angles found the same URL. The batch deadline left the last one unstarted.

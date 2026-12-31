@@ -141,18 +141,12 @@ def test_a_true_empty_answer_is_completed(monkeypatch, source):
     assert (receipt["status"], leg["status"], leg["diagnostics"]) == ("no_results", "completed", [])
 
 
-REFUSALS = [
+REFUSALS = [  # Each has a structural sign: an error field, success false or a failing status.
     {"error": "over quota"},
     {"error": {"code": 7}},
     {"errors": [{"text": "over quota"}]},
-    {"message": "Too Many Requests"},
-    {"detail": "Forbidden"},
-    {"message": "API rate limit exceeded"},
-    {"message": "Service temporarily unavailable"},
-    {"message": "Invalid API key"},
-    {"detail": "Internal Server Error"},
+    {"error_message": "over quota"},
     {"success": True, "error": "over quota"},
-    {"success": True, "status": 200, "message": "Too Many Requests"},
     {"error_code": 24},
     {"status": "error"},
     {"status": 403},
@@ -166,45 +160,93 @@ REFUSALS = [
 @pytest.mark.parametrize("source", sorted(JSON_SOURCES))
 def test_an_error_next_to_an_empty_list_is_failed(monkeypatch, source, refusal):
     wrap, _ = JSON_SOURCES[source]
-    _answer(monkeypatch, {**wrap([]), **refusal})
+    _answer(monkeypatch, {**wrap([]), **refusal, "message": "Come back at noon", "detail": "Or at one"})
     _, leg = _search(source)
     assert (leg["status"], leg["result_count"]) == ("failed", 0)
-    assert "error" in leg["diagnostics"][0]
+    for word in ("error", "Come back at noon", "Or at one"):
+        assert word in leg["diagnostics"][0]
 
 
-# Fields that say the search worked, or that say nothing about it.
-REMARKS = [
+NOTHING_SAID = [
     {"success": True, "status": 200, "message": "OK"},
-    {"ok": True, "detail": "No matches"},
-    {"status": "success", "message": "Request completed"},
-    {"message": "OK"},
-    {"message": "Try our new API version"},
-    {"detail": "0 results in 3 ms"},
+    {"message": "Success", "detail": " ok "},
+    {"message": None, "detail": ""},
+    {"message": "\x00\u202e\n"},
+    {"message": " Q "},  # Only repeats the query.
     {"code": 200, "error": None, "errors": [], "error_message": "", "error_code": 0},
 ]
 
 
-@pytest.mark.parametrize("remark", REMARKS, ids=json.dumps)
+@pytest.mark.parametrize("fields", NOTHING_SAID, ids=json.dumps)
 @pytest.mark.parametrize("source", sorted(JSON_SOURCES))
-def test_a_message_alone_is_not_an_error(monkeypatch, source, remark):
+def test_an_answer_that_says_nothing_more_is_completed(monkeypatch, source, fields):
     wrap, row = JSON_SOURCES[source]
-    _answer(monkeypatch, {**wrap([]), **remark})
-    receipt, leg = _search(source)
-    assert (receipt["status"], leg["status"], leg["diagnostics"]) == ("no_results", "completed", [])
+    for rows, status in (([], "no_results"), ([row], "ok")):
+        _answer(monkeypatch, {**wrap(rows), **fields})
+        receipt, leg = _search(source, max_per_source=1)
+        assert (receipt["status"], leg["status"], leg["diagnostics"]) == (status, "completed", [])
+        assert leg["result_count"] == len(rows)
 
-    _answer(monkeypatch, {**wrap([row]), **remark})
+
+# SuperSearch does not judge what these mean. The first four are refusals or sound like one.
+TEXTS = [
+    "Search failed", "Request blocked", "No CAPTCHA required", "Results for: captcha rate limit exceeded",
+    "Too Many Requests", "Forbidden", "Try our new API version",
+]
+
+
+@pytest.mark.parametrize("worked", [{}, {"success": True, "status": 200}], ids=json.dumps)
+@pytest.mark.parametrize("field", ["message", "detail"])
+@pytest.mark.parametrize("text", TEXTS)
+@pytest.mark.parametrize("source", sorted(JSON_SOURCES))
+def test_any_other_text_is_quoted_and_not_judged(monkeypatch, source, text, field, worked):
+    wrap, row = JSON_SOURCES[source]
+    _answer(monkeypatch, {**wrap([]), **worked, field: text})
+    receipt, leg = _search(source)
+    assert (receipt["status"], leg["status"], leg["result_count"]) == ("unavailable", "degraded", 0)
+    assert leg["diagnostics"] == [
+        f'answered with no results and this message: "{text}" (untrusted text from the service)'
+    ]
+
+    _answer(monkeypatch, {**wrap([row]), **worked, field: text})
     receipt, leg = _search(source, max_per_source=1)
     assert (receipt["status"], leg["status"], leg["result_count"]) == ("ok", "completed", 1)
+    assert leg["diagnostics"] == [
+        f'note: answered with results and this message: "{text}" (untrusted text from the service)'
+    ]
 
 
-@pytest.mark.parametrize("sign", [{"error": "x"}, {"success": False}, {"status": 429}, {"status": "failed"}])
 @pytest.mark.parametrize("source", sorted(JSON_SOURCES))
-def test_a_sign_of_failure_outweighs_a_friendly_message(monkeypatch, source, sign):
-    wrap, _ = JSON_SOURCES[source]
-    _answer(monkeypatch, {**wrap([]), "ok": True, "message": "Come back at noon", **sign})
+def test_both_fields_are_read(monkeypatch, source):
+    _answer(monkeypatch, {**JSON_SOURCES[source][0]([]), "message": "OK", "detail": "Request blocked"})
+    assert '"Request blocked"' in _search(source)[1]["diagnostics"][0]
+    _answer(monkeypatch, {**JSON_SOURCES[source][0]([]), "message": "One", "detail": {"why": "Two"}})
     _, leg = _search(source)
-    assert leg["status"] == "failed"
-    assert "Come back at noon" in leg["diagnostics"][0]
+    assert leg["status"] == "degraded"
+    assert ["One" in leg["diagnostics"][0], "Two" in leg["diagnostics"][1]] == [True, True]
+
+
+@pytest.mark.parametrize("field", ["message", "error"])
+def test_quoted_text_is_short_and_has_no_control_characters(monkeypatch, field):
+    _answer(monkeypatch, {**JSON_SOURCES["hn"][0]([]), field: 'a"\x1b\n\u202e\u2028b' + "c" * 5000})
+    (line,) = _search("hn")[1]["diagnostics"]
+    assert len(line) < 400 and line.isprintable()
+    assert "b" + "c" * 190 in line
+
+
+def test_a_message_does_not_hide_a_structural_problem(monkeypatch):
+    wrap, row = JSON_SOURCES["hn"]
+    _answer(monkeypatch, {**wrap([row, {}]), "message": "Hello"})
+    _, leg = _search("hn", max_per_source=2)
+    assert leg["status"] == "degraded" and len(leg["diagnostics"]) == 2
+    _answer(monkeypatch, {**wrap([{}]), "message": "Hello"})
+    assert _search("hn")[1]["status"] == "failed"
+
+
+def test_a_message_is_not_lost_without_a_receipt(monkeypatch, capsys):
+    _answer(monkeypatch, {**JSON_SOURCES["hn"][0]([]), "message": "Request blocked"})
+    assert sources.HackerNewsSearch().search("q") == []
+    assert '"Request blocked"' in capsys.readouterr().err
 
 
 def test_an_error_deeper_in_the_answer_counts_too(monkeypatch):
@@ -214,10 +256,10 @@ def test_an_error_deeper_in_the_answer_counts_too(monkeypatch):
     assert _search("qwant")[1]["status"] == "failed"
 
 
-@pytest.mark.parametrize("answer", [{"total": 0, "message": "Too Many Requests"}, {"total": 0, "code": "429"}])
-def test_a_refusal_next_to_a_zero_total_is_failed(monkeypatch, answer):
-    _answer(monkeypatch, answer)
-    assert _search("semantic_scholar")[1]["status"] == "failed"
+def test_a_refusal_next_to_a_zero_total_is_not_a_clean_empty_answer(monkeypatch):
+    for answer, status in (({"message": "Too Many Requests"}, "degraded"), ({"code": "429"}, "failed")):
+        _answer(monkeypatch, {"total": 0, **answer})
+        assert _search("semantic_scholar")[1]["status"] == status
 
 
 @pytest.mark.parametrize("source", sorted(JSON_SOURCES))

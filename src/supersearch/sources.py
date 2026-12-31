@@ -21,6 +21,7 @@ import queue as _queue
 import re
 import threading
 import time
+import unicodedata
 import requests
 import xml.etree.ElementTree as ET
 from typing import Any, Optional
@@ -191,42 +192,35 @@ def _trim_query(query: str, max_keywords: int = 5) -> str:
 # ---------------------------------------------------------------------------
 
 
-# A message is only a remark, unless it says one of these. Some services refuse in no other way.
-_REFUSAL = re.compile(
-    r"too many requests|rate.?limited|(limit|quota) (is |was |has been )?(exceeded|reached)"
-    r"|(exceeded|reached|over|hit) [\w ]*(limit|quota)|forbidden|unauthori[sz]ed|denied|not allowed"
-    r"|(is|been) (blocked|banned)|captcha|unavailable|(server|gateway) error|bad (gateway|request)"
-    r"|time[d-]? ?out|validation failed|(invalid|missing|expired) [\w ]*(key|token|credentials)",
-    re.IGNORECASE,
-)
+QUOTE_CHARS = 200
 
 
-def _text(value: object) -> str:
-    return (value if isinstance(value, str) else json.dumps(value, default=str))[:200]
+def _clean(value: object) -> str:
+    """Text from a service on one line, without control or invisible formatting characters."""
+    text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
+    kept = (" " if c.isspace() else c for c in text if c.isspace() or unicodedata.category(c)[0] != "C")
+    return " ".join("".join(kept).split())
 
 
-def _message(fields: dict) -> str:
-    return next((_text(fields[key]) for key in ("message", "detail") if fields.get(key)), "")
+def _messages(fields: dict) -> list[str]:
+    """What ``message`` and ``detail`` say, other than that all is well."""
+    texts = [_clean(fields[key]) for key in ("message", "detail") if fields.get(key)]
+    return [text for text in texts if text and text.casefold() not in ("ok", "success")]
 
 
 def _stated_error(fields: dict) -> str:
-    """The error that an API answer states about itself, or an empty string.
+    """The error that the structure of an API answer states, or an empty string.
 
-    A sign of failure is an error field with content, a failing status, ``success`` false, or
-    a message that words a refusal. Any other message is not an error.
+    That is an error field with content, a failing status, or ``success`` false. The wording of
+    a message is never judged, because an unknown refusal would pass for an empty answer.
     """
-    message = _message(fields)
-    signs = [
-        _text(fields[key]) for key in ("error", "errors", "error_message", "error_code") if fields.get(key)
-    ]
+    signs = [_clean(fields[key]) for key in ("error", "errors", "error_message", "error_code") if fields.get(key)]
     for key in ("status", "code", "status_code", "statusCode"):
         value = str(fields.get(key, "")).strip().lower()
         if value in ("error", "fail", "failed", "failure") or (value.isdecimal() and int(value) >= 400):
             signs.append(f"{key} {value}")
     signs += [f"{key} is false" for key in ("success", "ok") if fields.get(key) is False]
-    if signs:
-        return f"{signs[0]} ({message})" if message else signs[0]
-    return message if _REFUSAL.search(message) else ""
+    return next((sign[:QUOTE_CHARS] for sign in signs if sign), "")
 
 
 def _expected_list(data: object, key: str, total: str | None = None) -> list:
@@ -234,27 +228,49 @@ def _expected_list(data: object, key: str, total: str | None = None) -> list:
 
     An error next to an empty list is a failure, and an error next to results is reported.
     An empty list is also a failure if the match count in the field ``total`` is not zero.
+    Any other message goes to the trace, and :func:`_quote_messages` puts it in the receipt.
     ``key`` can be a path, such as ``data.result.items``.
     """
-    rows, error, message = data, "", ""
+    rows, error = data, ""
+    messages: list[str] = []
     for key in key.split("."):
         if isinstance(rows, dict):
             error = error or _stated_error(rows)
-            message = message or _message(rows)
+            messages += _messages(rows)
         rows = rows.get(key) if isinstance(rows, dict) else None
+    said = "; ".join(text[:QUOTE_CHARS] for text in messages)
     if not isinstance(rows, list):
-        why = error or message
+        why = " ".join(filter(None, (error, said and f"({said})")))
         raise ValueError(f"unexpected response without a list of {key}{why and f': {why}'}")
-    if rows:
-        if error:
-            report(f"The answer holds results and an error: {error}")
-        return rows
     if error:
-        raise ValueError(f"empty list of {key} next to an error: {error}")
-    count = data.get(total) if total and isinstance(data, dict) else None
+        error += f" ({said})" if said else ""
+        if not rows:
+            raise ValueError(f"empty list of {key} next to an error: {error}")
+        report(f"The answer holds results and an error: {error}")
+        return rows
+    count = data.get(total) if total and isinstance(data, dict) and not rows else None
     if count is not None and (type(count) is not int or count != 0):
-        raise ValueError(f"empty list of {key} although the service reports {count} matches")
+        raise ValueError(
+            f"empty list of {key} although the service reports {count} matches{said and f' ({said})'}"
+        )
+    if messages and not trace.service_messages(messages):
+        report(f"The service added this message: {_quote(said)}")  # There is no receipt.
     return rows
+
+
+def _quote(text: str) -> str:
+    return f"{json.dumps(text, ensure_ascii=False)} (untrusted text from the service)"
+
+
+def _quote_messages(traced: trace.SourceTrace, query: str, found: bool) -> list[str]:
+    """Quote what a service said next to its answer, unless it only repeats the query."""
+    echoes = {_clean(text).strip("\"' ").casefold() for text in (query, traced.query_sent or "")}
+    intro = "note: answered with results" if found else "answered with no results"
+    return [
+        f"{intro} and this message: {_quote(text[:QUOTE_CHARS])}"
+        for text in dict.fromkeys(traced.messages)
+        if text.strip("\"' ").casefold() not in echoes
+    ]
 
 
 def _read_rows(rows: Iterable, read: Callable[[Any], Any], limit: int | None = None) -> list:
@@ -1375,17 +1391,24 @@ def search_all(
     def _record_status(
         name: str, results: list, messages: list[str], traced: trace.SourceTrace
     ) -> None:
-        if messages and results:
+        said = _quote_messages(traced, query, bool(results))
+        if messages:
+            status = "degraded" if results else "failed"
+        elif said and not results:  # A refusal or a remark, cannot tell.
             status = "degraded"
-        elif messages:
-            status = "failed"
+            for line in said:
+                report(f"{name}: {line}")
         else:
             status = "completed"
+        if diagnostics is not None:
+            # A note next to results is not a failure, so it is only in the receipt.
+            problems = messages if results else [*messages, *said]
+            diagnostics.extend(f"{name}: {message}" for message in problems)
         status_by_name[name] = {
             "name": name,
             "status": status,
             "result_count": len(results),
-            "diagnostics": list(messages),
+            "diagnostics": [*messages, *said],
             **traced.fields(),
         }
 
@@ -1406,8 +1429,6 @@ def search_all(
                 )
             by_source[name] = results
             _record_status(name, results, messages, traced)
-            if diagnostics is not None:
-                diagnostics.extend(f"{name}: {message}" for message in messages)
         merged = _merge_with_provenance(by_source)
         _publish_statuses()
         return _apply_rerank(query, merged) if rerank else merged
@@ -1454,8 +1475,6 @@ def search_all(
             name, res, messages = result_q.get(timeout=remaining)
             by_source[name] = res
             _record_status(name, res, messages, traces[name])
-            if diagnostics is not None:
-                diagnostics.extend(f"{name}: {message}" for message in messages)
         except _queue.Empty:
             break
 

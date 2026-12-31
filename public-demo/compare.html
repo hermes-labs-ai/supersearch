@@ -171,7 +171,7 @@ footer { padding:24px 0 40px; margin-top:20px; border-top:1px solid var(--line) 
       <thead><tr><th>Provider</th><th id="column-a">Earlier</th><th id="column-b">Later</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-    <p class="note">A clean response with zero hits counts as completed. A degraded provider returned hits with a warning. <span id="loss-note">A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</span></p>
+    <p class="note">A clean response with zero hits counts as completed. A degraded provider answered with a warning. <span id="loss-note">A loss means a provider previously completed a query and is now missing or incomplete. Added and removed queries are shown separately.</span></p>
     <p class="note">Different settings, source implementations or time limits can change the results. The saved report includes query IDs, provider states and counts. It omits query text, labels, URLs, titles, snippets and filenames.</p>
   </section>
 </main>
@@ -229,7 +229,7 @@ function readSearch(receipt, id, merged) {
   for (const {name, status, result_count: hits} of sources) {
     check(typeof name === "string" && Object.hasOwn(names, name) && !states.has(name));
     check(["completed", "degraded", "failed", "timed_out"].includes(status));
-    check(count(hits) && (status === "completed" || (status === "degraded" ? hits > 0 : hits === 0)));
+    check(count(hits) && (["completed", "degraded"].includes(status) || hits === 0));
     states.set(name, {status, hits});
     remaining.set(name, hits);
   }

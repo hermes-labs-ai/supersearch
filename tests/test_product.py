@@ -433,7 +433,6 @@ def test_receipt_coverage_rejects_invalid_input_without_echo(override, monkeypat
     [
         ("failed", 1, []),
         ("timed_out", 1, []),
-        ("degraded", 0, []),
         ("completed", 0, [["hn"]]),
         ("completed", 1, [["hn"], ["hn"]]),
         ("completed", 1, [["private source"]]),
