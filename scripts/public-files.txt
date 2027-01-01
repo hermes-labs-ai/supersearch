@@ -158,6 +158,7 @@ src/supersearch/scrapers/youtube_transcript.py
 src/supersearch/screening.py
 src/supersearch/search.py
 src/supersearch/search_cli.py
+src/supersearch/search_table.py
 src/supersearch/self_improve.py
 src/supersearch/sources.py
 src/supersearch/sources_ext/__init__.py
@@ -211,6 +212,7 @@ tests/test_scrapers.py
 tests/test_screening.py
 tests/test_screening_cli.py
 tests/test_search.py
+tests/test_search_table.py
 tests/test_self_improve.py
 tests/test_sources.py
 tests/test_sources_ext.py

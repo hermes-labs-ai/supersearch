@@ -149,7 +149,7 @@ def main():
     """Main CLI entry point."""
     if len(sys.argv) < 2 or sys.argv[1] in {"-h", "--help"}:
         print(
-            "Usage: supersearch search '<query>' [--pretty] [--sources=ddg,hn,github,arxiv] [--screen]"
+            "Usage: supersearch search '<query>' [--format table] [--pretty] [--sources=ddg,hn,github,arxiv] [--screen]"
             "\n       supersearch search --screen-receipt <receipt.json|-> [--pretty]"
             "\n       supersearch batch '<query>' ['<query>' ...] [--deadline SECONDS]"
             "\n       supersearch verify '<claim>' [--json] [--max-sources=N] [--deep] [--no-gates]"

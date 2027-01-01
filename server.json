@@ -8,18 +8,18 @@
     "url": "https://github.com/hermes-labs-ai/supersearch",
     "source": "github"
   },
-  "version": "0.14.0",
+  "version": "0.15.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "hermes-supersearch",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
           "type": "named",
           "name": "--with",
-          "value": "hermes-supersearch[mcp]==0.14.0",
+          "value": "hermes-supersearch[mcp]==0.15.0",
           "description": "Adds the MCP SDK, which is an optional extra."
         }
       ],
