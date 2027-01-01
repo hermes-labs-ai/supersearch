@@ -10,7 +10,7 @@ both indexes answered, even when one returned no matches.
 Use a new Python 3.12 virtual environment. From this directory, install the
 [retriever plugin](https://docs.gptr.dev/docs/gpt-researcher/search-engines/retriever-plugins)
 with GPT Researcher 0.17.0 and Hermes Labs' [SuperSearch](https://github.com/hermes-labs-ai/supersearch)
-0.13.2. These are Python package versions. Installing the plugin leaves
+0.14.0. These are Python package versions. Installing the plugin leaves
 the host's default retriever alone.
 
 ```sh
