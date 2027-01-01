@@ -182,17 +182,17 @@ settings in the app's `env` option for the server.
 If you already use the Hermes Labs catalog plugin, check which copy loads
 before adding another. For a fresh setup, install the Python CLI in a
 virtual environment and the npm skill in your user profile. The skill has its own
-release on npm, which can come later than the one on PyPI. 0.13.2 is on both.
+release on npm, which can come later than the one on PyPI. 0.14.0 is on both.
 
 ```bash
-python -m pip install 'hermes-supersearch==0.13.2'
-omp plugin install @hermes-labs/supersearch-pi@0.13.2
+python -m pip install 'hermes-supersearch==0.14.0'
+omp plugin install @hermes-labs/supersearch-pi@0.14.0
 omp skill list --json
 omp read skill://supersearch
 ```
 
 Look for one `supersearch` entry from the npm package. Confirm that
-`supersearch search --version` prints `0.13.2` before starting Oh My Pi.
+`supersearch search --version` prints `0.14.0` before starting Oh My Pi.
 Try `/skill:supersearch SQLite with hn only, 2 results`. The search sends
 the public query to Hacker News search.
 
@@ -206,10 +206,10 @@ supersearch search 'SQLite' --sources hn --max-per-source 2 --deadline 12 --pret
   supersearch receipt-coverage receipt.json
 ```
 
-Hermes Labs tested this version on Oh My Pi 19.8.14 for macOS arm64. After
-the skill loaded, a scripted local provider called the host's Bash tool.
-The live search and the local coverage check both reported `hn` as
-`completed` with two results. Provider availability and results can change.
+On macOS arm64, Oh My Pi 19.8.14 listed one SuperSearch skill and loaded
+the instructions for 0.14.0. In a separate CLI check, the live search and the
+local coverage report both showed `hn` as `completed` with two results.
+Provider availability and results can change.
 
 ## CLI contract
 
