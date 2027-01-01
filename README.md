@@ -51,7 +51,8 @@ uvx hermes-supersearch==0.15.0 search "SQLite vector search extension sqlite-vec
 **Looking up an error message?** Name the optional source `github-issues`, new in 0.15.0.
 
 **Your text goes to GitHub.** Remove paths, names and keys from it first, because SuperSearch does not do that for you.
-Leave out line numbers too, because GitHub also matches them with issue numbers.
+Leave out line numbers too, because GitHub also matches them with issue numbers. If every issue found has its number in
+your text and fewer than half of your other words, the source is `degraded` and says so.
 
 ```bash
 supersearch search "ReferenceError: require is not defined in ES module scope, you can use import instead" --sources github-issues --format table

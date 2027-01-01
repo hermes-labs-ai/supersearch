@@ -53,8 +53,10 @@
   hour from one address, which is about ten searches.
 - `github-issues` asks GitHub for issues that contain every word sent. A path or name that is yours alone can
   therefore hide all matches. A whole number, such as a line number, also matches issues that only have that number
-  (`#4312`). If all results are of that kind, the source is `degraded` and says so. It leaves out pull requests. Words such as
-  `repo:` are searched as plain words.
+  (`#4312`). An issue counts as such a match if its number is a word of its own in the text sent, and fewer than half of
+  the other words are in its title and body. If all returned issues are of that kind, the source is `degraded` and says
+  so. With a short text an unrelated issue can contain half of the words by chance, and then there is no warning. It
+  leaves out pull requests. Words such as `repo:` are searched as plain words.
 - arXiv asks for one request every three seconds and one connection at a time, across all
   the computers you control. SuperSearch keeps to this within one process only. Two
   agents, terminals or machines can break the limit together. Coordinate them yourself.

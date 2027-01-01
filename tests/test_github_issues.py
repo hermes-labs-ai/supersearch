@@ -92,26 +92,36 @@ def test_open_or_closed_is_shown(monkeypatch, fields, title):
     assert receipt["results"][0]["snippet"].startswith("4 comments | ")
 
 
-@pytest.mark.parametrize(("text", "numbers", "status"), [
-    ("it breaks at line 4312", [4312], "degraded"),
-    ("it breaks at app.py:12 and port 4312", [12, 4312], "degraded"),
-    ("it breaks at line 4312", [7], "completed"),
-    ("it breaks at line 4312", [4312, 7], "completed"),  # A real match is among them.
-    ("it breaks", [1], "completed"),
+OTHER = {"number": 4312, "title": "Need to create a table first", "body": "Is this on purpose?"}
+
+
+@pytest.mark.parametrize(("text", "issues", "warned"), [
+    ("socket failed on port 4312", [OTHER], True),
+    ("socket failed on port 4312.", [OTHER, OTHER | {"title": None, "body": None}], True),
+    ("socket failed at app.py:12", [OTHER | {"number": 12}], True),
+    ("socket failed on port 4312", [OTHER | {"number": 7}], False),
+    ("socket failed on port 4312", [OTHER, OTHER | {"number": 7}], False),  # One may be a real match.
+    ("HTTP 404 Not Found", [{"number": 404, "title": "HTTP 404 Not Found", "body": "HTTP 404 Not Found"}], False),
+    ("Cannot load sqlite3 extension", [{"number": 3, "title": "Cannot load sqlite3 extension"}], False),
+    ("Cannot load sqlite3 extension", [OTHER | {"number": 3}], False),  # The 3 is no word of its own.
+    ("socket failed on port 4312", [OTHER | {"body": "x " * 300 + "SOCKET FAILED on port 80"}], False),
+    ("socket failed on port 4312", [OTHER | {"body": "The socket is on"}], False),  # Half of the words.
+    ("socket failed on port 4312", [OTHER | {"body": "Websockets support"}], True),  # Parts of words do not count.
+    ("错误 找不到模块 4312", [OTHER | {"body": "启动时找不到模块。"}], False),
 ])
-def test_matches_of_a_mere_number_are_not_ok(monkeypatch, capsys, text, numbers, status):
-    _github(monkeypatch, body={"total_count": 9, "items": [ISSUE | {"number": n} for n in numbers]})
-    _, leg = _leg(text)
-    assert leg["status"] == status and leg["result_count"] == len(numbers)
+def test_matches_of_a_mere_number_are_not_ok(monkeypatch, capsys, text, issues, warned):
+    _github(monkeypatch, body={"total_count": 9, "items": [ISSUE | issue for issue in issues]})
+    receipt, leg = _leg(text)
     warning = (
-        "GitHub matched only a number in your text with the numbers of issues, so these are "
-        "probably unrelated. Remove line numbers and ports, and search again"
+        "All returned issue numbers occur in your search text. GitHub may have matched those "
+        "numbers alone. Try again without line numbers or ports."
     )
-    assert leg["diagnostics"] == ([warning] if status == "degraded" else [])
+    assert (receipt["status"], leg["status"]) == (("partial", "degraded") if warned else ("ok", "completed"))
+    assert leg["diagnostics"] == ([warning] if warned else []) and leg["result_count"] == len(issues)
     search_cli.main([text, "--sources", "github-issues", "--format", "table"])
     out = capsys.readouterr().out
-    assert (warning in out.splitlines()[0]) == (status == "degraded")
-    assert out.splitlines()[-1].startswith("partial: " if status == "degraded" else "ok: ")
+    assert (warning in out.splitlines()[0]) == warned
+    assert out.splitlines()[-1].startswith("partial: " if warned else "ok: ")
 
 
 def test_no_login_is_ever_sent(monkeypatch):

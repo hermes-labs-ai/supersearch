@@ -503,6 +503,18 @@ def _issue_query(text: str) -> str:
     return query
 
 
+def _only_number_matches(query: str, issue: dict) -> bool:
+    """Whether the issue's number is a word of the query, and under half of the other words are in its text."""
+    words = [word.strip(".-/'") for word in query.split()]
+    if str(issue.get("number")) not in words:
+        return False
+    others = [word for word in words if not word.isdecimal()]
+    text = f"{issue.get('title') or ''}\n{issue.get('body') or ''}"
+    # ASCII boundaries, because Chinese and Japanese put no spaces between words.
+    found = [w for w in others if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text, re.ASCII | re.IGNORECASE)]
+    return len(found) * 2 < len(others)
+
+
 def _try_again(headers: Any) -> str:
     """When GitHub says the next search is allowed, or an empty string."""
     now = time.time()
@@ -549,12 +561,11 @@ class GitHubIssuesSearch:
                     "GitHub search incomplete: GitHub stopped at its own time limit, "
                     "so matches may be missing"
                 )
-            numbers = set(re.findall(r"\d+", words))
-            found = [str(item.get("number")) for item in items if isinstance(item, dict)]
-            if found and numbers.issuperset(found):
+            issues = [item for item in items if isinstance(item, dict)]
+            if issues and all(_only_number_matches(words, issue) for issue in issues):
                 report(
-                    "GitHub matched only a number in your text with the numbers of issues, so these are "
-                    "probably unrelated. Remove line numbers and ports, and search again"
+                    "All returned issue numbers occur in your search text. GitHub may have matched those "
+                    "numbers alone. Try again without line numbers or ports."
                 )
             return _read_rows(items, self._read)
         except Exception as e:
