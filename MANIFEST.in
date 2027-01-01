@@ -32,6 +32,7 @@ include tests/test_crunchbase_lite.py
 include tests/test_error_messages.py
 include tests/test_expand.py
 include tests/test_fact_audit.py
+include tests/test_github_issues.py
 include tests/test_host_trial_harness.py
 include tests/test_intelligence_ab.py
 include tests/test_intelligence_live.py
@@ -47,6 +48,7 @@ include tests/test_scrapers.py
 include tests/test_screening.py
 include tests/test_screening_cli.py
 include tests/test_search.py
+include tests/test_search_table.py
 include tests/test_self_improve.py
 include tests/test_sources.py
 include tests/test_sources_ext.py

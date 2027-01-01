@@ -194,6 +194,23 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
+## 0.15.0 (2027-01-01)
+
+- **New: a table to read.** `supersearch search "your query" --format table` prints a line for each source
+  with its status, its count and why it failed, then the title and link of each result, and last whether the search was complete. The README
+  showed such a table before, but no command printed it. Control and invisible formatting characters are
+  removed from text, and percent-encoded in links.
+  [What it prints and leaves out](AGENT-INTEGRATION.md#cli-contract).
+
+- **New: look up an error message in GitHub issues.** The source `github-issues` runs only when you name it in
+  `--sources`. It is for error messages, not for general questions.
+  [How often it helped, and what to remove from your text first](../README.md#install-and-search).
+- **Saved receipts:** `receipt-coverage`, the comparison page and the downloads accept the new source name.
+  Older receipts work as before. Version 0.14.0 and earlier, and older copies of the downloads, reject a
+  receipt that contains `github-issues`.
+
+JSON stays the default. Its content, the receipt format and the exit codes are unchanged.
+
 ## 0.14.0
 
 Read [Before you upgrade](#before-you-upgrade) if a script uses the command, its exit codes or a copy of

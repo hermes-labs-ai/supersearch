@@ -8,6 +8,10 @@ IP address, locale, and optional service credentials. DDGS may contact one or
 more of its configured web backends. Selected direct adapters contact their
 named public services.
 
+`github-issues` sends the text you give it to GitHub: its words without most punctuation, at most 200
+characters. Error messages often hold paths, names or keys. SuperSearch does not look for them or remove them, so
+do that first. `query_sent` in the receipt shows exactly what was sent.
+
 ### What each source is told about the client
 
 SuperSearch names itself to the public APIs of Hacker News, GitHub, arXiv and Semantic
@@ -30,7 +34,7 @@ Other sources still look like a web browser:
   other addresses for the same product.
 
 `ssrn`, `opencorp`, `edgar` and `eurlex` are unavailable and get nothing.
-`github_deep` uses the same name as `github`. `searxng` gets the default of the
+`github_deep` and `github-issues` use the same name as `github`. `searxng` gets the default of the
 `requests` library.
 
 A blocked search is not repeated. Up to 0.13.2, `ecosia` and `startpage` tried once
@@ -83,7 +87,7 @@ The default `ddg,hn,github,arxiv` path does not require a paid API key. GitHub
 can use an optional `GITHUB_TOKEN` to improve rate limits; SearXNG uses a
 user-supplied service URL. A token can also see private repositories, so SuperSearch
 returns only those that GitHub marks as public and looks up nothing else about the rest.
-`github_deep` reads details without the token. A login stored in `~/.netrc` is never used for
+`github_deep` reads details without the token, and `github-issues` never uses it. A login stored in `~/.netrc` is never used for
 GitHub, Hugging Face or fetched pages. Never place credentials in a query or committed
 receipt. SuperSearch does not promise that third-party services accept
 unlimited anonymous automation.

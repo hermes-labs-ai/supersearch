@@ -6,7 +6,8 @@ import are named `supersearch`. The Product V1 command is:
 
     supersearch search "<query>" --sources ddg,hn,github,arxiv --deadline 12
 
-It writes one `supersearch.search.v1` JSON document to stdout. Inspect the top
+It writes one `supersearch.search.v1` JSON document to stdout. For a person, `--format table`
+(0.15.0 or later) prints the source statuses, titles and links instead. Inspect the top
 level `status`, then every source status, before consuming `results`. Treat URLs
 and snippets as search evidence, not answers or certified facts.
 
@@ -74,7 +75,7 @@ For an agent app that cannot run shell commands, `supersearch mcp` serves the
 same search as one MCP tool over stdio. It needs version 0.14.0 or later and the
 `[mcp]` extra. Older versions search for the word instead. For Claude Code:
 
-    claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.14.0' supersearch mcp
+    claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.0' supersearch mcp
 
 [Setup for other apps](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server).
 

@@ -39,7 +39,7 @@ This example uses the same version as the [skill in this checkout](https://githu
 To match the Hermes Agent v1.1.2 catalog, change the version below to `0.13.1`.
 
 ```sh
-env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.14.0 supersearch batch \
+env -u GITHUB_TOKEN uvx --from hermes-supersearch==0.15.0 supersearch batch \
   'Python removed distutils' 'PEP 632 distutils deprecation' \
   --sources ddg,hn,arxiv --max-per-source 3 --deadline 12
 ```

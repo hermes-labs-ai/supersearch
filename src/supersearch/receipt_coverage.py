@@ -14,6 +14,7 @@ SOURCE_NAMES = (
     "ddg", "hn", "github", "arxiv", "semantic_scholar", "twitter", "x",
     "searxng", "marginalia", "wiby", "qwant", "ecosia", "startpage",
     "eurlex", "lexology", "ssrn", "github_deep", "opencorp", "edgar",
+    "github-issues",
 )
 MAX_QUERIES = 32
 SCHEMA_VERSION = "supersearch.search.v1"

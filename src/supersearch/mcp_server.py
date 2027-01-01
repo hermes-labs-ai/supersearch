@@ -101,7 +101,9 @@ def input_schema() -> dict[str, Any]:
                 "uniqueItems": True,
                 "default": list(product.DEFAULT_SOURCES),
                 "description": (
-                    "Sources to search. ddg is the web, hn is Hacker News. "
+                    "Sources to search. ddg is the web, hn is Hacker News. github-issues looks up "
+                    "an error message, not a general question. Remove paths, names and keys from "
+                    "the text first. "
                     "Keep the default unless the task needs specific sources."
                 ),
             },

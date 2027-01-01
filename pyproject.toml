@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hermes-supersearch"
 # Between releases, add "+dev" to the last released version. PyPI refuses such versions.
-version = "0.14.0"
+version = "0.15.0"
 description = "Search the web, GitHub, Hacker News and arXiv with one command, Python call or MCP tool, and see which sources answered and which failed. No API key needed."
 readme = "README.md"
 license = "Apache-2.0"

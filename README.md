@@ -5,21 +5,29 @@
 **Nine results came back. Did you miss any because a source failed?**
 
 SuperSearch sends one query to the web, GitHub, Hacker News and arXiv at the same time. You get
-the links as JSON, with a status and a result count for each source. Use it from the terminal,
-from Python or in an agent app. It needs no API key.
+the links with a status and a result count for each source, as a table to read or as JSON for programs.
+Use it from the terminal, from Python or in an agent app. It needs no API key.
 
 **Before:** a plain list of nine links about SQLite vector search. Nothing says that arXiv never answered.
 
-**After:** the same search with SuperSearch.
+**After:** the same search with `supersearch search "..." --format table`.
 
 ```text
 web (ddg)     completed   3
 hn            completed   3
 github        completed   3
-arxiv         failed      0   connection timed out
+arxiv         failed      0   arXiv search error: HTTPSConnectionPool(...timed out. (connect timeout=10)'))
+
+1. [ddg] Introducing sqlite-vec v0.1.0: a vector search SQLite extension that...
+   https://alexgarcia.xyz/blog/2024/sqlite-vec-stable-release/index.html
+
+...
+
+partial: 9 results. Incomplete, because of: arxiv.
 ```
 
-This is a [recorded search](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json) from July 2026, shown as a table.
+This is a [recorded search](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json)
+from July 2026, printed by the code of 0.15.0. The long arXiv reason is shortened here, and eight more results are left out.
 
 ## Install and search
 
@@ -28,16 +36,43 @@ You need Python 3.10 or later. Your query goes to public search services.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install hermes-supersearch==0.14.0
-supersearch search "SQLite vector search extension sqlite-vec" --pretty
+python -m pip install hermes-supersearch==0.15.0
+supersearch search "SQLite vector search extension sqlite-vec" --format table
 ```
 
-Look at `sources` in the output before you read the links in `results`. If you have
+Look at the sources before you read the links. Without `--format table` you get the same search as
+JSON, which also has the snippets. If you have
 [uv](https://docs.astral.sh/uv/getting-started/installation/), this runs the same search without installing anything first:
 
 ```bash
-uvx hermes-supersearch==0.14.0 search "SQLite vector search extension sqlite-vec" --pretty
+uvx hermes-supersearch==0.15.0 search "SQLite vector search extension sqlite-vec" --format table
 ```
+
+**Looking up an error message?** Name the optional source `github-issues`, new in 0.15.0.
+
+**Your text goes to GitHub.** Remove paths, names and keys from it first, because SuperSearch does not do that for you.
+Leave out line numbers too, because GitHub also matches them with issue numbers. If every issue found has its number in
+your text and fewer than half of your other words, the source is `degraded` and says so.
+
+```bash
+supersearch search "ReferenceError: require is not defined in ES module scope, you can use import instead" --sources github-issues --format table
+```
+
+It sends the words without most punctuation, at most 200 characters, and shows exactly what it sent. Titles say
+whether an issue is open or closed, and pull requests are left out. It needs no login and uses none. Without one,
+GitHub allows about ten searches a minute. After that the source is `failed`, with the time to try again if GitHub gives it.
+
+It is for error messages, not for general questions. We looked at the first five results for ten error texts and ten
+questions on January 1, 2027. One AI reviewer judged them from title and body:
+
+| Searches with at least one useful result | `github-issues` | `github` (repositories) |
+| --- | --- | --- |
+| Error texts (an issue counts if it has this error and names a cause or fix, a repository if it is about this error) | 6 of 10 | 2 of 10 |
+| General questions | 7 of 10 | 5 of 10 |
+
+An issue with the same error, with or without a fix, came up for 9 of the 10 error texts. For the questions only 18 of
+50 issues were useful, against 23 of 28 repositories. The sample is small, and the same reviewer also chose the error texts and
+built the source.
 
 The package is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/). Both `supersearch`
 and `hermes-supersearch` run the same CLI. The second name lets `uvx` run the package directly.
@@ -51,7 +86,7 @@ is not proof that nothing exists.
 For Claude Code, with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run this once and start a new session:
 
 ```bash
-claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.14.0' supersearch mcp
+claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.0' supersearch mcp
 ```
 
 The first start downloads the packages. If `/mcp` shows the server as failed, reconnect it there. Then ask:
@@ -135,7 +170,7 @@ Install with Python 3.10 or newer. Live queries need network access.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install hermes-supersearch==0.14.0
+python -m pip install hermes-supersearch==0.15.0
 supersearch --version
 ```
 
@@ -334,7 +369,7 @@ before asking an agent to inspect a saved file.
 | --- | --- | --- |
 | [Claude Code for live search](#choose-a-claude-code-plugin) | `claude plugin marketplace add hermes-labs-ai/supersearch && claude plugin install supersearch@supersearch` | `claude plugin list` |
 | OpenAI Codex CLI | `codex plugin marketplace add hermes-labs-ai/supersearch && codex plugin add supersearch@supersearch` | `codex plugin list` |
-| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.14.0' --target codex` | `apm deps list` |
+| [APM](https://microsoft.github.io/apm/) for Codex | `apm install 'hermes-labs-ai/supersearch/skills/supersearch#v0.15.0' --target codex` | `apm deps list` |
 | GitHub Copilot CLI | `copilot plugin marketplace add hermes-labs-ai/supersearch && copilot plugin install supersearch@supersearch` | `copilot skill list` |
 | Gemini CLI | `gemini extensions install https://github.com/hermes-labs-ai/supersearch --ref main` | `gemini extensions list` |
 | [Pi](https://pi.dev/packages/@hermes-labs/supersearch-pi) | `pi install npm:@hermes-labs/supersearch-pi` | `pi list` |
@@ -347,14 +382,14 @@ before asking an agent to inspect a saved file.
 Claude Code reads `.claude-plugin/marketplace.json` and
 `.claude-plugin/plugin.json`; Codex reads `.agents/plugins/marketplace.json`
 (entry `./`) and `plugin.json`; Gemini CLI reads `gemini-extension.json` and
-discovers the skill under `skills/`. Pin `--ref v0.14.0` for a reproducible Gemini
+discovers the skill under `skills/`. Pin `--ref v0.15.0` for a reproducible Gemini
 installation, or use `--ref main` to follow development.
 
 Pi installs the skill from [npm](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 To pin the Git release instead, run
-`pi install git:github.com/hermes-labs-ai/supersearch@v0.14.0`.
+`pi install git:github.com/hermes-labs-ai/supersearch@v0.15.0`.
 Both routes require a separate CLI. Put `supersearch` on Pi’s `PATH`
-with `python -m pip install 'hermes-supersearch==0.14.0'`, or provide `uvx` so
+with `python -m pip install 'hermes-supersearch==0.15.0'`, or provide `uvx` so
 the skill can run the pinned CLI on demand. Start Pi and run
 `/skill:supersearch` with a public query. The selected search services receive
 the query.
@@ -401,12 +436,12 @@ these commands in the corresponding Python environment. Keep the workspace
 restricted and use your existing command allowlist.
 
 ```bash
-python -m pip install 'hermes-supersearch==0.14.0'
+python -m pip install 'hermes-supersearch==0.15.0'
 supersearch search --version
 ```
 
 The skill uses the installed `supersearch` command. Its fallback is
-`uvx --from hermes-supersearch==0.14.0 supersearch search 'query'`.
+`uvx --from hermes-supersearch==0.15.0 supersearch search 'query'`.
 Agents can inspect provider status before deciding which pages to open or
 which search angles to try next.
 
@@ -436,7 +471,7 @@ supersearch --version
 Outputs the version number as plain text:
 
 ```
-0.14.0
+0.15.0
 ```
 
 To search and receive structured results, run:
@@ -445,7 +480,7 @@ To search and receive structured results, run:
 supersearch search "query"
 ```
 
-The search command writes exactly one versioned JSON document to stdout:
+Without `--format table`, the search command writes exactly one versioned JSON document to stdout:
 
 ```json
 {
@@ -578,6 +613,7 @@ See [architecture](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/
 | Experimental | legacy `LocalReranker` / `search_all(..., rerank=True)` | Local Ollama embedding model requested; outside the Product V1 total-deadline contract |
 | Optional | `supersearch verify` source-bound evidence receipt | Local Ollama evaluator for positive verdicts; otherwise fail-closed `UNVERIFIED` |
 | Optional | `supersearch mcp`, the same search as an MCP tool | The `[mcp]` extra; no LLM or key |
+| Optional | `github-issues`, GitHub issues by error message, only when you name it | No key or login |
 | Optional | authenticated GitHub and self-hosted SearXNG sources | User-supplied credential or service |
 | Experimental | `research`, intelligence routing, query expansion, scraper utilities | Mixed; some paths use local models |
 

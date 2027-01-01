@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 
 from . import __version__
 from .product import DEFAULT_SOURCES, available_sources, search, unavailable_sources
+from .search_table import format_table
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,14 +20,17 @@ def build_parser() -> argparse.ArgumentParser:
         prog="supersearch search",
         description=(
             "Fan one query out to public search surfaces under one deadline and "
-            "write one versioned JSON receipt to stdout."
+            "write one versioned JSON receipt, or a readable table, to stdout."
         ),
     )
     parser.add_argument("query", nargs="?", help="query text")
     parser.add_argument(
         "--sources",
         default=",".join(DEFAULT_SOURCES),
-        help="comma-separated source names (default: %(default)s)",
+        help="comma-separated source names (default: %(default)s). Name github-issues to look up an "
+        "error message, not a general question: its first five results held the same error for 9 of 10 "
+        "error texts and a cause or fix for 6 (January 1, 2027, judged by one AI reviewer from title and "
+        "body). Your text goes to GitHub, so remove paths, names and keys first",
     )
     parser.add_argument(
         "--max-per-source", type=int, default=3, help="result cap per source"
@@ -34,6 +39,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--deadline", type=float, default=15.0, help="total wall-clock deadline"
     )
     parser.add_argument("--serial", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--format", choices=("json", "table"), default="json",
+        help="json for programs, table for reading: sources first, then titles and links "
+        "(default: %(default)s)",
+    )
     parser.add_argument(
         "--pretty", action="store_true", help="indent JSON for human reading"
     )
@@ -86,6 +96,12 @@ def main(
         parser.error("--screen-receipt cannot be combined with a query")
     if args.list_sources and (args.screen or offline):
         parser.error("choose either listing sources or screening results")
+    table = args.format == "table"
+    if table and (args.pretty or args.list_sources or args.screen or offline):
+        parser.error(
+            "--format table cannot be combined with --pretty, --list-sources, --screen or "
+            "--screen-receipt"
+        )
     if args.list_sources:
         print(json.dumps(
             {"sources": available_sources(), "unavailable": unavailable_sources()}, sort_keys=True
@@ -96,7 +112,11 @@ def main(
 
     source_names = [item.strip() for item in args.sources.split(",") if item.strip()]
     receipt_stream = sys.stdout
-    with redirect_stdout(sys.stderr):
+    errors = sys.stderr
+    # Sources and libraries also write what went wrong to stderr as it is. In the table the
+    # same reasons stand next to their source, free of terminal codes.
+    quiet = redirect_stderr(StringIO()) if table else nullcontext()
+    with quiet, redirect_stdout(sys.stderr):
         try:
             if offline:
                 receipt = _read_receipt(args.screen_receipt)
@@ -120,14 +140,19 @@ def main(
                 status = 3 if receipt["status"] == "unavailable" else 0
         except (OSError, ValueError, RecursionError) as exc:
             if args.screen or offline:
-                print("Unable to screen this search receipt.", file=sys.stderr)
+                print("Unable to screen this search receipt.", file=errors)
             elif isinstance(exc, ValueError):
-                print(f"supersearch search: {exc}", file=sys.stderr)
+                print(f"supersearch search: {exc}", file=errors)
             else:
                 raise
             return 2
 
-        if args.pretty:
+        if table:
+            payload = format_table(receipt)
+            # A terminal that is not set to UTF-8 gets an escape instead of a crash.
+            encoding = getattr(receipt_stream, "encoding", None) or "utf-8"
+            payload = payload.encode(encoding, "backslashreplace").decode(encoding)
+        elif args.pretty:
             payload = json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False)
         else:
             payload = json.dumps(
@@ -142,7 +167,7 @@ def main(
         receipt_stream.write(payload + "\n")
         receipt_stream.flush()
         if exit_process is not None:
-            sys.stderr.flush()
+            errors.flush()
             exit_process(status)
         return status
 

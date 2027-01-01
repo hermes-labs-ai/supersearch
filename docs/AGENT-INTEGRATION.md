@@ -20,7 +20,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-9ef1fa6c81900e82196834cff355a6e6879e96b047f7e0a43183bba906a0eb20
+022d8ecbc152fa00127b2bd6f14bdf5cf95d6f0034ac7f949a4d970223d07c25
 ```
 
 | System | Run in the download folder |
@@ -51,13 +51,13 @@ The server needs version 0.14.0 or later and the `[mcp]` extra. Version 0.13.2 a
 `mcp` as a search query. This needs [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uv tool install 'hermes-supersearch[mcp]==0.14.0'
+uv tool install 'hermes-supersearch[mcp]==0.15.0'
 supersearch mcp --help
 ```
 
 The second command must print `usage: supersearch mcp`. If it does not, an older
 copy comes first on your `PATH`. In a virtual environment, use
-`python -m pip install 'hermes-supersearch[mcp]==0.14.0'` instead.
+`python -m pip install 'hermes-supersearch[mcp]==0.15.0'` instead.
 
 ### Add it to your app
 
@@ -97,7 +97,7 @@ claude mcp get supersearch
 To skip the installation step, let `uvx` fetch the server when it starts:
 
 ```sh
-claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.14.0' supersearch mcp
+claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.0' supersearch mcp
 ```
 
 `--scope user` adds it to all your projects. Without it, the server is added to the
@@ -201,8 +201,8 @@ request. See [privacy and cost](PRIVACY-COST.md). The second command reads
 the saved receipt locally.
 
 ```sh
-uvx --from hermes-supersearch==0.14.0 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
-uvx --offline --from hermes-supersearch==0.14.0 supersearch receipt-coverage receipt.json
+uvx --from hermes-supersearch==0.15.0 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
+uvx --offline --from hermes-supersearch==0.15.0 supersearch receipt-coverage receipt.json
 ```
 
 Check each source's `status` alongside `result_count`. A completed source
@@ -263,6 +263,13 @@ supersearch search "<literal query>" \
 - exit `2`: invalid request, nothing was searched;
 - exit `3`: `unavailable`, no result because at least one source failed;
 - no progress text or Markdown is mixed into stdout.
+
+`--format table` (0.15.0 or later) prints the same search for a person: a line for each source with its
+status, its count and why it failed, then the title and link of each result, and in the last line whether the search was complete. Exit codes are the same. Control and
+invisible formatting characters are removed from all text, and percent-encoded in links. Titles are
+cut at 200 characters, and snippets are left out. The reasons are in the table, so nothing else goes to stderr unless the request is
+wrong. Programs should read the JSON, because the layout of the table can change. The option does not
+work with `--pretty`, `--list-sources` or screening, and `batch` does not have it.
 
 Agents should branch on `status` and each item in `sources` before using
 `results`. A `partial` receipt is not an error to hide: pass its missing-source
@@ -428,7 +435,7 @@ POSIX shell, stop if this command fails.
 ```sh
 node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
 const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
-if (digest !== "04c97a75ed1098fd3272195ad92d58b2bdc224c2583722e27ee9fb9cd1e08717") throw Error("Checksum mismatch")
+if (digest !== "ecdd2b74fc60b9865ed191b4d5993fd5c7fdae4645d1746cc903229460d8dc08") throw Error("Checksum mismatch")
 console.log("Verified", digest)'
 ```
 
@@ -709,7 +716,7 @@ fails. A newer build may have a different digest.
 ```sh
 python3 -I -S -c 'import hashlib, pathlib, sys
 digest = hashlib.sha256(pathlib.Path("compare.pyz").read_bytes()).hexdigest()
-sys.exit(0 if digest == "c517bb97e429ad6fe9ec7aa4b53b5b3b3472adeaede436a33c551d2a0c48c983" else "Checksum mismatch")'
+sys.exit(0 if digest == "3d628f5173dd382a45b925fcfe57f6cc29cb6c92f25d48a178097fc918117822" else "Checksum mismatch")'
 ```
 
 For CI, keep the reviewed digest and archive together. Fetching a new checksum
@@ -738,7 +745,7 @@ in a fresh Python 3.10+ virtual environment. The installation may
 need network access. The comparison reads only the two local recordings.
 
 ```sh
-python -m pip install 'hermes-supersearch==0.14.0' &&
+python -m pip install 'hermes-supersearch==0.15.0' &&
   python examples/compare_receipts.py \
     product_evaluation/results/live-final/Q2.parallel.json \
     product_evaluation/results/live-final/Q2.serial.json
@@ -973,7 +980,7 @@ hidden instructions, so keep treating every result as untrusted. It needs versio
 emits the original Product V1 receipt without importing Little Canary.
 
 ```sh
-python -m pip install 'hermes-supersearch[screening]==0.14.0'
+python -m pip install 'hermes-supersearch[screening]==0.15.0'
 supersearch search --help | grep -F -- '--screen-receipt'
 ```
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "supersearch",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Search the web, GitHub, Hacker News and arXiv in one call and see which sources answered.",
   "author": { "name": "Hermes Labs", "email": "info@hermes-labs.ai" },
   "homepage": "https://hermes-labs.ai/supersearch",
