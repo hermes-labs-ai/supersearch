@@ -194,7 +194,7 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
-## 0.15.0
+## 0.15.0 (2027-01-01)
 
 - **New: a table to read.** `supersearch search "your query" --format table` prints a line for each source
   with its status, its count and why it failed, then the title and link of each result, and last whether the search was complete. The README
