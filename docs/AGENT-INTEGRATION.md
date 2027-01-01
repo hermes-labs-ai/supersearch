@@ -183,20 +183,22 @@ Use the skill to check which sources answered a public query. Copilot CLI
 loads the instructions. You also need the SuperSearch CLI or
 [uv](https://docs.astral.sh/uv/) to run the search.
 
-For a direct trial with Copilot CLI 1.0.129, check `copilot skill list` first.
-If `supersearch` is already enabled, skip the install. GitHub is phasing out
-direct installs, so check the [Hermes Labs catalog](https://github.com/hermes-labs-ai/plugins)
-for marketplace availability on newer clients.
+Check `copilot skill list` first. If `supersearch` is already enabled, skip
+the install. Otherwise use the repository marketplace. Skip the first
+command if you already registered it.
 
 ```sh
-copilot plugin install hermes-labs-ai/supersearch
+copilot plugin marketplace add hermes-labs-ai/supersearch
+copilot plugin install supersearch@supersearch
 copilot skill list
 ```
 
 Look for the enabled `supersearch` plugin skill. To try its workflow in
 a new directory, run the following in a POSIX shell. The first command
 can download packages and sends the query to Hacker News and GitHub.
-Use only public terms. The second reads the saved receipt locally.
+Use only public terms. If set, `GITHUB_TOKEN` authenticates the GitHub
+request. See [privacy and cost](PRIVACY-COST.md). The second command reads
+the saved receipt locally.
 
 ```sh
 uvx --from hermes-supersearch==0.14.0 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
@@ -204,10 +206,13 @@ uvx --offline --from hermes-supersearch==0.14.0 supersearch receipt-coverage rec
 ```
 
 Check each source's `status` alongside `result_count`. A completed source
-with zero hits found no matches. A failed source with zero hits left a gap.
-Read the original receipt for links and diagnostics. To remove the direct
-trial, run `copilot plugin uninstall supersearch` and check `copilot skill list`
-again.
+with zero hits found no matches. A failed or timed-out source left a gap.
+Exit code 3 means retrieval was unavailable. The search still writes a receipt.
+Read the original receipt for links and diagnostics.
+
+To remove this copy, run `copilot plugin uninstall supersearch@supersearch`
+and check `copilot skill list` again. If you added the marketplace just for
+this trial, run `copilot plugin marketplace remove supersearch`.
 
 ## Oh My Pi
 
