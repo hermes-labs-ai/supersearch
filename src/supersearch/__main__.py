@@ -74,9 +74,13 @@ LEGACY_FLAGS = {
     "--expand", "-e", "--no-cache", "--intelligence",
 }
 LEGACY_OPTIONS = ("--out=", "--source=", "--format=", "--scrape=")
-# Options of ``supersearch search`` with and without a value, for the command to run instead.
-SEARCH_OPTIONS = ("--sources", "--max-per-source", "--deadline", "--format")
-SEARCH_FLAGS = ("--pretty", "--screen")
+# The only options that a suggested command carries over, with their name in ``supersearch search``.
+CARRIED_OPTIONS = {
+    "--source": "--sources", "--sources": "--sources", "--format": "--format", "--deadline": "--deadline",
+    "--max-per-source": "--max-per-source", "--max-results": "--max-per-source",
+    "--limit": "--max-per-source", "-n": "--max-per-source",
+}
+CARRIED_FLAGS = ("--pretty", "--screen")
 SEARCH_HELP = "See 'supersearch search --help'."
 
 
@@ -147,12 +151,12 @@ def _is_word(arg: str) -> bool:
 def _read_short_form(args: list[str], literal: list[str]) -> tuple[str, list[str], str | None]:
     """Return the query of ``supersearch 'two words' ...``, its unknown options, and a command to run instead.
 
-    The command is there only if it keeps everything that was written, except an unknown option
-    without a value, and ``--out`` with its folder. What cannot be carried over for certain could be a limit, and leaving
-    that out would send the query further than asked.
+    There is a command only if every argument is a word or one of the options that it carries
+    over. With anything else, such as an option added later, there is none: what would be left
+    out could be a limit or a folder.
     """
     words, unknown, options = [args[0]], [], []
-    certain = True
+    complete = True
     rest = args[1:]
     while rest:
         arg = rest.pop(0)
@@ -160,37 +164,22 @@ def _read_short_form(args: list[str], literal: list[str]) -> tuple[str, list[str
         if _is_word(arg):
             words.append(arg)
             continue
-        if name == "--source":
-            value = value if equals else rest.pop(0)
-            name = "--sources"
-        elif arg in LEGACY_FLAGS or (arg.startswith(LEGACY_OPTIONS) and arg.lower() != "--format=table"):
-            if name != "--format":
-                certain = False  # ``search`` has nothing like it.
-                continue
-        else:
-            unknown.append(arg if arg.lower() == "--format=table" else name)
-            name = {"--limit": "--max-per-source", "--max-results": "--max-per-source",
-                    "-n": "--max-per-source"}.get(name, name)
-            if name.startswith("--"):
-                name = (difflib.get_close_matches(name, SEARCH_OPTIONS, n=1, cutoff=0.8) or [name])[0]
-            if name in SEARCH_FLAGS and not equals:
-                options.append(name)
-                continue
-            followed = bool(rest) and _is_word(rest[0])
-            if name == "--out" and followed:
-                rest.pop(0)
-                continue
-            if name not in SEARCH_OPTIONS:
-                # A value, or a word that may be one, can be a limit. So can the 5 in -n5.
-                if equals or followed or (len(name) > 2 and not name.startswith("--")):
-                    certain = False
-                continue
-            if not equals and followed:
+        legacy = arg == "--source" or arg in LEGACY_FLAGS or arg.startswith(LEGACY_OPTIONS)
+        if arg.lower() == "--format=table":
+            unknown.append(arg)
+        elif not legacy:
+            unknown.append(name)
+        if name in CARRIED_OPTIONS:
+            if not equals and rest and _is_word(rest[0]):
                 value = rest.pop(0)
-        options.append(f"{name}={value.lower() if name == '--format' else value}")
+            options.append(f"{CARRIED_OPTIONS[name]}={value.lower() if name == '--format' else value}")
+        elif arg in CARRIED_FLAGS:
+            options.append(arg)
+        else:
+            complete = False
     names = [option.partition("=")[0] for option in options]
     query = " ".join([*words, *literal])
-    if not certain or len(names) != len(set(names)):
+    if not complete or len(names) != len(set(names)):
         return query, unknown, None
     return query, unknown, _search_command(query, options)
 

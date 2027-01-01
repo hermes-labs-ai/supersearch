@@ -206,29 +206,23 @@ def _searched(monkeypatch, *args):
 @pytest.mark.parametrize(("args", "named", "command"), [
     (["--sources=github"], "'--sources'", "search 'agent memory' --sources=github"),
     (["--sources", "hn,web"], "'--sources'", "search 'agent memory' --sources=hn,web"),
-    (["--sourcs=github"], "'--sourcs'", "search 'agent memory' --sources=github"),
     (["--limit=3"], "'--limit'", "search 'agent memory' --max-per-source=3"),
     (["--limit", "3", "python"], "'--limit'", "search 'agent memory python' --max-per-source=3"),
     (["-n", "5"], "'-n'", "search 'agent memory' --max-per-source=5"),
-    (["-v"], "'-v'", "search 'agent memory'"),
     (["--source=hn", "--max-results=3"], "'--max-results'",
      "search 'agent memory' --sources=hn --max-per-source=3"),
     (["--format=table"], "'--format=table'", "search 'agent memory' --format=table"),
     (["--format=Table"], "'--format=Table'", "search 'agent memory' --format=table"),
     (["--format", "table"], "'--format'", "search 'agent memory' --format=table"),
     (["--format=json", "--pretty"], "'--pretty'", "search 'agent memory' --format=json --pretty"),
-    (["--help"], "'--help'", "search 'agent memory'"),
-    # All words and limits are kept, and only the option named as unknown goes.
     (["--sources=hn", "--", "--literal"], "'--sources'", "search 'agent memory --literal' --sources=hn"),
-    (["--format=table", "--list-sources"], "'--format=table', '--list-sources'",
-     "search 'agent memory' --format=table"),
-    (["--source=github", "--bogus"], "'--bogus'", "search 'agent memory' --sources=github"),
-    (["--source", "github", "--bogus"], "'--bogus'", "search 'agent memory' --sources=github"),
-    (["--sources=hn", "--verbose"], "'--sources', '--verbose'", "search 'agent memory' --sources=hn"),
-    (["--out", "/srv/results"], "'--out'", "search 'agent memory'"),
-    (["--sources=hn", "--out", "/srv/results", "python"], "'--sources', '--out'",
-     "search 'agent memory python' --sources=hn"),
-    # No command, because something would be lost or may be a limit.
+    # No command, because something would be lost.
+    (["-v"], "'-v'", None),
+    (["--help"], "'--help'", None),
+    (["--sourcs=github"], "'--sourcs'", None),
+    (["--format=table", "--list-sources"], "'--format=table', '--list-sources'", None),
+    (["--source=github", "--bogus"], "'--bogus'", None),
+    (["--sources=hn", "--verbose"], "'--sources', '--verbose'", None),
     (["--sources=hn", "--limit=0"], "'--sources', '--limit'", None),
     (["--sources=nonsense"], "'--sources'", None),
     (["--limit=many"], "'--limit'", None),
@@ -260,6 +254,25 @@ def test_the_command_to_run_instead_keeps_a_query_that_begins_with_a_dash(monkey
     assert line == "Run: supersearch search --sources=hn -- '--save-dev error'"
     args = search_cli.build_parser().parse_args(shlex.split(line)[3:])
     assert (args.query, args.sources) == ("--save-dev error", "hn")
+
+
+@pytest.mark.parametrize("out", [["--out", "results folder"], ["--out=results folder"]], ids=["space", "equals"])
+@pytest.mark.parametrize("option", [["--format=table"], ["--sources=hn"]], ids=str)
+@pytest.mark.parametrize("literal", [[], ["--", "--literal"]], ids=["", "literal"])
+def test_no_command_is_shown_without_the_folder(monkeypatch, capsys, out, option, literal):
+    for args in ([*out, *option], [*option, *out]):
+        assert _searched(monkeypatch, "two words", *args, *literal) == (2, [])
+        err = capsys.readouterr().err
+        assert err.splitlines()[1:] == ["See 'supersearch search --help'."]
+
+
+@pytest.mark.parametrize("option", ["--keep-days", "--keep-days=3", "-k"])
+@pytest.mark.parametrize("documented", [True, False])
+def test_an_option_added_later_is_not_left_out_of_the_command(monkeypatch, capsys, option, documented):
+    if documented:  # As if a later version knew it in the form without a command.
+        monkeypatch.setattr(cli, "LEGACY_FLAGS", {*cli.LEGACY_FLAGS, option})
+    assert _searched(monkeypatch, "two words", option, "--sources=hn") == (2, [])
+    assert capsys.readouterr().err.splitlines()[1:] == ["See 'supersearch search --help'."]
 
 
 @pytest.mark.parametrize(("args", "last"), [
