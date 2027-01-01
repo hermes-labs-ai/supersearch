@@ -1,2 +1,2 @@
 dify-plugin==0.11.1
-hermes-supersearch==0.13.2
+hermes-supersearch==0.14.0
