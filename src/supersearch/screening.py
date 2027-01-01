@@ -10,7 +10,9 @@ from collections.abc import Callable
 from typing import Any
 
 from . import product
-from .receipt_coverage import SOURCE_NAMES, project_coverage
+from .receipt_coverage import (
+    SCHEMA_VERSION as SEARCH_SCHEMA, SOURCE_NAMES, ReceiptError, project_coverage, require_fields, require_schema,
+)
 from .search import _is_web_url
 
 SCHEMA_VERSION = "supersearch.screened.v1"
@@ -70,24 +72,22 @@ def _load_checker() -> tuple[str, Callable[[str], str]]:
 
 def _snapshot(receipt: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Validate projected fields and bind checks to the exact text we return."""
-    results = receipt.get("results") if isinstance(receipt, dict) else None
+    require_schema(receipt, SEARCH_SCHEMA, "status", "result_count", "results", "sources")
+    results = receipt["results"]
     if not isinstance(results, list) or len(results) > MAX_RESULTS:
-        raise ValueError(f"Expected at most {MAX_RESULTS} search results")
+        raise ReceiptError(f"its results are not a list of at most {MAX_RESULTS}")
 
     rows = []
     for rank, result in enumerate(results, 1):
-        if (
-            not isinstance(result, dict)
-            or type(result.get("rank")) is not int
-            or result["rank"] != rank
-        ):
-            raise ValueError("Expected consecutive result ranks starting at 1")
+        require_fields(result, f"result {rank}", "rank", "sources", *_FIELDS)
+        if type(result["rank"]) is not int or result["rank"] != rank:
+            raise ReceiptError(f"the rank of result {rank} is not {rank}")
         sources = result.get("sources")
         if not isinstance(sources, list) or not 1 <= len(sources) <= len(SOURCE_NAMES):
-            raise ValueError("Invalid result sources")
+            raise ReceiptError(f"the sources of result {rank} are not a list of names")
         text = {field: result.get(field) for field in _FIELDS}
         if not all(type(value) is str for value in text.values()) or not text["url"]:
-            raise ValueError("Expected result title, nonempty URL and snippet strings")
+            raise ReceiptError(f"the title, url or snippet of result {rank} is not text, or the url is empty")
         rows.append({"rank": rank, "sources": sources.copy(), **text})
 
     coverage = project_coverage(

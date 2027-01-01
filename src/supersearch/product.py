@@ -14,7 +14,7 @@ from typing import Any
 
 from . import cache
 from .receipt_coverage import SCHEMA_VERSION, _receipt_status
-from .sources import DEFAULT_PARALLEL_TIMEOUT, _source_map, search_all
+from .sources import DEFAULT_PARALLEL_TIMEOUT, _source_map, search_all, source_name
 
 DEFAULT_SOURCES = ("ddg", "hn", "github", "arxiv")
 DDGS_CACHE_TTL_SECONDS = 24 * 60 * 60
@@ -124,7 +124,7 @@ def search(
     calls are not yet governed by this receipt's total deadline.
     """
 
-    requested = list(DEFAULT_SOURCES if sources is None else sources)
+    requested = [source_name(name) for name in (DEFAULT_SOURCES if sources is None else sources)]
     _validate(query, requested, max_per_source, deadline_seconds)
     if rerank:
         raise ValueError(

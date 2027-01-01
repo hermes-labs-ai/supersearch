@@ -1,5 +1,5 @@
 {
   "name": "supersearch",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Search the web, GitHub, Hacker News and arXiv in one call and see which sources answered."
 }

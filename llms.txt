@@ -75,7 +75,7 @@ For an agent app that cannot run shell commands, `supersearch mcp` serves the
 same search as one MCP tool over stdio. It needs version 0.14.0 or later and the
 `[mcp]` extra. Older versions search for the word instead. For Claude Code:
 
-    claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.0' supersearch mcp
+    claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.1' supersearch mcp
 
 [Setup for other apps](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#mcp-server).
 

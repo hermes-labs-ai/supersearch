@@ -282,7 +282,7 @@ def test_batch_coverage_offline_projection(monkeypatch, tmp_path, capsys):
 
     first = receipt["queries"][0]
     duplicate = dict(first, id=2)
-    with pytest.raises(ValueError, match="Invalid batch query"):
+    with pytest.raises(ValueError, match="the text of query 2 is empty or repeated"):
         project_batch_coverage(dict(receipt, queries=[first, duplicate]))
 
     for target, key, value in [

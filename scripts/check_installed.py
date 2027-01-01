@@ -210,7 +210,7 @@ def check_saved_coverage(command, working, env, batch):
                          expected=2 if invalid else 0, stdin=stdin)
             if invalid:
                 assert result.stdout == ""
-                assert result.stderr == "Unable to project coverage from the supplied search receipt.\n"
+                assert result.stderr.startswith("Unable to project coverage from the supplied search receipt. ")
             else:
                 assert result.stderr == ""
                 assert json.loads(result.stdout) == expected

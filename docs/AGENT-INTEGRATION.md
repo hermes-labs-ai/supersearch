@@ -20,7 +20,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-022d8ecbc152fa00127b2bd6f14bdf5cf95d6f0034ac7f949a4d970223d07c25
+6cc05d78b0ec7c42fa9f5059be18cf43267c290beab3c1efdc5fa5063c947411
 ```
 
 | System | Run in the download folder |
@@ -51,13 +51,13 @@ The server needs version 0.14.0 or later and the `[mcp]` extra. Version 0.13.2 a
 `mcp` as a search query. This needs [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uv tool install 'hermes-supersearch[mcp]==0.15.0'
+uv tool install 'hermes-supersearch[mcp]==0.15.1'
 supersearch mcp --help
 ```
 
 The second command must print `usage: supersearch mcp`. If it does not, an older
 copy comes first on your `PATH`. In a virtual environment, use
-`python -m pip install 'hermes-supersearch[mcp]==0.15.0'` instead.
+`python -m pip install 'hermes-supersearch[mcp]==0.15.1'` instead.
 
 ### Add it to your app
 
@@ -97,7 +97,7 @@ claude mcp get supersearch
 To skip the installation step, let `uvx` fetch the server when it starts:
 
 ```sh
-claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.0' supersearch mcp
+claude mcp add --scope user supersearch -- uvx --from 'hermes-supersearch[mcp]==0.15.1' supersearch mcp
 ```
 
 `--scope user` adds it to all your projects. Without it, the server is added to the
@@ -152,7 +152,7 @@ find `supersearch`, use the full path that `command -v supersearch` prints.
 | Argument | Default | Allowed |
 | --- | --- | --- |
 | `query` | required | 1 to 500 characters, in one line, without line separators |
-| `sources` | `ddg`, `hn`, `github`, `arxiv` | names from `supersearch search --list-sources`, except `searxng` and those listed there as `unavailable` |
+| `sources` | `ddg`, `hn`, `github`, `arxiv` | `web` (the same as `ddg`) and the names from `supersearch search --list-sources`, except `searxng` and those listed there as `unavailable` |
 | `max_per_source` | 3 | 1 to 10 |
 | `deadline_seconds` | 15 | 1 to 50. Some apps, including Codex, stop waiting for a tool after 60 seconds. |
 
@@ -201,8 +201,8 @@ request. See [privacy and cost](PRIVACY-COST.md). The second command reads
 the saved receipt locally.
 
 ```sh
-uvx --from hermes-supersearch==0.15.0 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
-uvx --offline --from hermes-supersearch==0.15.0 supersearch receipt-coverage receipt.json
+uvx --from hermes-supersearch==0.15.1 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
+uvx --offline --from hermes-supersearch==0.15.1 supersearch receipt-coverage receipt.json
 ```
 
 Check each source's `status` alongside `result_count`. A completed source
@@ -282,7 +282,10 @@ The first argument decides what runs.
 - A command name, such as `search` or `mcp`, runs that command.
 - Text with a space in it, such as `supersearch "sqlite vector search"`, is a
   legacy query. So is a single word with only legacy options after it, such as
-  `supersearch asyncio --source=hn`.
+  `supersearch asyncio --source=hn`. Further words are added to a query with a space in it.
+- This form refuses an option it does not know, such as `--sources` or `--limit`. It names the option, prints the
+  `supersearch search` command to run instead, exits `2` and searches nothing. Version 0.15.0 and earlier ignore the option.
+- Everything after `--` is search text, even if it begins with a dash: `supersearch -- --save-dev error`.
 - A `--source` or `--scrape` without a value exits `2`. So does an unknown source name.
 - `--source` with an unavailable source, such as `edgar`, prints the reason, exits `3` and
   searches nothing. For EUR-Lex's built-in list use `supersearch search`.
@@ -304,7 +307,8 @@ supersearch --help | grep -Fq 'supersearch receipt-coverage ' &&
 ```
 
 On a nonzero exit, stop and report that coverage is unavailable. Do not
-retry as a live query.
+retry as a live query. The message on stderr says whether the file is missing, cannot be read, is not JSON
+or is not a valid receipt, and what is missing from it. It never repeats what the file contains.
 
 Parse the `supersearch.coverage.v1` JSON on stdout. Check `sources[].status`
 before comparing `sources[].result_count`. A completed provider can return zero
@@ -716,7 +720,7 @@ fails. A newer build may have a different digest.
 ```sh
 python3 -I -S -c 'import hashlib, pathlib, sys
 digest = hashlib.sha256(pathlib.Path("compare.pyz").read_bytes()).hexdigest()
-sys.exit(0 if digest == "3d628f5173dd382a45b925fcfe57f6cc29cb6c92f25d48a178097fc918117822" else "Checksum mismatch")'
+sys.exit(0 if digest == "acc69de2482fc1a3b09634dcf3b5a83cecb8fb620ea0ca575e97338ca1b648ce" else "Checksum mismatch")'
 ```
 
 For CI, keep the reviewed digest and archive together. Fetching a new checksum
@@ -745,7 +749,7 @@ in a fresh Python 3.10+ virtual environment. The installation may
 need network access. The comparison reads only the two local recordings.
 
 ```sh
-python -m pip install 'hermes-supersearch==0.15.0' &&
+python -m pip install 'hermes-supersearch==0.15.1' &&
   python examples/compare_receipts.py \
     product_evaluation/results/live-final/Q2.parallel.json \
     product_evaluation/results/live-final/Q2.serial.json
@@ -980,7 +984,7 @@ hidden instructions, so keep treating every result as untrusted. It needs versio
 emits the original Product V1 receipt without importing Little Canary.
 
 ```sh
-python -m pip install 'hermes-supersearch[screening]==0.15.0'
+python -m pip install 'hermes-supersearch[screening]==0.15.1'
 supersearch search --help | grep -F -- '--screen-receipt'
 ```
 

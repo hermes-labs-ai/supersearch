@@ -40,6 +40,7 @@ include tests/test_main.py
 include tests/test_mcp_server.py
 include tests/test_portable_compare.py
 include tests/test_product.py
+include tests/test_receipt_problems.py
 include tests/test_rerank.py
 include tests/test_research.py
 include tests/test_research_cli.py
@@ -61,6 +62,7 @@ include tests/test_verify_nli.py
 include tests/test_verify_pipeline_audit.py
 include tests/test_verify_retrieval.py
 include tests/test_verify_scaffold.py
+include tests/test_web_name.py
 include tests/test_public_export.py
 prune product_evaluation
 include product_evaluation/2026-12-05/REPORT.md

@@ -356,5 +356,5 @@ def test_the_command_line_lists_unavailable_sources_apart(capsys):
 
 
 def test_the_mcp_tool_offers_only_public_sources_that_work():
-    offered = mcp_server.input_schema()["properties"]["sources"]["items"]["enum"]
-    assert set(offered) == set(product.available_sources()) - UNAVAILABLE - {"searxng"}
+    offered = mcp_server.input_schema()["properties"]["sources"]["items"]["enum"]  # web is another name for ddg
+    assert set(offered) - {"web"} == set(product.available_sources()) - UNAVAILABLE - {"searxng"}

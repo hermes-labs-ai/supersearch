@@ -220,7 +220,7 @@
           <details>
           <summary>Inspect each receipt with the installed CLI</summary>
           <p>In a fresh virtual environment, install the CLI and fetch both recordings from GitHub. Each coverage check runs locally without contacting search providers. Run the whole block together.</p>
-          <pre><code>python -m pip install hermes-supersearch==0.15.0 &amp;&amp;
+          <pre><code>python -m pip install hermes-supersearch==0.15.1 &amp;&amp;
   supersearch --help | grep -Fq 'supersearch receipt-coverage ' &amp;&amp;
   curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json | supersearch receipt-coverage - &amp;&amp;
   curl -fsSL https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.parallel.json | supersearch receipt-coverage -</code></pre>

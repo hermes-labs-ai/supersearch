@@ -194,6 +194,22 @@ to npm` workflow checks the archive against Git source, verifies its digest at
 publication, and requests npm provenance through trusted publishing. Check the
 published version's provenance details on the [npm package page](https://www.npmjs.com/package/@hermes-labs/supersearch-pi).
 
+## 0.15.1 (2027-01-01)
+
+- **An unknown option is refused, not ignored.** `supersearch "two words" --sources=github` searched everything
+  and said nothing. The form without a command now names an option it does not know, prints the `supersearch search`
+  command to run instead, searches nothing and exits 2. Check scripts that use this form with a stray option, because
+  they worked before. This includes `--format=table`, which printed JSON.
+- **More words after the query are searched.** `supersearch "agent memory" python` dropped `python`. Text after `--`
+  is always searched, even if it begins with a dash.
+- **A receipt that cannot be used gets a reason.** `receipt-coverage` and `search --screen-receipt` say whether the
+  file is missing, cannot be read, is not JSON or is not a valid receipt, and what is missing from it. They never print its
+  contents. The first sentence and exit code 2 are unchanged, but the line is longer.
+- **`web` is another name for `ddg`.** The table prints `web (ddg)`, so `--sources web` now works, also in `batch`, in
+  `--source`, in Python and in the MCP tool. Receipts still say `ddg`.
+
+`compare.pyz` and `supersearch-offline.zip` contain the changed receipt check, so their checksums change.
+
 ## 0.15.0 (2027-01-01)
 
 - **New: a table to read.** `supersearch search "your query" --format table` prints a line for each source

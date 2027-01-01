@@ -75,7 +75,9 @@ def test_rejected_receipt_is_private(monkeypatch, capsys, tmp_path, body):
     if body is not None:
         saved.write_bytes(body)
     assert search_cli.main(["--screen-receipt", str(saved)]) == 2
-    assert capsys.readouterr() == ("", "Unable to screen this search receipt.\n")
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("Unable to screen this search receipt. The")
+    assert "private" not in err and err.count("\n") == 1
 
 
 def test_duplicate_keys_and_size_limit_rejected_even_on_valid_receipt(monkeypatch, tmp_path):

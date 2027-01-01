@@ -1334,6 +1334,11 @@ def _ext_result_adapter(inner_cls):
     return _Adapted
 
 
+def source_name(name: str) -> str:
+    """The registered name of a source. ``web`` is another name for ``ddg``, as the table prints it."""
+    return "ddg" if name == "web" else name
+
+
 def _source_map():
     """Return the canonical source name -> class mapping."""
     from .search import DuckDuckGoSearch
@@ -1487,6 +1492,7 @@ def search_all(
     if sources is None:
         sources = ["ddg", "hn", "github", "twitter"]
 
+    sources = [source_name(name) for name in sources]
     requested_sources = list(sources)
     smap = _source_map()
     jobs = [(name, smap[name]) for name in sources if name in smap]

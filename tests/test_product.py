@@ -426,7 +426,8 @@ def test_receipt_coverage_rejects_invalid_input_without_echo(override, monkeypat
     assert main(["-"]) == 2
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err == "Unable to project coverage from the supplied search receipt.\n"
+    assert output.err.startswith("Unable to project coverage from the supplied search receipt. The input is not a")
+    assert "private" not in output.err and output.err.count("\n") == 1
 
 @pytest.mark.parametrize(
     ("state", "count", "attributions"),
@@ -476,7 +477,8 @@ def test_coverage_rejects_contradictions_without_echo(
     assert main(["--batch", "-"] if batch else ["-"]) == 2
     output = capsys.readouterr()
     assert not output.out
-    assert output.err == "Unable to project coverage from the supplied search receipt.\n"
+    assert output.err.startswith("Unable to project coverage from the supplied search receipt. The input is not a")
+    assert "private" not in output.err and output.err.count("\n") == 1
 
 
 def test_coverage_accounts_for_each_attribution_before_deduplication():

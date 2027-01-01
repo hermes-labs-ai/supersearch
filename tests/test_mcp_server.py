@@ -106,7 +106,7 @@ def test_lists_one_read_only_open_world_tool():
     assert tool.annotations.open_world_hint is True
     Draft202012Validator.check_schema(tool.input_schema)
     properties = tool.input_schema["properties"]
-    assert properties["sources"]["items"]["enum"] == OFFERED
+    assert properties["sources"]["items"]["enum"] == [*OFFERED, "web"]
     for word in (*SCHEMA["properties"]["status"]["enum"], "degraded", "query_sent", "from_cache"):
         assert f"`{word}`" in tool.description
     assert len(tool.description) < 2048  # Claude Code cuts longer ones off.
@@ -253,7 +253,7 @@ def test_deadline_is_kept_and_a_late_source_is_reported():
     ({"query": "a\u2028b"}, ["query:", "line separator"]),
     ({"query": "a\u2029b"}, ["query:", "line separator"]),
     ({"query": "a\u0085b"}, ["query:", "control character"]),
-    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "19 names"]),
+    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "20 names"]),
     ({"query": "q", "sources": [f"bad{i}" for i in range(18)]}, ["sources.0:", "more problems"]),
     ({"query": "q", "z" * 5000: 1}, ["additionalProperties"]),
 ])
