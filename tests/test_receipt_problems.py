@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from io import BytesIO, TextIOWrapper
+from pathlib import Path
 
 import pytest
 
@@ -103,3 +104,18 @@ def test_a_batch_names_the_query(tmp_path, capsys):
     assert receipt_coverage.main(["--batch", str(path)]) == 2
     err = capsys.readouterr().err
     assert "in the receipt of query 1, it lacks schema_version, status," in err and "secret" not in err
+
+
+@both
+def test_standard_input_has_to_be_utf_8(monkeypatch, capsys, command):
+    body = json.dumps(RECEIPT).encode().replace(b'"query": "secret"', b'"query": "secret\xff"')
+    # Python reads standard input like this in the C locale.
+    monkeypatch.setattr(sys, "stdin", TextIOWrapper(BytesIO(body), "utf-8", "surrogateescape"))
+    assert _said(capsys, command, "-") == "The input is not JSON: it is not UTF-8 text."
+
+
+def test_the_changelog_names_what_python_callers_see():
+    with pytest.raises(ValueError) as error:
+        receipt_coverage.project_coverage({})
+    changes = (Path(__file__).resolve().parents[1] / "docs/DISTRIBUTION.md").read_text("utf-8")
+    assert f"‘{error.value}’" in changes

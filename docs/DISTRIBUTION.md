@@ -197,14 +197,16 @@ published version's provenance details on the [npm package page](https://www.npm
 ## 0.15.1 (2027-01-01)
 
 - **An unknown option is refused, not ignored.** `supersearch "two words" --sources=github` searched everything
-  and said nothing. The form without a command now names an option it does not know, prints the `supersearch search`
-  command to run instead, searches nothing and exits 2. Check scripts that use this form with a stray option, because
-  they worked before. This includes `--format=table`, which printed JSON.
+  and said nothing. The form without a command now names an option it does not know, searches nothing and exits 2. It
+  prints the `supersearch search` command to run instead if that command keeps everything else you wrote. Check scripts that use this form with a stray option, because
+  they worked before. This includes `-n 5` and `--format=table`, which printed JSON.
 - **More words after the query are searched.** `supersearch "agent memory" python` dropped `python`. Text after `--`
   is always searched, even if it begins with a dash.
 - **A receipt that cannot be used gets a reason.** `receipt-coverage` and `search --screen-receipt` say whether the
   file is missing, cannot be read, is not JSON or is not a valid receipt, and what is missing from it. They never print its
-  contents. The first sentence and exit code 2 are unchanged, but the line is longer.
+  contents. The first sentence and exit code 2 are unchanged, but the line is longer. Standard input that is not
+  UTF-8 is now refused, as a file already was.
+- Python callers of project_coverage still catch ValueError. Its message now identifies the invalid or missing field. For example, project_coverage({}) changed from ‘Expected a SuperSearch search v1 receipt’ to ‘it lacks schema_version, status, result_count, results, sources’. Avoid matching the previous wording.
 - **`web` is another name for `ddg`.** The table prints `web (ddg)`, so `--sources web` now works, also in `batch`, in
   `--source`, in Python and in the MCP tool. Receipts still say `ddg`.
 

@@ -209,25 +209,48 @@ def _searched(monkeypatch, *args):
     (["--sourcs=github"], "'--sourcs'", "search 'agent memory' --sources=github"),
     (["--limit=3"], "'--limit'", "search 'agent memory' --max-per-source=3"),
     (["--limit", "3", "python"], "'--limit'", "search 'agent memory python' --max-per-source=3"),
+    (["-n", "5"], "'-n'", "search 'agent memory' --max-per-source=5"),
+    (["-v"], "'-v'", "search 'agent memory'"),
     (["--source=hn", "--max-results=3"], "'--max-results'",
      "search 'agent memory' --sources=hn --max-per-source=3"),
     (["--format=table"], "'--format=table'", "search 'agent memory' --format=table"),
+    (["--format=Table"], "'--format=Table'", "search 'agent memory' --format=table"),
     (["--format", "table"], "'--format'", "search 'agent memory' --format=table"),
-    (["--pretty", "--raw"], "'--pretty'", "search 'agent memory' --pretty"),
-    (["--foo", "--bar=1"], "'--foo', '--bar'", "search 'agent memory'"),
-    # What ``search`` would refuse is not in the command.
-    (["--sources=nonsense"], "'--sources'", "search 'agent memory'"),
-    (["--limit=many"], "'--limit'", "search 'agent memory'"),
-    (["--limit=0"], "'--limit'", "search 'agent memory'"),
-    (["--format=table", "--pretty"], "'--format=table', '--pretty'", "search 'agent memory'"),
+    (["--format=json", "--pretty"], "'--pretty'", "search 'agent memory' --format=json --pretty"),
     (["--help"], "'--help'", "search 'agent memory'"),
+    # All words and limits are kept, and only the option named as unknown goes.
+    (["--sources=hn", "--", "--literal"], "'--sources'", "search 'agent memory --literal' --sources=hn"),
+    (["--format=table", "--list-sources"], "'--format=table', '--list-sources'",
+     "search 'agent memory' --format=table"),
+    (["--source=github", "--bogus"], "'--bogus'", "search 'agent memory' --sources=github"),
+    (["--source", "github", "--bogus"], "'--bogus'", "search 'agent memory' --sources=github"),
+    (["--sources=hn", "--verbose"], "'--sources', '--verbose'", "search 'agent memory' --sources=hn"),
+    (["--out", "/srv/results"], "'--out'", "search 'agent memory'"),
+    (["--sources=hn", "--out", "/srv/results", "python"], "'--sources', '--out'",
+     "search 'agent memory python' --sources=hn"),
+    # No command, because something would be lost or may be a limit.
+    (["--sources=hn", "--limit=0"], "'--sources', '--limit'", None),
+    (["--sources=nonsense"], "'--sources'", None),
+    (["--limit=many"], "'--limit'", None),
+    (["--limit"], "'--limit'", None),
+    (["-n5"], "'-n5'", None),
+    (["--engine=hn"], "'--engine'", None),
+    (["--engine", "hn"], "'--engine'", None),
+    (["--limit", "-3"], "'--limit'", None),
+    (["--pretty", "--raw"], "'--pretty'", None),
+    (["--out=x", "--bogus"], "'--bogus'", None),
+    (["--source=all", "--bogus"], "'--bogus'", None),
+    (["--source=hn", "--sources=github"], "'--sources'", None),
+    (["--format=markdown", "--bogus"], "'--bogus'", None),
+    (["--format=table", "--pretty"], "'--format=table', '--pretty'", None),
 ])
 def test_the_old_form_refuses_an_unknown_option(monkeypatch, capsys, args, named, command):
     code, queries = _searched(monkeypatch, "agent memory", *args)
     captured = capsys.readouterr()
     assert (code, queries, captured.out) == (2, [], "")
     assert f"unknown option {named} after" in captured.err
-    assert captured.err.splitlines()[-1] == f"Run: supersearch {command}"
+    expected = f"Run: supersearch {command}" if command else "See 'supersearch search --help'."
+    assert captured.err.splitlines()[1:] == [expected]
 
 
 def test_the_command_to_run_instead_keeps_a_query_that_begins_with_a_dash(monkeypatch, capsys):
@@ -239,12 +262,25 @@ def test_the_command_to_run_instead_keeps_a_query_that_begins_with_a_dash(monkey
     assert (args.query, args.sources) == ("--save-dev error", "hn")
 
 
+@pytest.mark.parametrize(("args", "last"), [
+    (["asyncio", "--sources", "hn"], "To search for it, run: supersearch search asyncio --sources=hn"),
+    (["asyncio", "--", "--foo"], "To search for it, run: supersearch search 'asyncio --foo'"),
+    (["asyncio", "--engine=hn"], "See 'supersearch search --help'."),
+])
+def test_the_command_for_a_single_word_keeps_everything_too(monkeypatch, capsys, args, last):
+    assert _searched(monkeypatch, *args) == (2, [])
+    assert capsys.readouterr().err.splitlines()[-1] == last
+
+
 @pytest.mark.parametrize(("args", "query"), [
     (["agent memory", "python"], "agent memory python"),
     (["agent memory", "--no-cache", "python", "3"], "agent memory python 3"),
     (["agent memory", "--source", "ddg", "python"], "agent memory python"),
     (["agent memory", "--", "--sources=hn", "--cache-clear"], "agent memory --sources=hn --cache-clear"),
     (["agent memory", "--", "--scrape=github_org"], "agent memory --scrape=github_org"),
+    (["agent memory", "-", "python"], "agent memory - python"),
+    (["agent memory", "-5", "-0.5"], "agent memory -5 -0.5"),
+    (["agent memory", "--", "-n", "5"], "agent memory -n 5"),
     (["--", "--save-dev"], "--save-dev"),
     (["--", "--save-dev", "error"], "--save-dev error"),
     (["--save-dev error"], "--save-dev error"),

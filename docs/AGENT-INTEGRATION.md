@@ -20,7 +20,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-6cc05d78b0ec7c42fa9f5059be18cf43267c290beab3c1efdc5fa5063c947411
+8e3f0b65f9d1dfb58dac58b7f990718ae6d424aabf1540fc9b227ece8f935f54
 ```
 
 | System | Run in the download folder |
@@ -283,8 +283,9 @@ The first argument decides what runs.
 - Text with a space in it, such as `supersearch "sqlite vector search"`, is a
   legacy query. So is a single word with only legacy options after it, such as
   `supersearch asyncio --source=hn`. Further words are added to a query with a space in it.
-- This form refuses an option it does not know, such as `--sources` or `--limit`. It names the option, prints the
-  `supersearch search` command to run instead, exits `2` and searches nothing. Version 0.15.0 and earlier ignore the option.
+- This form refuses an option it does not know, such as `--sources`, `--limit` or `-n`. It names the option, exits `2`
+  and searches nothing. It prints the `supersearch search` command to run instead only if that command keeps
+  everything else you wrote. A lone `-` and a negative number are words. Version 0.15.0 and earlier ignore the option.
 - Everything after `--` is search text, even if it begins with a dash: `supersearch -- --save-dev error`.
 - A `--source` or `--scrape` without a value exits `2`. So does an unknown source name.
 - `--source` with an unavailable source, such as `edgar`, prints the reason, exits `3` and
@@ -720,7 +721,7 @@ fails. A newer build may have a different digest.
 ```sh
 python3 -I -S -c 'import hashlib, pathlib, sys
 digest = hashlib.sha256(pathlib.Path("compare.pyz").read_bytes()).hexdigest()
-sys.exit(0 if digest == "acc69de2482fc1a3b09634dcf3b5a83cecb8fb620ea0ca575e97338ca1b648ce" else "Checksum mismatch")'
+sys.exit(0 if digest == "8dbbd9d8597f0b049bed8bbce5192185a65606d69266d9f117db043d80aca00d" else "Checksum mismatch")'
 ```
 
 For CI, keep the reviewed digest and archive together. Fetching a new checksum

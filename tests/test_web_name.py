@@ -37,3 +37,10 @@ def test_python_callers_can_name_web():
 def test_web_and_ddg_are_the_same_source():
     with pytest.raises(ValueError, match="duplicates"):
         fanout_search("q", sources=["web", "ddg"])
+
+
+def test_search_all_asks_web_and_ddg_once(monkeypatch):
+    asked, statuses = [], []
+    monkeypatch.setattr(DuckDuckGoSearch, "search", lambda *_a, **_k: asked.append(1) or [])
+    sources.search_all("q", sources=["web", "ddg"], source_statuses=statuses)
+    assert len(asked) == 1 and [s["name"] for s in statuses] == ["ddg"]

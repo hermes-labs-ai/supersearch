@@ -621,7 +621,7 @@ The older positional command `supersearch "query"` remains for compatibility,
 but it reranks and summarizes through local-model-oriented code and is not the
 Product V1 entry point. A bare word or a typo such as `supersearch serach foo` exits 2.
 A single word followed only by legacy options still starts a search.
-An option this form does not know, such as `--sources`, also exits 2, and the message shows the command to run instead.
+An option this form does not know, such as `--sources`, also exits 2. The message names it and, where possible, shows the command to run instead.
 [How the first argument is read](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/AGENT-INTEGRATION.md#commands-and-legacy-queries).
 
 ## What it refuses to claim

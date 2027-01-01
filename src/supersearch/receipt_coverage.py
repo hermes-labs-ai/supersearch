@@ -203,7 +203,9 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         if args.receipt == "-":
-            receipt = json.load(sys.stdin)
+            # As strict as for a file. Text mode can let bytes through that are not UTF-8.
+            data = getattr(sys.stdin, "buffer", sys.stdin).read()
+            receipt = json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
         else:
             with Path(args.receipt).open(encoding="utf-8") as stream:
                 receipt = json.load(stream)

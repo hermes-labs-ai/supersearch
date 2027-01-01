@@ -1492,7 +1492,7 @@ def search_all(
     if sources is None:
         sources = ["ddg", "hn", "github", "twitter"]
 
-    sources = [source_name(name) for name in sources]
+    sources = list(dict.fromkeys(source_name(name) for name in sources))
     requested_sources = list(sources)
     smap = _source_map()
     jobs = [(name, smap[name]) for name in sources if name in smap]
