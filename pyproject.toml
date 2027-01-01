@@ -46,6 +46,7 @@ test = [
 ]
 
 [project.urls]
+Demo = "https://hermes-labs-ai.github.io/supersearch/START.html"
 Funding = "https://github.com/sponsors/hermes-labs-ai"
 Homepage = "https://hermes-labs.ai/supersearch"
 Repository = "https://github.com/hermes-labs-ai/supersearch"
