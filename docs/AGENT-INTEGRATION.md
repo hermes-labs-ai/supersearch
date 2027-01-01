@@ -177,6 +177,38 @@ Queries go to the selected services, as they do from the CLI. See
 [privacy](PRIVACY-COST.md). Set `GITHUB_TOKEN`, `SUPERSEARCH_CACHE_DIR` and other
 settings in the app's `env` option for the server.
 
+## GitHub Copilot CLI
+
+Use the skill to check which sources answered a public query. Copilot CLI
+loads the instructions. You also need the SuperSearch CLI or
+[uv](https://docs.astral.sh/uv/) to run the search.
+
+For a direct trial with Copilot CLI 1.0.129, check `copilot skill list` first.
+If `supersearch` is already enabled, skip the install. GitHub is phasing out
+direct installs, so check the [Hermes Labs catalog](https://github.com/hermes-labs-ai/plugins)
+for marketplace availability on newer clients.
+
+```sh
+copilot plugin install hermes-labs-ai/supersearch
+copilot skill list
+```
+
+Look for the enabled `supersearch` plugin skill. To try its workflow in
+a new directory, run the following in a POSIX shell. The first command
+can download packages and sends the query to Hacker News and GitHub.
+Use only public terms. The second reads the saved receipt locally.
+
+```sh
+uvx --from hermes-supersearch==0.14.0 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
+uvx --offline --from hermes-supersearch==0.14.0 supersearch receipt-coverage receipt.json
+```
+
+Check each source's `status` alongside `result_count`. A completed source
+with zero hits found no matches. A failed source with zero hits left a gap.
+Read the original receipt for links and diagnostics. To remove the direct
+trial, run `copilot plugin uninstall supersearch` and check `copilot skill list`
+again.
+
 ## Oh My Pi
 
 If you already use the Hermes Labs catalog plugin, check which copy loads
