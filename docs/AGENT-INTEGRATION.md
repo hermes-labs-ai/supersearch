@@ -177,6 +177,43 @@ Queries go to the selected services, as they do from the CLI. See
 [privacy](PRIVACY-COST.md). Set `GITHUB_TOKEN`, `SUPERSEARCH_CACHE_DIR` and other
 settings in the app's `env` option for the server.
 
+## GitHub Copilot CLI
+
+Use the skill to check which sources answered a public query. Copilot CLI
+loads the instructions. You also need the SuperSearch CLI or
+[uv](https://docs.astral.sh/uv/) to run the search.
+
+Check `copilot skill list` first. If `supersearch` is already enabled, skip
+the install. Otherwise use the repository marketplace. Skip the first
+command if you already registered it.
+
+```sh
+copilot plugin marketplace add hermes-labs-ai/supersearch
+copilot plugin install supersearch@supersearch
+copilot skill list
+```
+
+Look for the enabled `supersearch` plugin skill. To try its workflow in
+a new directory, run the following in a POSIX shell. The first command
+can download packages and sends the query to Hacker News and GitHub.
+Use only public terms. If set, `GITHUB_TOKEN` authenticates the GitHub
+request. See [privacy and cost](PRIVACY-COST.md). The second command reads
+the saved receipt locally.
+
+```sh
+uvx --from hermes-supersearch==0.14.0 supersearch search 'Python typing' --sources hn,github --deadline 8 --max-per-source 2 > receipt.json
+uvx --offline --from hermes-supersearch==0.14.0 supersearch receipt-coverage receipt.json
+```
+
+Check each source's `status` alongside `result_count`. A completed source
+with zero hits found no matches. A failed or timed-out source left a gap.
+Exit code 3 means retrieval was unavailable. The search still writes a receipt.
+Read the original receipt for links and diagnostics.
+
+To remove this copy, run `copilot plugin uninstall supersearch@supersearch`
+and check `copilot skill list` again. If you added the marketplace just for
+this trial, run `copilot plugin marketplace remove supersearch`.
+
 ## Oh My Pi
 
 If you already use the Hermes Labs catalog plugin, check which copy loads
