@@ -18,14 +18,16 @@ hn            completed   3
 github        completed   3
 arxiv         failed      0   arXiv search error: HTTPSConnectionPool(...timed out. (connect timeout=10)'))
 
-partial: 9 results. Incomplete, because of: arxiv.
-
 1. [ddg] Introducing sqlite-vec v0.1.0: a vector search SQLite extension that...
    https://alexgarcia.xyz/blog/2024/sqlite-vec-stable-release/index.html
+
+...
+
+partial: 9 results. Incomplete, because of: arxiv.
 ```
 
 This is a [recorded search](https://raw.githubusercontent.com/hermes-labs-ai/supersearch/v0.13.0/product_evaluation/results/live-final/Q2.serial.json)
-from July 2026, printed by the code of 0.15.0. The long arXiv reason is shortened here, and eight more results follow.
+from July 2026, printed by the code of 0.15.0. The long arXiv reason is shortened here, and eight more results are left out.
 
 ## Install and search
 
@@ -46,13 +48,15 @@ JSON, which also has the snippets. If you have
 uvx hermes-supersearch==0.15.0 search "SQLite vector search extension sqlite-vec" --format table
 ```
 
-**Looking up an error message?** Name the optional source `github-issues`, new in 0.15.0:
-
-```bash
-supersearch search "TypeError: Client.__init__() got an unexpected keyword argument 'proxies'" --sources github-issues --format table
-```
+**Looking up an error message?** Name the optional source `github-issues`, new in 0.15.0.
 
 **Your text goes to GitHub.** Remove paths, names and keys from it first, because SuperSearch does not do that for you.
+Leave out line numbers too, because GitHub also matches them with issue numbers.
+
+```bash
+supersearch search "ReferenceError: require is not defined in ES module scope, you can use import instead" --sources github-issues --format table
+```
+
 It sends the words without most punctuation, at most 200 characters, and shows exactly what it sent. Titles say
 whether an issue is open or closed, and pull requests are left out. It needs no login and uses none. Without one,
 GitHub allows about ten searches a minute. After that the source is `failed`, with the time to try again if GitHub gives it.
@@ -66,7 +70,8 @@ questions on January 1, 2027. One AI reviewer judged them from title and body:
 | General questions | 7 of 10 | 5 of 10 |
 
 An issue with the same error, with or without a fix, came up for 9 of the 10 error texts. For the questions only 18 of
-50 issues were useful, against 23 of 28 repositories.
+50 issues were useful, against 23 of 28 repositories. The sample is small, and the same reviewer also chose the error texts and
+built the source.
 
 The package is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/). Both `supersearch`
 and `hermes-supersearch` run the same CLI. The second name lets `uvx` run the package directly.

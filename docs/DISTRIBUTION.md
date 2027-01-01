@@ -197,7 +197,7 @@ published version's provenance details on the [npm package page](https://www.npm
 ## 0.15.0
 
 - **New: a table to read.** `supersearch search "your query" --format table` prints a line for each source
-  with its status, its count and why it failed, then the title and link of each result. The README
+  with its status, its count and why it failed, then the title and link of each result, and last whether the search was complete. The README
   showed such a table before, but no command printed it. Control and invisible formatting characters are
   removed from text, and percent-encoded in links.
   [What it prints and leaves out](AGENT-INTEGRATION.md#cli-contract).

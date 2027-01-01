@@ -58,17 +58,17 @@ HIT = [SearchResult("A title", "https://a.example/", "")]
 def test_the_table_in_the_readme_is_what_the_command_prints():
     printed = format_table(RECORDED).splitlines()
     block = (ROOT / "README.md").read_text("utf-8").split("```text\n")[1].split("\n```")[0].splitlines()
-    assert block[:3] == printed[:3]
+    assert block[:3] == printed[:3] and block[-4:] == ["", "...", *printed[-2:]]
     start, _, end = block[3].partition("...")  # The README leaves out the middle of the long reason.
     assert printed[3].startswith(start) and printed[3].endswith(end) and len(start) > 30 and len(end) > 30
-    assert block[4:] == printed[4:4 + len(block) - 4] and len(block) > 8
+    assert block[4:-4] == printed[4:4 + len(block) - 8] and len(block) == 11
 
 
 def test_a_failed_source_shows_its_reason_and_the_sum_says_it_is_incomplete():
     lines = format_table(RECORDED).splitlines()
     assert lines[3].startswith("arxiv         failed      0   arXiv search error:")
     assert RECORDED["sources"][3]["diagnostics"][0] in lines[3]
-    assert lines[5] == "partial: 9 results. Incomplete, because of: arxiv."
+    assert lines[-1] == "partial: 9 results. Incomplete, because of: arxiv."
     for result in RECORDED["results"]:
         assert f"{result['rank']}. [{result['sources'][0]}] {result['title']}" in lines
         assert f"   {result['url']}" in lines
@@ -116,7 +116,7 @@ def test_no_text_from_the_web_can_steer_the_terminal(monkeypatch, capsys, text):
 
 def test_a_link_with_control_characters_keeps_its_target():
     printed = format_table(_receipt([("t", "https://a.example/\x1b[2Jé\u202e")], hn=("completed", 1, [])))
-    assert printed.endswith("\n   https://a.example/%1B[2Jé%E2%80%AE")
+    assert "\n   https://a.example/%1B[2Jé%E2%80%AE\n" in printed
 
 
 def test_what_a_source_did_is_not_hidden():
@@ -131,12 +131,26 @@ def test_what_a_source_did_is_not_hidden():
     ]
 
 
+@pytest.mark.parametrize("path", ["", "u" * 5000])
+@pytest.mark.parametrize("reason", ["down", "why " * 1500])
+def test_the_last_screen_says_that_a_source_failed(monkeypatch, capsys, path, reason):
+    url = f"https://a.example/{path}"
+    args = _fake(monkeypatch, hn=[SearchResult("A title", url, "")], arxiv=reason)
+    assert search_cli.main([*args, "--format", "table"]) == 0
+    out = capsys.readouterr().out
+    rows = [line[i:i + 80] for line in out.splitlines() for i in range(0, max(1, len(line)), 80)]
+    assert rows[-24:][-1] == "partial: 1 result. Incomplete, because of: arxiv."
+    assert rows[0].startswith("hn  ") and f"   {url}\n" in out
+    search_cli.main(args)
+    assert json.loads(capsys.readouterr().out)["results"][0]["url"] == url
+
+
 def test_long_and_missing_titles():
     lines = format_table(_receipt([("t" * 5000, "https://a.example/" + "u" * 5000), (" ", "https://b.example/")],
                                   hn=("completed", 2, []))).splitlines()
-    assert lines[4] == "1. [hn] " + "t" * 200 + "…"
-    assert lines[5].endswith("u" * 5000)  # A link is never cut.
-    assert lines[7] == "2. [hn] (no title)"
+    assert lines[2] == "1. [hn] " + "t" * 200 + "…"
+    assert lines[3].endswith("u" * 5000)  # A link is never cut.
+    assert lines[5] == "2. [hn] (no title)"
 
 
 def test_a_terminal_without_utf8_gets_no_crash(monkeypatch):

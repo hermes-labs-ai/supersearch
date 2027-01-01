@@ -265,7 +265,7 @@ supersearch search "<literal query>" \
 - no progress text or Markdown is mixed into stdout.
 
 `--format table` (0.15.0 or later) prints the same search for a person: a line for each source with its
-status, its count and why it failed, then the title and link of each result. Exit codes are the same. Control and
+status, its count and why it failed, then the title and link of each result, and in the last line whether the search was complete. Exit codes are the same. Control and
 invisible formatting characters are removed from all text, and percent-encoded in links. Titles are
 cut at 200 characters, and snippets are left out. The reasons are in the table, so nothing else goes to stderr unless the request is
 wrong. Programs should read the JSON, because the layout of the table can change. The option does not

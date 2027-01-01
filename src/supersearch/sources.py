@@ -549,6 +549,13 @@ class GitHubIssuesSearch:
                     "GitHub search incomplete: GitHub stopped at its own time limit, "
                     "so matches may be missing"
                 )
+            numbers = set(re.findall(r"\d+", words))
+            found = [str(item.get("number")) for item in items if isinstance(item, dict)]
+            if found and numbers.issuperset(found):
+                report(
+                    "GitHub matched only a number in your text with the numbers of issues, so these are "
+                    "probably unrelated. Remove line numbers and ports, and search again"
+                )
             return _read_rows(items, self._read)
         except Exception as e:
             report(f"GitHub issue search error: {e}")

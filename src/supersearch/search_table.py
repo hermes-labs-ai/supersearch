@@ -50,7 +50,10 @@ def _summary(receipt: dict[str, Any]) -> str:
 
 
 def format_table(receipt: dict[str, Any]) -> str:
-    """One line for each source, one that sums up, then title and link of each result."""
+    """One line for each source, then title and link of each result, then one line that sums up.
+
+    The sum comes last, because a long link can push everything above it off the screen.
+    """
     names = [LABELS.get(source["name"], source["name"]) for source in receipt["sources"]]
     width = max(12, *map(len, names)) + 2
     lines = []
@@ -58,7 +61,6 @@ def format_table(receipt: dict[str, Any]) -> str:
         first, *more = _notes(source, receipt["query"]) or [""]
         row = f"{name:<{width}}{source['status']:<12}{source['result_count']:<4}{first}"
         lines += [row.rstrip(), *(" " * (width + 16) + note for note in more)]
-    lines += ["", _summary(receipt)]
     for result in receipt["results"]:
         title = _clean(result["title"]) or "(no title)"
         if len(title) > TITLE_CHARS:
@@ -66,4 +68,4 @@ def format_table(receipt: dict[str, Any]) -> str:
         lines += [
             "", f"{result['rank']}. [{', '.join(result['sources'])}] {title}", f"   {_link(result['url'])}"
         ]
-    return "\n".join(lines)
+    return "\n".join([*lines, "", _summary(receipt)])

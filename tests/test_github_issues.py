@@ -92,6 +92,28 @@ def test_open_or_closed_is_shown(monkeypatch, fields, title):
     assert receipt["results"][0]["snippet"].startswith("4 comments | ")
 
 
+@pytest.mark.parametrize(("text", "numbers", "status"), [
+    ("it breaks at line 4312", [4312], "degraded"),
+    ("it breaks at app.py:12 and port 4312", [12, 4312], "degraded"),
+    ("it breaks at line 4312", [7], "completed"),
+    ("it breaks at line 4312", [4312, 7], "completed"),  # A real match is among them.
+    ("it breaks", [1], "completed"),
+])
+def test_matches_of_a_mere_number_are_not_ok(monkeypatch, capsys, text, numbers, status):
+    _github(monkeypatch, body={"total_count": 9, "items": [ISSUE | {"number": n} for n in numbers]})
+    _, leg = _leg(text)
+    assert leg["status"] == status and leg["result_count"] == len(numbers)
+    warning = (
+        "GitHub matched only a number in your text with the numbers of issues, so these are "
+        "probably unrelated. Remove line numbers and ports, and search again"
+    )
+    assert leg["diagnostics"] == ([warning] if status == "degraded" else [])
+    search_cli.main([text, "--sources", "github-issues", "--format", "table"])
+    out = capsys.readouterr().out
+    assert (warning in out.splitlines()[0]) == (status == "degraded")
+    assert out.splitlines()[-1].startswith("partial: " if status == "degraded" else "ok: ")
+
+
 def test_no_login_is_ever_sent(monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "stub-token")
     ((_, options),) = (_github(monkeypatch), _leg())[0]
