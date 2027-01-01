@@ -16,7 +16,7 @@ from typing import Any
 from .diagnostics import report
 from .product import DEFAULT_SOURCES, _receipt_status, _validate, search
 from .receipt_coverage import MAX_QUERIES
-from .sources import DEFAULT_PARALLEL_TIMEOUT
+from .sources import DEFAULT_PARALLEL_TIMEOUT, source_name
 
 MAX_WORKERS = 4
 RANK_CONSTANT = 60
@@ -77,7 +77,7 @@ def batch_search(
         raise ValueError(f"batch requires between 1 and {MAX_QUERIES} queries")
     if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
         raise ValueError(f"workers must be between 1 and {MAX_WORKERS}")
-    requested = list(DEFAULT_SOURCES if sources is None else sources)
+    requested = [source_name(name) for name in (DEFAULT_SOURCES if sources is None else sources)]
     for query in queries:
         _validate(query, requested, max_per_source, deadline_seconds)
     normalized = [query.strip() for query in queries]

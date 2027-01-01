@@ -12,6 +12,7 @@ import sys
 
 from . import __version__
 from .product import DEFAULT_SOURCES, available_sources, search, unavailable_sources
+from .receipt_coverage import ReceiptError, receipt_problem
 from .search_table import format_table
 
 
@@ -27,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sources",
         default=",".join(DEFAULT_SOURCES),
-        help="comma-separated source names (default: %(default)s). Name github-issues to look up an "
+        help="comma-separated source names (default: %(default)s; web is another name for ddg). Name github-issues to look up an "
         "error message, not a general question: its first five results held the same error for 9 of 10 "
         "error texts and a cause or fix for 6 (January 1, 2027, judged by one AI reviewer from title and "
         "body). Your text goes to GitHub, so remove paths, names and keys first",
@@ -70,7 +71,7 @@ def _unique_fields(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError("duplicate JSON key")
+            raise ReceiptError("a field appears twice in one object")
         result[key] = value
     return result
 
@@ -82,7 +83,7 @@ def _read_receipt(path: str) -> dict:
         with Path(path).open("rb") as stream:
             data = stream.read(MAX_RECEIPT_BYTES + 1)
     if len(data) > MAX_RECEIPT_BYTES:
-        raise ValueError("receipt too large")
+        raise ReceiptError(f"it is larger than {MAX_RECEIPT_BYTES} bytes")
     return json.loads(data.decode("utf-8"), object_pairs_hook=_unique_fields)
 
 
@@ -140,7 +141,8 @@ def main(
                 status = 3 if receipt["status"] == "unavailable" else 0
         except (OSError, ValueError, RecursionError) as exc:
             if args.screen or offline:
-                print("Unable to screen this search receipt.", file=errors)
+                why = f" {receipt_problem(exc, args.screen_receipt)}" if offline else ""
+                print(f"Unable to screen this search receipt.{why}", file=errors)
             elif isinstance(exc, ValueError):
                 print(f"supersearch search: {exc}", file=errors)
             else:

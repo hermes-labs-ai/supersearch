@@ -84,7 +84,7 @@ Web results are saved on this computer and reused for 24 hours."""
 def input_schema() -> dict[str, Any]:
     # Only public sources. searxng asks a server that the user runs, by default on this computer.
     left_out = {"searxng", *product.unavailable_sources()}
-    sources = [name for name in product.available_sources() if name not in left_out]
+    sources = [name for name in product.available_sources() if name not in left_out] + ["web"]
     return {
         "type": "object",
         "properties": {
@@ -101,7 +101,7 @@ def input_schema() -> dict[str, Any]:
                 "uniqueItems": True,
                 "default": list(product.DEFAULT_SOURCES),
                 "description": (
-                    "Sources to search. ddg is the web, hn is Hacker News. github-issues looks up "
+                    "Sources to search. ddg, also called web, is the web, hn is Hacker News. github-issues looks up "
                     "an error message, not a general question. Remove paths, names and keys from "
                     "the text first. "
                     "Keep the default unless the task needs specific sources."

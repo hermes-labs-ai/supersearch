@@ -1,9 +1,12 @@
 """CLI entry point for SuperSearch."""
 
+from contextlib import redirect_stderr, redirect_stdout
 import difflib
+from io import StringIO
 import sys
 import json
 import os
+import re
 import shlex
 from typing import Any
 from . import __version__
@@ -71,9 +74,17 @@ LEGACY_FLAGS = {
     "--expand", "-e", "--no-cache", "--intelligence",
 }
 LEGACY_OPTIONS = ("--out=", "--source=", "--format=", "--scrape=")
+# The only options that a suggested command carries over, with their name in ``supersearch search``.
+CARRIED_OPTIONS = {
+    "--source": "--sources", "--sources": "--sources", "--format": "--format", "--deadline": "--deadline",
+    "--max-per-source": "--max-per-source", "--max-results": "--max-per-source",
+    "--limit": "--max-per-source", "-n": "--max-per-source",
+}
+CARRIED_FLAGS = ("--pretty", "--screen")
+SEARCH_HELP = "See 'supersearch search --help'."
 
 
-def _unknown_command(args: list[str]) -> str | None:
+def _unknown_command(args: list[str], literal: list[str]) -> str | None:
     """Explain why these arguments are not a legacy search, or return None if they are one.
 
     A first argument with a space in it is a quoted query. A single word is a query only with
@@ -83,7 +94,7 @@ def _unknown_command(args: list[str]) -> str | None:
     word, rest = args[0], args[1:]
     if len(word.split()) > 1 or any(arg.startswith("--scrape=") for arg in rest):
         return None
-    others = []
+    others = list(literal)
     has_option = False
     skip = False
     for arg in rest:
@@ -106,10 +117,71 @@ def _unknown_command(args: list[str]) -> str | None:
     else:
         hint = "Run 'supersearch --help' for the commands."
     lines = [f"supersearch: unknown command {word!r}. {hint}"]
-    query = " ".join([word, *(arg for arg in others if not arg.startswith("-"))]).strip()
-    if query and not (close and others):
-        lines.append(f"To search for it, run: supersearch search {shlex.quote(query)}")
+    if word.strip() and not (close and others):
+        command = _read_short_form(args, literal)[2]
+        lines.append(f"To search for it, run: {command}" if command else SEARCH_HELP)
     return "\n".join(lines)
+
+
+def _search_command(query: str, options: list[str]) -> str | None:
+    """The ``supersearch search`` command for this, or None if that command would refuse it."""
+    from .product import _validate
+    from .search_cli import build_parser
+    from .sources import source_name
+
+    # A query that begins with a dash has to follow "--".
+    words = [*options, "--", query] if query.startswith("-") else [query, *options]
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            args = build_parser().parse_args(words)
+        names = [source_name(name.strip()) for name in args.sources.split(",") if name.strip()]
+        _validate(query, names, args.max_per_source, args.deadline)
+    except (SystemExit, ValueError):
+        return None
+    if args.format == "table" and (args.pretty or args.screen):
+        return None
+    return shlex.join(["supersearch", "search", *words])
+
+
+def _is_word(arg: str) -> bool:
+    """A lone dash and a negative number are words, every other argument with a dash is an option."""
+    return not arg.startswith("-") or arg == "-" or re.fullmatch(r"-\d+(\.\d+)?", arg) is not None
+
+
+def _read_short_form(args: list[str], literal: list[str]) -> tuple[str, list[str], str | None]:
+    """Return the query of ``supersearch 'two words' ...``, its unknown options, and a command to run instead.
+
+    There is a command only if every argument is a word or one of the options that it carries
+    over. With anything else, such as an option added later, there is none: what would be left
+    out could be a limit or a folder.
+    """
+    words, unknown, options = [args[0]], [], []
+    complete = True
+    rest = args[1:]
+    while rest:
+        arg = rest.pop(0)
+        name, equals, value = arg.partition("=")
+        if _is_word(arg):
+            words.append(arg)
+            continue
+        legacy = arg == "--source" or arg in LEGACY_FLAGS or arg.startswith(LEGACY_OPTIONS)
+        if arg.lower() == "--format=table":
+            unknown.append(arg)
+        elif not legacy:
+            unknown.append(name)
+        if name in CARRIED_OPTIONS:
+            if not equals and rest and _is_word(rest[0]):
+                value = rest.pop(0)
+            options.append(f"{CARRIED_OPTIONS[name]}={value.lower() if name == '--format' else value}")
+        elif arg in CARRIED_FLAGS:
+            options.append(arg)
+        else:
+            complete = False
+    names = [option.partition("=")[0] for option in options]
+    query = " ".join([*words, *literal])
+    if not complete or len(names) != len(set(names)):
+        return query, unknown, None
+    return query, unknown, _search_command(query, options)
 
 
 def _option_without_value(args: list[str]) -> str | None:
@@ -153,7 +225,7 @@ def main():
             "\n       supersearch search --screen-receipt <receipt.json|-> [--pretty]"
             "\n       supersearch batch '<query>' ['<query>' ...] [--deadline SECONDS]"
             "\n       supersearch verify '<claim>' [--json] [--max-sources=N] [--deep] [--no-gates]"
-            "\n       supersearch '<two or more words>' [legacy options]"
+            "\n       supersearch '<two or more words>' [more words] [legacy options] [-- words that begin with -]"
             "\n       legacy: [--deep] [--raw] [--out=<dir>]"
             " [--source=<name>] [--summarize] [--local] [--no-cache]"
             " [--expand] [--cache-clear] [--self-improve]"
@@ -204,19 +276,26 @@ def main():
 
         sys.exit(mcp_main(sys.argv[2:]))
 
+    # Everything after "--" is a search word, even if it looks like an option.
+    args, literal = sys.argv[1:], []
+    if "--" in args:
+        end = args.index("--")
+        if not any(arg.startswith("--scrape=") for arg in args[:end]):  # A scraper reads its own options.
+            args, literal = args[:end], args[end + 1 :]
+
     # Admin one-shots
-    if "--cache-clear" in sys.argv:
+    if "--cache-clear" in args:
         from . import cache as _cache
 
         n = _cache.clear()
         print(f"Cleared {n} cache entries")
         sys.exit(0)
 
-    if "--self-improve" in sys.argv:
+    if "--self-improve" in args:
         from .self_improve import run_self_improve
 
         out_path = "~/.local/state/supersearch/self-improve.md"
-        for arg in sys.argv[1:]:
+        for arg in args:
             if arg.startswith("--out="):
                 out_path = arg.split("=", 1)[1]
         print("🧠 SuperSearch self-improvement run starting...")
@@ -232,22 +311,32 @@ def main():
                 print(f"  • {label}  ({len(result['triggers'][label])} sources)")
         sys.exit(0)
 
-    if problem := _option_without_value(sys.argv[2:]) or _unknown_command(sys.argv[1:]):
-        print(problem, file=sys.stderr)
-        sys.exit(2)
+    query = " ".join([*args[:1], *literal])
+    if args or not " ".join(literal).strip():
+        problem = _option_without_value(args[1:]) or _unknown_command(args or ["--"], literal)
+        if not problem and not any(arg.startswith("--scrape=") for arg in args[1:]):
+            query, unknown, command = _read_short_form(args, literal)
+            if unknown:
+                named = ", ".join(repr(name) for name in dict.fromkeys(unknown))
+                problem = (
+                    f"supersearch: unknown option {named} after a query without a command. "
+                    f"Nothing was searched.\n{f'Run: {command}' if command else SEARCH_HELP}"
+                )
+        if problem:
+            print(problem, file=sys.stderr)
+            sys.exit(2)
 
-    query = sys.argv[1]
-    do_summarize = "--summarize" in sys.argv or "-s" in sys.argv
-    use_local = "--local" in sys.argv or "-l" in sys.argv
-    do_deep = "--deep" in sys.argv or "-d" in sys.argv
-    do_raw = "--raw" in sys.argv or "-r" in sys.argv
-    use_cache = "--no-cache" not in sys.argv
-    do_expand = "--expand" in sys.argv or "-e" in sys.argv
-    do_intelligence = "--intelligence" in sys.argv
+    do_summarize = "--summarize" in args or "-s" in args
+    use_local = "--local" in args or "-l" in args
+    do_deep = "--deep" in args or "-d" in args
+    do_raw = "--raw" in args or "-r" in args
+    use_cache = "--no-cache" not in args
+    do_expand = "--expand" in args or "-e" in args
+    do_intelligence = "--intelligence" in args
     raw_dir = None
     scrape_target = None
     output_format = "json"
-    for arg in sys.argv[2:]:
+    for arg in args[1:]:
         if arg.startswith("--out="):
             raw_dir = arg.split("=", 1)[1]
         elif arg.startswith("--scrape="):
@@ -286,12 +375,15 @@ def main():
         sys.exit(result.returncode)
 
     # Source selection: --source hn / --source=github / --source all. The last one counts.
+    from .sources import source_name
+
     source = "multi"
-    for index, arg in enumerate(sys.argv[2:], 2):
+    for index, arg in enumerate(args):
         if arg.startswith("--source="):
             source = arg.split("=", 1)[1]
         elif arg == "--source":
-            source = sys.argv[index + 1]
+            source = args[index + 1]
+    source = source_name(source)
     _refuse_source(source)
 
     print(f"🔍 Searching for: {query} [{source}]\n")

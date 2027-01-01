@@ -205,6 +205,7 @@ tests/test_portable_reading_list.py
 tests/test_product.py
 tests/test_public_demo.py
 tests/test_public_export.py
+tests/test_receipt_problems.py
 tests/test_rerank.py
 tests/test_research.py
 tests/test_research_cli.py
@@ -226,3 +227,4 @@ tests/test_verify_nli.py
 tests/test_verify_pipeline_audit.py
 tests/test_verify_retrieval.py
 tests/test_verify_scaffold.py
+tests/test_web_name.py
