@@ -62,7 +62,7 @@ def offline(monkeypatch):
     fixtures = {
         "github": (
             "https://api.github.com/search/repositories",
-            {"items": [{"html_url": GITHUB, "description": "library"}]},
+            {"items": [{"html_url": GITHUB, "description": "library", "private": False}]},
             200,
         ),
         "hn": ("https://hn.algolia.com/api/v1/search", {"hits": [{"objectID": "42"}]}, 200),
@@ -125,9 +125,10 @@ def test_interleave_cap_dedupe_and_preview(offline):
             "html_url": GITHUB,
             "full_name": "One\n\u202e<script>",
             "description": "<ignore>\n" + "a" * 1000,
+            "private": False,
         },
-        {"html_url": GITHUB},
-    ] + [{"html_url": GITHUB + str(i)} for i in range(12)]
+        {"html_url": GITHUB, "private": False},
+    ] + [{"html_url": GITHUB + str(i), "private": False} for i in range(12)]
     provider = SuperSearch(QUERY)
     hits = provider.search(max_results=100)
     assert len(hits) == len({r["href"] for r in hits}) == 10
@@ -138,10 +139,17 @@ def test_interleave_cap_dedupe_and_preview(offline):
     assert provider.search(max_results=1) == hits[:1]
 
 
+def test_private_repository_is_not_returned(offline):
+    # Since SuperSearch 0.14.0 only repositories marked as public are returned.
+    _, data, _ = offline["github"]
+    data["items"].append({"html_url": GITHUB + "-private", "private": True})
+    assert [row["href"] for row in SuperSearch(QUERY, ["github.com"]).search()] == [GITHUB]
+
+
 def test_invalid_links_cannot_escape_domain_filter(offline):
     _, data, _ = offline["github"]
     data["items"] = [
-        {"html_url": url}
+        {"html_url": url, "private": False}
         for url in (
             "https://github.com.evil.invalid/a/b",
             "https://github.com@evil.invalid/a/b",

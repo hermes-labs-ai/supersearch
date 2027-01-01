@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from supersearch import SearchResult, fanout_search, product, sources
 
-RELEASE = "0.11.1"
+RELEASE = "0.14.0"
 K = 3
 STOP = frozenset(["a", "an", "at", "by", "find", "for", "from", "in", "is", "of", "on", "the", "to", "which", "with"])
 
