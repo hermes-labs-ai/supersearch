@@ -20,7 +20,7 @@ Before extracting, check the ZIP against this SHA-256 from the reviewed source.
 Stop if the digest differs.
 
 ```text
-9ef1fa6c81900e82196834cff355a6e6879e96b047f7e0a43183bba906a0eb20
+022d8ecbc152fa00127b2bd6f14bdf5cf95d6f0034ac7f949a4d970223d07c25
 ```
 
 | System | Run in the download folder |
@@ -435,7 +435,7 @@ POSIX shell, stop if this command fails.
 ```sh
 node -e 'const bytes = require("node:fs").readFileSync("reading-list.mjs")
 const digest = require("node:crypto").createHash("sha256").update(bytes).digest("hex")
-if (digest !== "04c97a75ed1098fd3272195ad92d58b2bdc224c2583722e27ee9fb9cd1e08717") throw Error("Checksum mismatch")
+if (digest !== "ecdd2b74fc60b9865ed191b4d5993fd5c7fdae4645d1746cc903229460d8dc08") throw Error("Checksum mismatch")
 console.log("Verified", digest)'
 ```
 
@@ -716,7 +716,7 @@ fails. A newer build may have a different digest.
 ```sh
 python3 -I -S -c 'import hashlib, pathlib, sys
 digest = hashlib.sha256(pathlib.Path("compare.pyz").read_bytes()).hexdigest()
-sys.exit(0 if digest == "c517bb97e429ad6fe9ec7aa4b53b5b3b3472adeaede436a33c551d2a0c48c983" else "Checksum mismatch")'
+sys.exit(0 if digest == "3d628f5173dd382a45b925fcfe57f6cc29cb6c92f25d48a178097fc918117822" else "Checksum mismatch")'
 ```
 
 For CI, keep the reviewed digest and archive together. Fetching a new checksum

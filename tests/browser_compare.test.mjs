@@ -298,7 +298,7 @@ test("CLI providers keep completed zeroes, degraded hits and diagnostics separat
   const names = [
     "ddg", "hn", "github", "arxiv", "semantic_scholar", "twitter", "x", "searxng",
     "marginalia", "wiby", "qwant", "ecosia", "startpage", "eurlex", "lexology",
-    "ssrn", "github_deep", "opencorp", "edgar",
+    "ssrn", "github_deep", "opencorp", "edgar", "github-issues",
   ];
   const after = cli();
   after.sources = names.map(name => ({

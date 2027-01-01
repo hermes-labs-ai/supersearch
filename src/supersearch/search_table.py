@@ -31,8 +31,9 @@ def _notes(source: dict[str, Any], query: str) -> list[str]:
     if source.get("from_cache"):
         notes.append(f"from the local cache, saved {source.get('cached_at')}")
     sent = source.get("query_sent")
-    if not source["result_count"] and sent and sent != query:
-        notes.append(f"searched only for: {_clean(sent)}")
+    show_text = not source["result_count"] or source["name"] == "github-issues"
+    if show_text and sent and sent != query:
+        notes.append(f"text sent: {_clean(sent)}")
     return notes
 
 

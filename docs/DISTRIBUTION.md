@@ -202,6 +202,13 @@ published version's provenance details on the [npm package page](https://www.npm
   removed from text, and percent-encoded in links.
   [What it prints and leaves out](AGENT-INTEGRATION.md#cli-contract).
 
+- **New: look up an error message in GitHub issues.** The source `github-issues` runs only when you name it in
+  `--sources`. It is for error messages, not for general questions.
+  [How often it helped, and what to remove from your text first](../README.md#install-and-search).
+- **Saved receipts:** `receipt-coverage`, the comparison page and the downloads accept the new source name.
+  Older receipts work as before. Version 0.14.0 and earlier, and older copies of the downloads, reject a
+  receipt that contains `github-issues`.
+
 JSON stays the default. Its content, the receipt format and the exit codes are unchanged.
 
 ## 0.14.0

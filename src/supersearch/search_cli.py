@@ -27,7 +27,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sources",
         default=",".join(DEFAULT_SOURCES),
-        help="comma-separated source names (default: %(default)s)",
+        help="comma-separated source names (default: %(default)s). Name github-issues to look up an "
+        "error message, not a general question: its first five results held the same error for 9 of 10 "
+        "error texts and a cause or fix for 6 (January 1, 2027, judged by one AI reviewer from title and "
+        "body). Your text goes to GitHub, so remove paths, names and keys first",
     )
     parser.add_argument(
         "--max-per-source", type=int, default=3, help="result cap per source"

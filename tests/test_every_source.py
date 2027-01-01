@@ -28,6 +28,8 @@ JSON_SOURCES = {
     # source: (the answer that holds these rows, one good row)
     "hn": (lambda rows: {"hits": rows, "nbHits": len(rows)}, {"objectID": "1", "title": "t"}),
     "github": (lambda rows: {"items": rows, "total_count": len(rows)}, GITHUB_ROW),
+    "github-issues": (lambda rows: {"items": rows, "total_count": len(rows)},
+                      {"title": "t", "state": "open", "html_url": "https://github.com/a/b/issues/1"}),
     "github_deep": (lambda rows: {"items": rows, "total_count": len(rows)}, GITHUB_ROW),
     "semantic_scholar": (lambda rows: {"data": rows, "total": len(rows)}, {"paperId": "a", "title": "t"}),
     "searxng": (lambda rows: {"results": rows}, {"url": "https://e.example/", "title": "t"}),
@@ -263,7 +265,7 @@ def test_every_structural_failure_quotes_the_message(monkeypatch, source):
     text = "Come\x1b\nback" + "k" * 5000
     quote = f'"Come back{"k" * 191}" (untrusted text from the service)'
     bodies = [{}, {"error": "x"}, {**wrap([]), "status": 500}, {**wrap([row]), "success": False}]
-    if source in ("hn", "github", "github_deep", "semantic_scholar"):
+    if source in ("hn", "github", "github-issues", "github_deep", "semantic_scholar"):
         bodies.append({**wrap([]), {"hn": "nbHits", "semantic_scholar": "total"}.get(source, "total_count"): 7})
     for body in bodies:
         for field in ("message", "detail"):

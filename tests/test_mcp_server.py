@@ -253,7 +253,7 @@ def test_deadline_is_kept_and_a_late_source_is_reported():
     ({"query": "a\u2028b"}, ["query:", "line separator"]),
     ({"query": "a\u2029b"}, ["query:", "line separator"]),
     ({"query": "a\u0085b"}, ["query:", "control character"]),
-    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "18 names"]),
+    ({"query": "q", "sources": ["bad"] * 20_000}, ["sources:", "19 names"]),
     ({"query": "q", "sources": [f"bad{i}" for i in range(18)]}, ["sources.0:", "more problems"]),
     ({"query": "q", "z" * 5000: 1}, ["additionalProperties"]),
 ])

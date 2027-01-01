@@ -7,6 +7,7 @@ Each source implements the same interface as DuckDuckGoSearch:
 Sources:
     - HackerNewsSearch: Algolia HN API (no auth, real-time)
     - GitHubSearch: GitHub Search API (token optional; search-specific rate limits)
+    - GitHubIssuesSearch: GitHub issues by error message (no login, only when named)
     - ArxivSearch: arXiv API (no auth, academic papers)
     - SemanticScholarSearch: Semantic Scholar API (no auth, academic)
     - TwitterSearch: Twitter/X via ddgs site-scoped search (no auth, real-time)
@@ -483,6 +484,101 @@ class GitHubSearch:
         except Exception as e:
             report(f"GitHub search error: {e}")
             return []
+
+
+ISSUE_QUERY_CHARS = 200  # GitHub refuses more than 256 characters.
+
+
+def _issue_query(text: str) -> str:
+    """The words of an error text, which GitHub must all find in one issue.
+
+    Punctuation goes, because ``name:``, quotes and a leading ``-`` are commands to GitHub, and so
+    are AND, OR and NOT in capitals ("NOT NULL constraint failed"). A long text is cut after a word.
+    """
+    words = [word.lstrip("-") for word in re.sub(r"[^\w.\-/']+", " ", text).split()]
+    words = [w.lower() if w in ("AND", "OR", "NOT") else w for w in words if re.search(r"\w", w)]
+    query = " ".join(words)
+    if len(query) > ISSUE_QUERY_CHARS:
+        query = query[: ISSUE_QUERY_CHARS + 1].rpartition(" ")[0] or query[:ISSUE_QUERY_CHARS]
+    return query
+
+
+def _try_again(headers: Any) -> str:
+    """When GitHub says the next search is allowed, or an empty string."""
+    now = time.time()
+    for header, start in (("Retry-After", now), ("X-RateLimit-Reset", 0)):
+        value = str(headers.get(header, ""))
+        if value.isascii() and value.isdigit() and len(value) < 12:
+            at = start + int(value)
+            if at <= now:
+                return " You can try again now."
+            clock = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(at))
+            return f" Try again after {clock} UTC, in {round(at - now)} seconds."
+    return ""
+
+
+class GitHubIssuesSearch:
+    """Find public GitHub issues by error message. Pull requests are left out.
+
+    It never uses a login, because GitHub does not say whether an issue it can see is private.
+    """
+
+    def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
+        words = _issue_query(query)
+        if not words:
+            report("GitHub issue search needs at least one word. Nothing was sent.")
+            return []
+        sent = f"{words} is:issue"
+        try:
+            trace.query_sent(sent)
+            resp = requests.get(
+                f"{GitHubSearch.BASE_URL}/issues",
+                params={"q": sent, "per_page": max_results},
+                headers={"User-Agent": API_USER_AGENT, "Accept": "application/vnd.github+json"},
+                auth=no_login,
+                allow_redirects=False,
+                timeout=DEFAULT_ENGINE_TIMEOUT,
+            )
+            if resp.status_code != 200:
+                report(f"GitHub refused the issue search: {self._refusal(resp)}")
+                return []
+            data = resp.json()
+            items = _expected_list(data, "items", total="total_count")
+            if data.get("incomplete_results"):
+                report(
+                    "GitHub search incomplete: GitHub stopped at its own time limit, "
+                    "so matches may be missing"
+                )
+            return _read_rows(items, self._read)
+        except Exception as e:
+            report(f"GitHub issue search error: {e}")
+            return []
+
+    @staticmethod
+    def _refusal(resp: Any) -> str:
+        reason = f"HTTP {resp.status_code}."
+        limited = resp.headers.get("X-RateLimit-Remaining") == "0" or resp.headers.get("Retry-After")
+        if resp.status_code == 429 or (resp.status_code == 403 and limited):
+            return (
+                f"{reason} Too many searches. Without a login GitHub allows about 10 a minute for "
+                f"everyone at your internet address.{_try_again(resp.headers)}"
+            )
+        try:
+            said = _messages(resp.json())
+        except Exception:
+            said = []
+        return f"{reason} It said: {_quote(said[0])}" if said else reason
+
+    @staticmethod
+    def _read(item: dict) -> SearchResult:
+        state = str(item.get("state") or "state unknown")
+        if item.get("state_reason") in ("not_planned", "duplicate"):
+            state += f", {item['state_reason'].replace('_', ' ')}"
+        return SearchResult(
+            title=f"[{state}] {item.get('title') or ''}",
+            url=_required(item, "html_url"),
+            snippet=f"{item.get('comments', 0)} comments | {(item.get('body') or '')[:200]}",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1253,6 +1349,7 @@ def _source_map():
         "github_deep": _ext_result_adapter(GitHubDeepSource),
         "opencorp": _ext_result_adapter(OpenCorporatesSource),
         "edgar": _ext_result_adapter(SECEdgarSource),
+        "github-issues": GitHubIssuesSearch,
     }
 
 

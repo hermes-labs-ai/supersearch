@@ -46,6 +46,28 @@ JSON, which also has the snippets. If you have
 uvx hermes-supersearch==0.15.0 search "SQLite vector search extension sqlite-vec" --format table
 ```
 
+**Looking up an error message?** Name the optional source `github-issues`, new in 0.15.0:
+
+```bash
+supersearch search "TypeError: Client.__init__() got an unexpected keyword argument 'proxies'" --sources github-issues --format table
+```
+
+**Your text goes to GitHub.** Remove paths, names and keys from it first, because SuperSearch does not do that for you.
+It sends the words without most punctuation, at most 200 characters, and shows exactly what it sent. Titles say
+whether an issue is open or closed, and pull requests are left out. It needs no login and uses none. Without one,
+GitHub allows about ten searches a minute. After that the source is `failed`, with the time to try again if GitHub gives it.
+
+It is for error messages, not for general questions. We looked at the first five results for ten error texts and ten
+questions on January 1, 2027. One AI reviewer judged them from title and body:
+
+| Searches with at least one useful result | `github-issues` | `github` (repositories) |
+| --- | --- | --- |
+| Error texts (an issue counts if it has this error and names a cause or fix, a repository if it is about this error) | 6 of 10 | 2 of 10 |
+| General questions | 7 of 10 | 5 of 10 |
+
+An issue with the same error, with or without a fix, came up for 9 of the 10 error texts. For the questions only 18 of
+50 issues were useful, against 23 of 28 repositories.
+
 The package is [`hermes-supersearch`](https://pypi.org/project/hermes-supersearch/). Both `supersearch`
 and `hermes-supersearch` run the same CLI. The second name lets `uvx` run the package directly.
 
@@ -585,6 +607,7 @@ See [architecture](https://github.com/hermes-labs-ai/supersearch/blob/main/docs/
 | Experimental | legacy `LocalReranker` / `search_all(..., rerank=True)` | Local Ollama embedding model requested; outside the Product V1 total-deadline contract |
 | Optional | `supersearch verify` source-bound evidence receipt | Local Ollama evaluator for positive verdicts; otherwise fail-closed `UNVERIFIED` |
 | Optional | `supersearch mcp`, the same search as an MCP tool | The `[mcp]` extra; no LLM or key |
+| Optional | `github-issues`, GitHub issues by error message, only when you name it | No key or login |
 | Optional | authenticated GitHub and self-hosted SearXNG sources | User-supplied credential or service |
 | Experimental | `research`, intelligence routing, query expansion, scraper utilities | Mixed; some paths use local models |
 

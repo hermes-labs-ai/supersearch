@@ -125,7 +125,7 @@ def test_what_a_source_did_is_not_hidden():
     receipt["sources"][1]["query_sent"] = "question"
     assert format_table(receipt).splitlines()[:4] == [
         "web (ddg)     completed   2   from the local cache, saved 2027-01-01T00:00:00Z",
-        "github        completed   0   searched only for: question",
+        "github        completed   0   text sent: question",
         "hn            degraded    1   one",
         "                              two",
     ]

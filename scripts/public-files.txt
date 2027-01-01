@@ -192,6 +192,7 @@ tests/test_every_source.py
 tests/test_exit.py
 tests/test_expand.py
 tests/test_fact_audit.py
+tests/test_github_issues.py
 tests/test_host_trial_harness.py
 tests/test_intelligence_ab.py
 tests/test_intelligence_live.py

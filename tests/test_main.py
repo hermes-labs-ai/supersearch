@@ -208,6 +208,7 @@ REACHES = {
     "startpage": sources.StartpageSearch,
     "lexology": sources_ext.LexologySource,
     "github_deep": sources_ext.GitHubDeepSource,
+    "github-issues": sources.GitHubIssuesSearch,
 }
 FORMS = {"equals": lambda name: [f"--source={name}"], "space": lambda name: ["--source", name]}
 
